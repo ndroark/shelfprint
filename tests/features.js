@@ -639,8 +639,10 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("nothing is shown until one is chosen", (await p.$eval("#c-prev", s => s.value)) === "" && !(await t4()).includes("Previously read"), "");
   check("it starts in Cover feature (no words), where it can be chosen", (await layoutNow()) === "feature" && !(await p.$eval("#c-prev", s => s.disabled)), "");
   await c4(); await p.selectOption("#c-prev", "0"); await cardReady(p);
-  check("choosing #2 draws its cover beside this one, “Previously read”", (await t4()).includes("Previously read") && (await ok4()), show(await t4()));
+  check("choosing #2 draws its cover beside this one, captioned “#2 · Previously read”", (await t4()).includes("#2 · Previously read") && (await ok4()), show(await t4()));
   check("#2 has no rating, so there's no rating to show", !(await shown("#c-prev-rating")), "");
+  await c4(); await p.selectOption("#c-prev", "2"); await cardReady(p);
+  check("a book without a Series # is captioned just “Previously read”", (await t4()).includes("Previously read") && !(await t4()).some(t => /· Previously read/.test(t)), show(await t4()));
   await c4(); await p.selectOption("#c-prev", "1"); await cardReady(p);
   check("#1 has a rating, offered but off", (await shown("#c-prev-rating")) && !(await p.$eval("#c-prev-rating", i => i.checked)) && !(await t4()).includes("4.5/5"), "");
   await c4(); await p.$eval("#c-prev-rating", i => i.click()); await cardReady(p);
