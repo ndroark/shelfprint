@@ -6313,6 +6313,15 @@ body.dragging .wrap {
   const swappedCover = b => !!b._gotUrl && !!b._wantUrl && b._gotUrl !== b._wantUrl;
   const swapNote = n =>
     `${n} ${n === 1 ? "cover uses a different image than the one you chose, because its host" : "covers use a different image than the ones you chose, because their hosts"} wouldn't let ${n === 1 ? "it" : "them"} into the image${CFG.exportProxy ? "" : "; the share-image fallback in Settings may fix that"}.`;
+  // A cover through the share-image fallback: the bigger copy first here too, then the address as it was
+  async function loadProxied(u) {
+    const big = biggerCover(u);
+    if (big)
+      try {
+        return await loadCors(proxyUrl(big));
+      } catch (e) {}
+    return loadCors(proxyUrl(u));
+  }
   function exportImage(b) {
     if (exportImgCache.has(b.id)) return exportImgCache.get(b.id);
     const p = (async () => {
@@ -6335,7 +6344,7 @@ body.dragging .wrap {
         } catch (e) {}
         if (CFG.exportProxy) {
           try {
-            const i = await loadCors(proxyUrl(u));
+            const i = await loadProxied(u);
             b._gotUrl = u;
             return i;
           } catch (e) {}
@@ -8417,7 +8426,7 @@ body.dragging .wrap {
       st.textContent = "Fetching the cover through images.weserv.nl…"; // the chosen cover is tried first
       for (const u of await coverCandidates(b)) {
         try {
-          CARD.proxied = await loadCors(proxyUrl(u));
+          CARD.proxied = await loadProxied(u);
           break;
         } catch (e) {}
       }

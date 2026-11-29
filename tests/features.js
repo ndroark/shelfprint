@@ -333,7 +333,16 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     order("https://m.media-amazon.com/images/I/81abc.jpg?share=1", "https://m.media-amazon.com/images/I/81abc._SY160_.jpg?share=1"), show(asked.filter(u => /amazon/.test(u))));
   check("a Google Books cover is asked for at a larger size first",
     order("https://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=1&fife=w800-h1200&share=1", "https://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=1&share=1"), show(asked.filter(u => /google\.com\/books/.test(u))));
+  const weserv = u => "https://images.weserv.nl/?url=" + encodeURIComponent(u);
   check("other links are tried only as pasted", asked.filter(u => u.startsWith("https://example.org/") && /share=1/.test(u)).length === 1, show(asked.filter(u => /example/.test(u))));
+  await closeShare(p);
+  asked.length = 0;
+  await p.evaluate(() => { localStorage.setItem("wrapup:settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("wrapup:settings") || "{}"), exportProxy: true })); localStorage.setItem("wrapup:settings-seen", "1"); });
+  await p.reload(); await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(COVERS) }); await p.waitForTimeout(700);
+  await month(p, "2025-jan");
+  await openMonthShare(p);
+  check("with the share-image fallback on, it asks for the bigger copy first too",
+    order(weserv("https://m.media-amazon.com/images/I/81abc.jpg"), weserv("https://m.media-amazon.com/images/I/81abc._SY160_.jpg")), show(asked.filter(u => /weserv/.test(u))));
   await p.context().close();
 
   console.log("\nThe sample books");
