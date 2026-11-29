@@ -2124,6 +2124,8 @@ body.dragging .wrap {
           <p class="hint" id="c-res-note" hidden></p>
         </div>
         <div class="card-panel"><p class="card-sect">Content</p>
+          <label class="c-field" for="c-topline">Top line <span class="muted">(this card only)</span></label>
+          <input id="c-topline" class="handle-in" type="text" maxlength="40" placeholder="Optional, e.g. Halfway through">
           <div id="c-words-f"><fieldset><legend>Text to share</legend><div class="seg">
             <label id="c-asis-l"><input type="radio" name="cwords" value="full">As written</label><label><input type="radio" name="cwords" value="excerpt"><span id="c-edit-l">Edit for card</span></label><label><input type="radio" name="cwords" value="none">None</label></div></fieldset>
             <div id="c-excerpt-f" hidden><textarea id="c-excerpt" class="handle-in" rows="5" aria-label="Text to share, edited for this card"></textarea>
@@ -2232,7 +2234,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.3.0"; // see CHANGELOG.md
+  const VERSION = "1.4.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -6936,7 +6938,7 @@ body.dragging .wrap {
   }
   // prettier-ignore
   const CARD_INC=[   // [key, label, available for this book?]   defaults: see cardPrefs()
-  ["art",b=>["Art by",artBy(b)],b=>!!artBy(b)],["rating","Rating",b=>b.rating!=null],["sub",b=>["Sub-genres",cardSubs(b).join(", ")],b=>cardSubs(b).length>0],["genre",b=>["Genre",b.genre],b=>!!b.genre],["date","When I read it",b=>cardKickerDate(b)!=null,"no date in your sheet"],
+  ["art",b=>["Art by",artBy(b)],b=>!!artBy(b)],["rating","Rating",b=>b.rating!=null],["sub",b=>["Sub-genres",cardSubs(b).join(", ")],b=>cardSubs(b).length>0],["genre",b=>["Genre",b.genre],b=>!!b.genre],["date","When I read it",b=>cardKicker(b)!=null,"no date in your sheet"],
   ["isNew",b=>newAuthorLabel(b),b=>b.isNew],["reread","Reread",b=>b.reread],["matrix","Matrix scores",b=>b.hasMatrix],
   ["length","Format and length",b=>!!(b.format||b.pages||b.audio)],["tags","Tags",b=>b.tags.length>0]];
   // Sub-genres without any that just repeat the Genre, so a card never says "Fiction · Fiction"
@@ -7022,6 +7024,20 @@ body.dragging .wrap {
   function cardKickerDate(b) {
     if (b.month == null || b.yr == null) return null;
     return `${MONTHS[b.month]} ${b.yr}`;
+  }
+  // "November 24", with the year when it isn't this year
+  const cardDay = d =>
+    `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== new Date().getFullYear() ? ", " + d.getFullYear() : ""}`;
+  /* The line at the top of a book card, from Status and the dates: where the book stands, and when. Null when the
+   sheet says neither. A book in progress names its start date, when there is one, since it has no end date. */
+  function cardKicker(b) {
+    const when = cardKickerDate(b),
+      started = b.start ? ` · Started ${cardDay(b.start)}` : "";
+    if (b.status === "Reading")
+      return (b.kind === "audio" ? "Currently listening" : "Currently reading") + started;
+    if (b.status === "Paused") return "Temporarily set aside" + started;
+    if (!when) return null;
+    return b.status === "DNF" ? `DNF · ${when}` : `I read this in ${when}`;
   }
   /* The text's kind starts from its quotation marks: all of it in quotation marks is a quotation; a quoted passage
    inside other words is mixed; otherwise a review. The reader can change it either way. */
@@ -7375,10 +7391,17 @@ body.dragging .wrap {
     }
     function kicker(frame, text) {
       if (!text) return;
-      const { ctx, th, topY } = frame;
-      ctx.font = `600 24px ${SANS}`;
+      const { ctx, th, topY } = frame,
+        t = text.toUpperCase();
+      // a long line (a start date in another year, say) is set a little smaller rather than run past the margin
+      let fs = 24;
+      ctx.font = `600 ${fs}px ${SANS}`;
+      while (fs > 18 && withLetterSpacing(ctx, 5, () => ctx.measureText(t).width) > WIDTH - 2 * PAD) {
+        fs--;
+        ctx.font = `600 ${fs}px ${SANS}`;
+      }
       ctx.fillStyle = th.muted;
-      spacedText(ctx, text.toUpperCase(), PAD, topY + 24);
+      spacedText(ctx, t, PAD, topY + 24);
     }
     // the book beside its cover: title, author, rating, facts. Returns the cover and the bottom of the text.
     function drawTop(frame, opts, top) {
@@ -7994,6 +8017,7 @@ body.dragging .wrap {
     setRadio("cres", p.hires ? "2" : "1");
     $("#c-credit").checked = p.credit;
     $("#c-handle").value = savedHandle();
+    $("#c-topline").value = ""; // never saved, and never carried to the next card
     const has = !!b.thoughts.trim();
     $("#c-words-f").hidden = false;
     $("#c-asis-l").hidden = !has;
@@ -8157,15 +8181,10 @@ body.dragging .wrap {
     const t = cardText(),
       kind = radioVal("ckind"),
       text = kind === "quote" ? unquote(t) : t;
-    const when = cardKickerDate(b),
-      kicker =
-        inc("date") && when
-          ? b.status === "DNF"
-            ? `I set this aside in ${when}`
-            : `I read this in ${when}`
-          : t && kind !== "quote"
-            ? "My review"
-            : "";
+    const auto = cardKicker(b),
+      own = $("#c-topline").value.trim(), // typed for this card: replaces the line, whatever Include says
+      kicker = own || (inc("date") && auto ? auto : t && kind !== "quote" ? "My review" : "");
+    $("#c-topline").placeholder = inc("date") && auto ? auto : "Optional, e.g. Halfway through";
     const opts = {
       b,
       img,
@@ -8391,6 +8410,11 @@ body.dragging .wrap {
         at = setTimeout(drawCard, 250);
       })
     );
+    let tt;
+    $("#c-topline").addEventListener("input", () => {
+      clearTimeout(tt);
+      tt = setTimeout(drawCard, 250);
+    });
     let ht;
     $("#c-handle").addEventListener("input", () => {
       store.set(KEYS.handle, $("#c-handle").value);
