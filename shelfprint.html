@@ -9999,6 +9999,38 @@ body.dragging .wrap {
     /* 2. A month in numbers: the figures My Year in Books uses, a genre (or format) chart, and threads */
     {
       const met = setMetrics(fin);
+      /* Fill-ins: when fewer than four of those measures apply (a month of only audiobooks, say), averages fill out
+       the four tiles. They don't count toward what the image needs to be made. */
+      const fills = [],
+        rated = fin.filter(b => b.rating != null),
+        paged = fin.filter(b => b.kind !== "audio" && b.pages),
+        heard = fin.filter(b => b.audio),
+        timed = fin.filter(b => b.days != null);
+      if (rated.length >= 2)
+        fills.push([
+          fmt1(mean(rated.map(b => b.rating))),
+          "average rating, out of 5",
+          `Average rating: the mean of the ${plural(rated.length, "rating")} recorded${rated.length < n ? `; ${n - rated.length} ${n - rated.length === 1 ? "book has" : "books have"} none` : ""}.`
+        ]);
+      if (paged.length >= 2)
+        fills.push([
+          Math.round(mean(paged.map(b => b.pages))).toLocaleString(),
+          "pages per book, on average",
+          `Pages per book: Page count averaged over ${plural(paged.length, "print or ebook book")}.`
+        ]);
+      if (heard.length >= 2)
+        fills.push([
+          fmt1(mean(heard.map(b => b.listenHrs))),
+          "hours per audiobook, on average",
+          `Hours per audiobook: Audio length divided by Listening speed, averaged over ${plural(heard.length, "audiobook")}.`
+        ]);
+      if (timed.length >= 3)
+        fills.push([
+          fmt1(median(timed.map(b => b.days))),
+          "days per book (median)",
+          `Days per book: from Start date to End date (or Days to read), the middle value of ${plural(timed.length, "book")}, counting days before this month for books started earlier.`
+        ]);
+      const tileSet = [...met, ...fills].slice(0, 4);
       const gs = HAS_COLUMN.genre ? countBy(fin, b => b.genre) : [],
         noG = fin.filter(b => !b.genre).length,
         ks = countBy(fin, b => KIND_LABEL[b.kind] || "Unrecorded"),
@@ -10024,7 +10056,10 @@ body.dragging .wrap {
       const basis = [
         when,
         started,
-        ...met.map(x => x[2]),
+        ...tileSet.map(x => x[2]),
+        tileSet.length > met.length
+          ? `${tileSet.length - met.length === 1 ? "The last figure fills" : `The last ${tileSet.length - met.length} figures fill`} out the four, since fewer than four of pages, time listened, new-to-me authors, and books in translation apply.`
+          : "",
         chart
           ? chart.what === "genre"
             ? `Genres: the Genre column, one per book, most first${noG ? `; ${plural(noG, "book")} with no Genre ${noG === 1 ? "is" : "are"} counted as "No genre recorded."` : "."} As many as fit are shown.`
@@ -10051,7 +10086,7 @@ body.dragging .wrap {
           );
           const aw = MYB_W - 2 * MYB_PAD,
             colW = aw / 2,
-            tiles = met.slice(0, 4),
+            tiles = tileSet,
             tileRows = Math.ceil(tiles.length / 2);
           const label = (t, at) => {
             ctx.fillStyle = th.sec;
@@ -10059,21 +10094,22 @@ body.dragging .wrap {
             spacedText(ctx, t, MYB_PAD, at + 20, 4);
           };
           /* Threads as pills, each tag with its number of books, wrapped onto more lines when they don't fit on one */
-          const PH = 80,
-            PG = 18,
-            pillName = `400 40px ${SERIF}`,
-            pillCount = `400 36px ${SERIF}`;
+          const PH = 74,
+            PG = 16,
+            PX = 28, // padding at each end
+            pillName = `400 37px ${SERIF}`,
+            pillCount = `400 33px ${SERIF}`;
           const pills = threads.map(([k, c]) => {
             ctx.font = pillCount;
             const cw = ctx.measureText(String(c)).width;
             ctx.font = pillName;
-            const name = fitText(ctx, k, aw - 2 * 30 - 16 - cw);
+            const name = fitText(ctx, k, aw - 2 * PX - 15 - cw);
             return {
               name,
               c: String(c),
               cw,
               nw: ctx.measureText(name).width,
-              w: 30 + ctx.measureText(name).width + 16 + cw + 30
+              w: PX + ctx.measureText(name).width + 15 + cw + PX
             };
           });
           const pillLines = [];
@@ -10156,10 +10192,10 @@ body.dragging .wrap {
                 ctx.fill();
                 ctx.fillStyle = th.ink;
                 ctx.font = pillName;
-                ctx.fillText(pl.name, x + 30, py + PH / 2 + 14);
+                ctx.fillText(pl.name, x + PX, py + PH / 2 + 13);
                 ctx.fillStyle = th.accent;
                 ctx.font = pillCount;
-                ctx.fillText(pl.c, x + 30 + pl.nw + 16, py + PH / 2 + 13);
+                ctx.fillText(pl.c, x + PX + pl.nw + 15, py + PH / 2 + 12);
                 x += pl.w + PG;
               });
             });

@@ -392,7 +392,7 @@ In a month view, click **Create My Month in Books** to make a set of images abou
 | Image | Shows | Appears when |
 |---|---|---|
 | **The shelf** | Every book you finished that month, highest rated first, each with its rating and title. The line under the month gives the number of books and your average rating, noting how many were rated when some weren't. Continues onto further images when the covers would get too small to recognize. | You finished at least one book that month |
-| **A month in numbers** | Up to four measures (pages read, hours or minutes listened, books by new-to-me authors, and books in translation), a chart of genres (or formats, when there's only one genre), and up to three tags that came up on at least two books, each with its number of books | At least two of those things to show, besides the number of books |
+| **A month in numbers** | Up to four measures (pages read, hours or minutes listened, books by new-to-me authors, and books in translation; when fewer than four apply, such as in a month of only audiobooks, the average rating, pages per book, hours per audiobook, or days per book fill out the four), a chart of genres (or formats, when there's only one genre), and up to three tags that came up on at least two books, each with its number of books | At least two of those things to show, besides the number of books (the averages that fill out the four don't count) |
 
 Books count toward the month they were finished in, the same as on the page, so a book you finished this month may have been started earlier. Its pages and listening time count here in full.
 
