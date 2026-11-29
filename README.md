@@ -375,13 +375,15 @@ In the year view, click **Create My Year in Books** to make a set of images abou
 
 **Arranging the set.** Use the checkboxes to include or leave out images, and the ↑ ↓ buttons to reorder them. Your choices, picks, and shelves are saved in your browser for each year.
 
+**Renaming an image.** Under the list, **Heading on this image** shows the image's usual heading in grey. Type your own to use it instead, such as "The shape of my reading"; leave it blank, or click **Use "…"**, to go back to the usual one. A heading that runs onto more images adds ", continued." The year image's heading is the year itself, so it has no box, and genre shelves are named in their own editor. Headings are saved with the rest of the set's choices.
+
 **Exporting:**
 
 - **Download this image:** one PNG.
 - **Download all (ZIP):** every image, numbered in order: `my-year-in-books-2026.zip`, containing `my-year-in-books-2026-01.png`, `-02.png`, and so on. The ZIP is made in your browser. A progress line counts the images as they're made.
 - **On phones, Share all…** makes the images first. Then tap **Share 7 images** (or however many there are) to open your share sheet. Phones only allow the share sheet right after a tap, so this is two steps.
 
-**Filters and manga and comics.** My Year in Books covers the books the page is showing. With a filter on, every image in the set is about the filtered books, and the line at the top of each image says so, such as "MY 2026 IN BOOKS · GENRE FANTASY." A filter that may name a person (Recommended by, How I found it, Source) shows as "Selected books" unless you tick **Show "…" on the images**. **Include manga and comics** works here too: untick it to leave them out of every image in the set.
+**Filters and manga and comics.** My Year in Books covers the books the page is showing. With a filter on, every image in the set is about the filtered books, and the line at the top of each image says so the way a person would, such as "MY 2026 IN BOOKS · FANTASY," "· BY WOMEN," "· ORIGINALLY IN JAPANESE," "· PUBLISHED BY SEVEN SEAS," or "· NARRATED BY STEVEN PACEY." (The single image names it the same way in its stats line.) A filter that may name a person (Recommended by, How I found it, Source) shows as "Selected books" unless you tick **Show "…" on the images**. **Include manga and comics** works here too: untick it to leave them out of every image in the set.
 
 ---
 
@@ -392,12 +394,12 @@ In a month view, click **Create My Month in Books** to make a set of images abou
 | Image | Shows | Appears when |
 |---|---|---|
 | **The shelf** | Every book you finished that month, highest rated first, each with its rating and title. The line under the month gives the number of books and your average rating, noting how many were rated when some weren't. Continues onto further images when the covers would get too small to recognize. | You finished at least one book that month |
-| **A month in numbers** | Up to four measures (pages read, hours or minutes listened, books by new-to-me authors, and books in translation; when fewer than four apply, such as in a month of only audiobooks, the average rating, pages per book, hours per audiobook, or days per book fill out the four), a chart of genres (or formats, when there's only one genre), and up to three tags that came up on at least two books, each with its number of books | At least two of those things to show, besides the number of books (the averages that fill out the four don't count) |
+| **My month in numbers** | Up to four measures (pages read, hours or minutes listened, books by new-to-me authors, and books in translation; when fewer than four apply, such as in a month of only audiobooks, the average rating, pages per book, hours per audiobook, or days per book fill out the four), a chart of genres (or formats, when there's only one genre), and up to three tags that came up on at least two books, each with its number of books | At least two of those things to show, besides the number of books (the averages that fill out the four don't count) |
 
 Books count toward the month they were finished in, the same as on the page, so a book you finished this month may have been started earlier. Its pages and listening time count here in full.
 
 - **One image** in the same dialog makes the single month image, as before. The dialog remembers which you chose last.
-- **Arranging the set:** your choices of which images to include, and their order, are saved once for every month, separately from My Year in Books.
+- **Arranging the set:** your choices of which images to include, their order, and any headings you've typed are saved once for every month, separately from My Year in Books. If you rename The shelf, the month moves up to the line at the top, so the image still says which month it is.
 - **Exporting:** `my-month-in-books-2026-11.zip`, containing `my-month-in-books-2026-11-01.png`, `-02.png`, and so on.
 - **Filters and manga and comics** work as they do in My Year in Books: the set covers the books the page is showing, and the line at the top of each image names the filter.
 

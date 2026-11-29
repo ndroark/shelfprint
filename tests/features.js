@@ -938,17 +938,30 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("the month's button says “Create My Month in Books”", (await p.$eval("#share-open", e => e.textContent)) === "Create My Month in Books", await p.$eval("#share-open", e => e.textContent));
   await cM(); await p.click("#share-open"); await shareReady(p);
   check("the dialog opens as a set, named My Month in Books", (await radioVal(p, "smode")) === "wrapped" && (await p.$eval("#share-h", e => e.textContent)) === "My Month in Books", await p.$eval("#share-h", e => e.textContent));
-  check("the set has The shelf and A month in numbers", show((await setList()).map(x => x.name)) === show(["The shelf", "A month in numbers"]), show(await setList()));
+  check("the set has The shelf and My month in numbers", show((await setList()).map(x => x.name)) === show(["The shelf", "My month in numbers"]), show(await setList()));
   let tm = await tM();
   check("The shelf names the month and gives books and the average of those rated", tm.includes("MY MONTH IN BOOKS") && tm.includes("November 2025") && tm.includes("5 books · 4.3/5 average (4 rated)"), show(tm.slice(0, 6)));
   check("it shows only finished books (not Reading or DNF)", tm.includes("Paper Harbor") && !tm.some(t => /Still Going|Set Down/.test(t)), show(tm));
   check("the year's tools for top-pick shelves aren't offered for a month", (await p.$eval("#w-shelves", e => e.innerText.trim())) === "", await p.$eval("#w-shelves", e => e.innerText));
   tm = await showImage(1);
-  check("A month in numbers gives pages, and time listened at the listening speed (12 hours at 1.5× is 8)",
+  check("My month in numbers gives pages, and time listened at the listening speed (12 hours at 1.5× is 8)",
     tm.includes("NOVEMBER 2025 · MY MONTH IN BOOKS") && tm.includes("1,140") && tm.includes("pages read") && tm.includes("8") && tm.includes("hours listened") && tm.includes("books by new-to-me authors"), show(tm));
   check("with only three of those measures, the average rating fills out the four", tm.includes("4.3") && tm.includes("average rating, out of 5") && /fills out the four/.test(await p.$eval("#w-basis", e => e.textContent)), show(tm));
   const th = tm.slice(tm.indexOf("THREADS OF THE MONTH"));
   check("with a genre chart, and the tags on two or more books, each with its number of books", tm.includes("GENRES") && show(th.slice(1, 7)) === show(["found family", "3", "grief", "2", "winter", "2"]), show(th));
+  check("its heading is “My month in numbers”", tm.includes("My month in numbers"), show(tm.slice(0, 4)));
+  const typeHeading = async t => { await cM(); await p.fill("#w-head-in", t); await p.waitForTimeout(500); await shareReady(p); return tM(); };
+  check("a heading box under the list shows the usual heading as its placeholder", (await p.$eval("#w-head-in", i => i.placeholder)) === "My month in numbers", "");
+  tm = await typeHeading("The shape of my reading");
+  check("typing a heading redraws the image with it", tm.includes("The shape of my reading") && !tm.includes("My month in numbers"), show(tm.slice(0, 4)));
+  check("and it's saved with the month's set choices", await p.evaluate(() => JSON.parse(localStorage.getItem("wrapup:month-set")).heads.mnumbers === "The shape of my reading"), await p.evaluate(() => localStorage.getItem("wrapup:month-set")));
+  check("the list keeps the image's own name", (await setList())[1].name === "My month in numbers", show(await setList()));
+  tm = await typeHeading("");
+  check("clearing the box brings the usual heading back", tm.includes("My month in numbers") && !(await p.evaluate(() => JSON.parse(localStorage.getItem("wrapup:month-set")).heads)), show(tm.slice(0, 4)));
+  await showImage(0);
+  tm = await typeHeading("What I read");
+  check("renaming The shelf moves the month up to the top line, so the image still says which month", tm.includes("What I read") && tm.includes("NOVEMBER 2025 · MY MONTH IN BOOKS"), show(tm.slice(0, 4)));
+  await showImage(1);
   check("its notes say a book finished this month may have been started earlier", /may have been started earlier/.test(await p.$eval("#w-basis", e => e.textContent)), await p.$eval("#w-basis", e => e.textContent));
   let [dlM] = await Promise.all([p.waitForEvent("download"), p.click("#share-dl")]);
   check("an image is saved as my-month-in-books-2025-11-02.png", dlM.suggestedFilename() === "my-month-in-books-2025-11-02.png", dlM.suggestedFilename());
@@ -959,12 +972,16 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await month(p, "2025-oct");
   await p.click("#share-open"); await shareReady(p);
   let ml = await setList();
-  check("a month with one book and only pages can't make A month in numbers, and says why", !ml[1].ok && /Needs at least two things/.test(ml[1].why), show(ml));
+  check("a month with one book and only pages can't make My month in numbers, and says why", !ml[1].ok && /Needs at least two things/.test(ml[1].why), show(ml));
   await closeShare(p);
   await month(p, "2025-sep");
   await p.click("#share-open"); await shareReady(p);
   ml = await setList();
   check("images switched off in one month stay off in the others", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,false", show(ml));
+  await cM(); await p.$$eval("#w-list li", ls => ls[0].querySelector(".nm").click()); await shareReady(p);
+  check("a heading typed in one month is used in the others", (await tM()).includes("What I read") && (await tM()).includes("SEPTEMBER 2025 · MY MONTH IN BOOKS"), show((await tM()).slice(0, 4)));
+  await p.click("#w-head-reset"); await shareReady(p);
+  check("and “Use …” puts the usual heading back", (await tM()).includes("September 2025") && (await p.$eval("#w-head-in", i => i.value)) === "", show((await tM()).slice(-6)));
   await p.$$eval("#w-list li", ls => ls[1].querySelector("input").click()); await shareReady(p);
   tm = await showImage(1);
   check("less than an hour of listening is given in minutes", tm.includes("30") && tm.includes("minutes listened"), show(tm));
@@ -972,6 +989,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await month(p, "2025-year");
   await p.click("#wrap-open"); await shareReady(p);
   check("My Year in Books keeps its own images", (await setList()).length > 2 && (await setList())[0].name === "The year", show(await setList()));
+  check("The year has no heading to rename", (await p.$eval("#w-head", e => e.innerHTML)) === "", await p.$eval("#w-head", e => e.innerHTML));
   await closeShare(p);
   await month(p, "2025-nov");
   await p.evaluate(() => [...document.querySelectorAll("svg .hit.click")].find(h => /Filter: Fantasy/.test(h.getAttribute("aria-label") || "")).dispatchEvent(new MouseEvent("click", { bubbles: true })));
@@ -989,6 +1007,40 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.click("#wrap-open"); await shareReady(p);
   check("the year's dialog still opens as My Year in Books", (await radioVal(p, "smode")) === "wrapped", await radioVal(p, "smode"));
   await ctxM.close();
+
+  console.log("\nFilters named on images the way a person would say them");
+  const HF = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Rating", "Author gender", "Publisher", "Narrator", "Series", "Series #", "Tags"];
+  const FF = csv([HF,
+    ["Kept Book", "Hale, Ann", "Finished", "2025-11-01", "2025-11-05", "Fantasy", 4, "Female", "Seven Seas", "Steven Pacey", "Roads", 1, "found family"],
+    ["Other Book", "Roe, Sam", "Finished", "2025-11-06", "2025-11-09", "Horror", 3, "Male", "Tor", "", "", "", "grief"]]);
+  const ctxF = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctxF.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctxF.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(FF) });
+  await p.waitForTimeout(700);
+  for (const [f, want] of [["gender", "BY WOMEN"], ["publisher", "PUBLISHED BY SEVEN SEAS"], ["narrator", "NARRATED BY STEVEN PACEY"], ["author", "BY ANN HALE"], ["series", "ROADS SERIES"], ["tag", "“FOUND FAMILY”"]]) {
+    if (f === "gender") await p.click('#main [data-f="gender"][data-v="Female"]'); // in the author gender chart's key
+    else {
+      await p.click(".finder-in"); await p.keyboard.type("Kept Book"); await p.waitForTimeout(300); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+      await p.$eval(`#bookm [data-f="${f}"]`, b => b.click()); // some sit in a folded section
+    }
+    await p.waitForTimeout(400);
+    await p.evaluate(() => (window.__texts = []));
+    await p.click("#wrap-open"); await shareReady(p);
+    const k = (await p.evaluate(() => window.__texts.slice())).find(t => /^MY YEAR IN BOOKS/.test(t));
+    check(`filtered by ${f}, the images say “${want}”`, k === `MY YEAR IN BOOKS · ${want}`, k);
+    await closeShare(p);
+    await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+    await p.waitForTimeout(300);
+  }
+  await ctxF.close();
 
   console.log("\nThe sample books");
   p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
