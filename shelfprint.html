@@ -10546,7 +10546,7 @@ body.dragging .wrap {
         lead: [when]
       })
     );
-    /* 5. My reading profile (optional): how the month's books were read and where they came from, in two or three
+    /* 5. My reading profile (optional): a closer look at the month's books (format, publication decades, languages), in two or three
      sections the month can support. Author gender and BIPOC authors only when the reader switches them on. */
     {
       const P_MIN = 5,
@@ -10594,7 +10594,7 @@ body.dragging .wrap {
           note:
             langd.length < n ? `${plural(n - langd.length, "book")} with no original language recorded` : "",
           can: langRows.length >= 2,
-          basis: `Originally written in: the Original language column, as you wrote it. ${langd.length} of ${n} books have one; the rest aren't counted, and none is assumed.`
+          basis: `Originally written in: the Original language column, as you wrote it. ${langd.length} of ${n} books have one; the rest aren't counted, and none is assumed. Every language gets its own row; "Other languages" appears only when there's no room left.`
         },
         {
           key: "gender",
@@ -10675,7 +10675,7 @@ body.dragging .wrap {
                     .basis.replace("BIPOC authors:", "BIPOC authors (under Authors):")
                 ]
               : []),
-            "A section appears only when the month has enough to show in it. A long list ends with the rest added together (Earlier, Other languages).",
+            "A section appears only when the month has enough to show in it. A list too long for the room ends with the rest added together (Earlier, Other).",
             l.length
               ? `Left out for room: ${listAnd(l.map(x => x.title))}. The image has room for three sections, or two with Authors.`
               : ""
@@ -10688,7 +10688,7 @@ body.dragging .wrap {
               th,
               `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
               setHeading("mprofile", "My reading profile"),
-              `How I read the ${plural(n, "book")} I finished, and where they came from`
+              `A closer look at the ${plural(n, "book")} I finished`
             ),
             aw = MYB_W - 2 * MYB_PAD,
             secs = shown(),
@@ -10709,13 +10709,29 @@ body.dragging .wrap {
               0
             ),
             // author gender is never added together into "Other": every recorded value keeps its own row
+            // every language gets its own row unless there's truly no room: the other lists are shortened first, and
+            // rows close up as far as they can before any language is added into "Other languages"
             take = secs.map(x =>
-              !x.rows ? 0 : x.key === "gender" ? x.rows.length : Math.min(x.rows.length, 5)
+              !x.rows
+                ? 0
+                : x.key === "gender" || x.key === "langs"
+                  ? x.rows.length
+                  : Math.min(x.rows.length, 5)
             ),
-            trimmable = i => secs[i].rows && secs[i].key !== "gender" && take[i] > 3;
-          while (fixed + take.reduce((a, b) => a + b, 0) * 48 > room && take.some((t, i) => trimmable(i))) {
+            trimmable = (i, langs) =>
+              secs[i].rows &&
+              secs[i].key !== "gender" &&
+              (secs[i].key === "langs") === langs &&
+              take[i] > (langs ? 3 : 2);
+          while (fixed + take.reduce((a, b) => a + b, 0) * 44 > room) {
+            const pickFrom = take.some((t, i) => trimmable(i, false))
+              ? false
+              : take.some((t, i) => trimmable(i, true))
+                ? true
+                : null;
+            if (pickFrom == null) break;
             let k = -1;
-            take.forEach((t, i) => trimmable(i) && (k < 0 || t > take[k]) && (k = i));
+            take.forEach((t, i) => trimmable(i, pickFrom) && (k < 0 || t > take[k]) && (k = i));
             take[k]--;
           }
           const nRows = take.reduce((a, b) => a + b, 0),
