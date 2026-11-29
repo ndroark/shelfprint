@@ -1012,7 +1012,11 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   const HF = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Rating", "Author gender", "Publisher", "Narrator", "Series", "Series #", "Tags"];
   const FF = csv([HF,
     ["Kept Book", "Hale, Ann", "Finished", "2025-11-01", "2025-11-05", "Fantasy", 4, "Female", "Seven Seas", "Steven Pacey", "Roads", 1, "found family"],
-    ["Other Book", "Roe, Sam", "Finished", "2025-11-06", "2025-11-09", "Horror", 3, "Male", "Tor", "", "", "", "grief"]]);
+    ["Other Book", "Roe, Sam", "Finished", "2025-11-06", "2025-11-09", "Horror", 3, "Male", "Tor", "", "", "", "grief"],
+    ["Third Book", "Ash, Jo", "Finished", "2025-11-10", "2025-11-12", "Horror", 3, "Nonbinary", "Tor", "", "", "", ""],
+    ["Fourth Book", "Ash, Jo", "Finished", "2025-11-13", "2025-11-15", "Horror", 3, "Multiple authors", "Tor", "", "", "", ""],
+    ["Fifth Book", "Ash, Jo", "Finished", "2025-11-16", "2025-11-18", "Horror", 3, "Non-binary", "Tor", "", "", "", ""],
+    ["Sixth Book", "Ash, Jo", "Finished", "2025-11-19", "2025-11-21", "Horror", 3, "Two-Spirit", "Tor", "", "", "", ""]]);
   const ctxF = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await ctxF.addInitScript(() => {
     window.__texts = [];
@@ -1036,6 +1040,19 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await p.click("#wrap-open"); await shareReady(p);
     const k = (await p.evaluate(() => window.__texts.slice())).find(t => /^MY YEAR IN BOOKS/.test(t));
     check(`filtered by ${f}, the images say “${want}”`, k === `MY YEAR IN BOOKS · ${want}`, k);
+    await closeShare(p);
+    await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+    await p.waitForTimeout(300);
+  }
+  // every Author gender in the template's list, and two typed in, as the single image's stats line writes them (in their own capitals)
+  for (const [v, want] of [["Female", "By women"], ["Male", "By men"], ["Nonbinary", "By nonbinary authors"], ["Multiple authors", "By multiple authors"], ["Non-binary", "By non-binary authors"], ["Two-Spirit", "By Two-Spirit authors"]]) {
+    await p.click(`#main [data-f="gender"][data-v="${v}"]`); await p.waitForTimeout(400);
+    await p.click("#wrap-open"); await shareReady(p);
+    await p.evaluate(() => (window.__texts = []));
+    await p.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(p);
+    const line = (await p.evaluate(() => window.__texts.slice())).find(t => /^By /.test(t)) || "";
+    check(`Author gender “${v}” is named “${want}”`, line.startsWith(`${want}  ·`), line);
+    await p.$eval("input[name=smode][value=wrapped]", i => i.click()); await shareReady(p);
     await closeShare(p);
     await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
     await p.waitForTimeout(300);

@@ -2902,11 +2902,8 @@ body.dragging .wrap {
     man: "By men",
     men: "By men",
     f: "By women",
-    m: "By men",
-    "non-binary": "By nonbinary authors",
-    "non binary": "By nonbinary authors",
-    nonbinary: "By nonbinary authors"
-  };
+    m: "By men"
+  }; // anything else, such as Nonbinary or Multiple authors, is "By … authors" in the sheet's own spelling
   const FORMAT_PHRASE = { Audiobook: "On audio", Print: "In print", Ebook: "As ebooks" };
   const AUDIENCE_PHRASE = {
     adult: "For adults",
@@ -2924,7 +2921,8 @@ body.dragging .wrap {
     if (!f) return "";
     const v = String(f.value),
       lc = v.trim().toLowerCase(),
-      low1 = /^[A-Z][a-z]/.test(v) ? v[0].toLowerCase() + v.slice(1) : v; // "First person" → "first person", "POV" stays
+      // lower-case only a value capitalized like a sentence: "First person" → "first person"; "Two-Spirit" and "POV" stay
+      low1 = /^[A-Z][^A-Z]*$/.test(v) ? v[0].toLowerCase() + v.slice(1) : v;
 
     if (v === "Unrecorded")
       return `${{ kind: "Format", gender: "Author gender" }[f.kind] || FILTER_KINDS[f.kind].label} not recorded`;
@@ -2943,7 +2941,7 @@ body.dragging .wrap {
       case "kind":
         return FORMAT_PHRASE[v] || v;
       case "gender":
-        return GENDER_PHRASE[lc] || `By ${low1} authors`;
+        return GENDER_PHRASE[lc] || (/\bauthors?$/i.test(v) ? `By ${low1}` : `By ${low1} authors`); // "Multiple authors" → "By multiple authors"
       case "author":
         return `By ${displayAuthor(v)}`;
       case "series":

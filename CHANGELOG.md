@@ -16,7 +16,7 @@ Your own headings on set images, and filters named the way a person would say th
 
 ### Changed
 - **"A month in numbers" is now "My month in numbers,"** in the first person like the other images.
-- **Filters on images read like a phrase, not a column name:** "By women" instead of "author gender Female," and likewise "Originally in Japanese," "Published by Seven Seas," "Narrated by Steven Pacey," "By Ann Hale," "Roads series," "Told in first person," "On audio," "For adults," "Rated 4.5," and a tag in quotation marks. This applies to the line at the top of set images and the single image's stats line. The page's own filter bar is unchanged.
+- **Filters on images read like a phrase, not a column name:** "By women" instead of "author gender Female" ("By men," and otherwise in your sheet's own spelling and capitals: "By nonbinary authors," "By multiple authors," "By Two-Spirit authors"), and likewise "Originally in Japanese," "Published by Seven Seas," "Narrated by Steven Pacey," "By Ann Hale," "Roads series," "Told in first person," "On audio," "For adults," "Rated 4.5," and a tag in quotation marks. This applies to the line at the top of set images and the single image's stats line. The page's own filter bar is unchanged.
   - Filters that may name a person still show as "Selected books" unless you tick **Show "…" on the images**, which now shows the phrase the images will use, such as "Recommended by Josh."
   - "New-to-you authors" on images is now "By new-to-me authors," in the first person like the rest of the image.
 
