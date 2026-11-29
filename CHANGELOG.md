@@ -4,6 +4,17 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.7.0 — 2026-11-28
+
+An earlier book in the series, beside this one on a book card. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and no card changes unless you choose a book.
+
+### Added
+- **Earlier book in the series** in the image card dialog, for a book whose Series appears on finished books by the same author elsewhere in your log, from any year. Choose one, and a Cover feature card shows its cover, smaller, to the left of this book's, with "Previously read" beneath it and an arrow between. **Show its rating** adds the rating you gave it, when there is one; it starts off.
+  - **Which books:** finished books with the same Series and author, as written in your sheet (capitals, accents, and extra spaces don't matter), other than this book. A volume you've read more than once is listed once. DNF books and books still being read aren't offered.
+  - **In what order:** when this book has a Series number, books numbered lower come first, nearest first, and the nearest is marked "(the one before)"; books without a number follow, and higher numbers aren't offered. Without a Series number on this book, nothing is marked "the one before": the page never guesses a reading order from titles or dates.
+  - It's shown in Cover feature only; in Standard and Long-form the choice is greyed out and says so. Nothing is shown until you choose a book, and the choice isn't saved.
+  - Both covers come from the same places as any other image, with the same settings and fallbacks.
+
 ## 1.6.0 — 2026-11-28
 
 A headline style for a book card's top line. Your sheet and the `SETTINGS` block are unchanged, and cards for finished books start out as they did.

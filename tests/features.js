@@ -600,6 +600,73 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("a long note moves to Long-form, with the headline on its first card", (await layoutNow()) === "long" && tt.includes("Currently reading") && (await saveable()), (await layoutNow()) + " / " + show(tt.slice(0, 3)));
   await ctx3.close();
 
+  console.log("\nBook cards: an earlier book in the series");
+  const H4 = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Rating", "Series", "Series #", "Tags"];
+  const SER = csv([H4,
+    ["Cat Saga 1", "Hale, Ann", "Finished", `${yr - 1}-03-01`, `${yr - 1}-03-10`, "Fiction", 4.5, "Cat Saga", 1, ""],
+    ["Cat Saga 2", "Hale, Ann", "Finished", `${yr}-03-01`, `${yr}-03-10`, "Fiction", "", "Cat Saga", 2, ""],
+    ["Cat Saga 2", "Hale, Ann", "Finished", `${yr}-05-01`, `${yr}-05-10`, "Fiction", "", "cat  saga", 2, ""],
+    ["Cat Saga 3", "Hale, Ann", "Reading", `${yr}-11-20`, "", "Fiction", "", "Cat Saga", 3, "BL, slow-burn"],
+    ["Cat Saga 4", "Hale, Ann", "Finished", `${yr}-06-01`, `${yr}-06-10`, "Fiction", "", "Cat Saga", 4, ""],
+    ["Cat Saga Extra", "Hale, Ann", "Finished", `${yr}-07-01`, `${yr}-07-10`, "Fiction", "", "Cat Saga", "", ""],
+    ["Cat Saga 1", "Roe, Sam", "Finished", `${yr}-02-01`, `${yr}-02-10`, "Fiction", 5, "Cat Saga", 1, ""],
+    ["Cat Saga 0", "Hale, Ann", "DNF", `${yr}-01-01`, `${yr}-01-10`, "Fiction", "", "Cat Saga", 0, ""],
+    ["Lone Book", "Hale, Ann", "Reading", `${yr}-11-21`, "", "Fiction", "", "", "", ""],
+    ["Dog Saga Now", "Hale, Ann", "Reading", `${yr}-11-22`, "", "Fiction", "", "Dog Saga", "", ""],
+    ["Dog Saga A", "Hale, Ann", "Finished", `${yr}-04-01`, `${yr}-04-10`, "Fiction", "", "Dog Saga", "", ""]]);
+  const ctx4 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx4.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctx4.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(SER) });
+  await p.waitForTimeout(700);
+  const prevOpts = () => p.$$eval("#c-prev option", os => os.map(o => o.textContent));
+  const shown = sel => p.$eval(sel, e => !e.closest("[hidden]") && !e.hidden);
+  const t4 = () => p.evaluate(() => window.__texts.slice());
+  const c4 = () => p.evaluate(() => (window.__texts = []));
+  const ok4 = async () => !(await p.$eval("#card-dl", b => b.disabled));
+  await openAnyCard(p, "Cat Saga 3");
+  check("earlier finished books by the same author are offered, lower numbers first, then unnumbered",
+    show(await prevOpts()) === show(["Don’t show one", "#2 · Cat Saga 2 (the one before)", "#1 · Cat Saga 1", "Cat Saga Extra"]), show(await prevOpts()));
+  check("(a later volume, another author's “Cat Saga,” a DNF, and a second reading of #2 aren't offered again)", (await prevOpts()).length === 4, "");
+  check("a book from last year counts, whatever year is showing", (await prevOpts()).some(o => /Cat Saga 1/.test(o)), "");
+  check("nothing is shown until one is chosen", (await p.$eval("#c-prev", s => s.value)) === "" && !(await t4()).includes("Previously read"), "");
+  check("it starts in Cover feature (no words), where it can be chosen", (await layoutNow()) === "feature" && !(await p.$eval("#c-prev", s => s.disabled)), "");
+  await c4(); await p.selectOption("#c-prev", "0"); await cardReady(p);
+  check("choosing #2 draws its cover beside this one, “Previously read”", (await t4()).includes("Previously read") && (await ok4()), show(await t4()));
+  check("#2 has no rating, so there's no rating to show", !(await shown("#c-prev-rating")), "");
+  await c4(); await p.selectOption("#c-prev", "1"); await cardReady(p);
+  check("#1 has a rating, offered but off", (await shown("#c-prev-rating")) && !(await p.$eval("#c-prev-rating", i => i.checked)) && !(await t4()).includes("4.5/5"), "");
+  await c4(); await p.$eval("#c-prev-rating", i => i.click()); await cardReady(p);
+  check("ticked, its rating shows under it", (await t4()).includes("4.5/5"), show(await t4()));
+  await p.$eval("#c-inc-tags", i => i.click()); await cardReady(p);
+  for (const sz of ["square", "story", "portrait"]) {
+    for (const st of ["headline", "small"]) {
+      await p.$eval(`input[name=cstyle][value=${st}]`, i => i.click());
+      await p.$eval(`input[name=csize][value=${sz}]`, i => i.click()); await cardReady(p);
+      check(`two covers, rating, and tags fit at ${sz} with a ${st} top line`, await ok4(), await status());
+    }
+  }
+  await p.$eval("input[name=cwords][value=excerpt]", i => i.click()); await cardReady(p);
+  await p.fill("#c-excerpt", "Back for more."); await p.waitForTimeout(500); await cardReady(p);
+  await c4(); await p.$eval("input[name=clayout][value=standard]", i => i.click()); await cardReady(p);
+  check("in Standard the choice is greyed out, says where it shows, and isn't drawn",
+    (await p.$eval("#c-prev", s => s.disabled)) && /Cover feature/.test(await p.$eval("#c-prev-why", e => e.textContent)) && !(await t4()).includes("Previously read"), "");
+  await openAnyCard(p, "Lone Book");
+  check("a book with no series has no such choice", !(await shown("#c-prev-f")), "");
+  await openAnyCard(p, "Cat Saga 3");
+  check("the choice starts over on the next card", (await p.$eval("#c-prev", s => s.value)) === "", "");
+  await openAnyCard(p, "Dog Saga Now");
+  check("without Series numbers, earlier books are offered with none called “the one before”",
+    show(await prevOpts()) === show(["Don’t show one", "Dog Saga A"]), show(await prevOpts()));
+  await ctx4.close();
+
   console.log("\nThe sample books");
   p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await p.route(/^https?:\/\//, r => r.abort());

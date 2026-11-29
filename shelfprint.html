@@ -2147,6 +2147,10 @@ body.dragging .wrap {
               <label class="c-field">Source work <input id="c-attr-from" class="handle-in" type="text" spellcheck="false"></label></div>
           </div>
           <p class="legend-like">Include</p><div id="c-inc"></div>
+          <div id="c-prev-f" hidden><label class="c-field" for="c-prev">Earlier book in the series <span class="muted">(this card only)</span></label>
+            <select id="c-prev" class="handle-in"></select>
+            <label class="check" id="c-prev-rating-f" hidden><input type="checkbox" id="c-prev-rating">Show its rating</label>
+            <p class="hint" id="c-prev-why"></p></div>
           <div id="c-personal-f"><p class="legend-like">Personal details</p>
             <p class="hint">These can name people or places. They’re left off every card until you turn them on here, one card at a time.</p><div id="c-personal"></div></div>
         </div>
@@ -2242,7 +2246,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.6.0"; // see CHANGELOG.md
+  const VERSION = "1.7.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -7095,6 +7099,47 @@ body.dragging .wrap {
   // the original language is worth a mention only when it isn't the language the book was read in
   const cardOrigLang = b =>
     !!b.origLang && (!b.langRead || b.origLang.trim().toLowerCase() !== b.langRead.trim().toLowerCase());
+  /* Earlier books in the same series, from the whole log (not just this year or the filter): finished books with the
+   same Series and the same author, as written in the sheet (ignoring capitals, accents, and spacing), other than this
+   book. A volume read more than once is offered once, at its latest reading. When this book and others have Series
+   numbers, the ones numbered lower are offered first, the nearest of them as "the one before"; books without a number
+   follow. Nothing is placed in order by its title or dates: without numbers, there's no "one before". */
+  const seriesKey = t => fold(t).replace(/\s+/g, " ").trim();
+  function seriesEarlier(b) {
+    if (!b.series) return { list: [], before: null };
+    const key = seriesKey(b.series),
+      au = seriesKey(b.author),
+      seen = new Map();
+    ALL_BOOKS.forEach(x => {
+      if (
+        x === b ||
+        x.status !== "Finished" ||
+        !x.series ||
+        seriesKey(x.series) !== key ||
+        seriesKey(x.author) !== au
+      )
+        return;
+      if (seriesKey(x.title) === seriesKey(b.title)) return; // this book itself, read before
+      const k = seriesKey(x.title),
+        had = seen.get(k);
+      if (!had || (x.end || 0) > (had.end || 0)) seen.set(k, x);
+    });
+    const all = [...seen.values()],
+      num = b.seriesNum;
+    const lower =
+        num != null
+          ? all
+              .filter(x => x.seriesNum != null && x.seriesNum < num)
+              .sort((x, y) => y.seriesNum - x.seriesNum)
+          : [],
+      rest = all
+        .filter(x => !lower.includes(x) && (num == null || x.seriesNum == null))
+        .sort((x, y) => (y.end || 0) - (x.end || 0));
+    return { list: [...lower, ...rest], before: lower[0] || null };
+  }
+  // how an earlier book is named in the dialog: its place in the series, when the sheet has it, and its title
+  const seriesPlace = x =>
+    x.seriesNum != null ? (x.comics ? `Vol. ${x.seriesNum}` : `#${x.seriesNum}`) : "";
   // Labels a reader can put above their words on a card for a book still being read (never chosen for them)
   const CARD_LABELS = [
     "Why I’m reading it",
@@ -7705,11 +7750,54 @@ body.dragging .wrap {
         // the cover gets whatever height the rest leaves; if that's too little, the card says so instead of overlapping the footer
         const room = bottom - top - under;
         if (room < MIN_FEATURE_COVER) why.add("feature");
-        const boxH = Math.max(1, Math.min(story ? 980 : 760, room)),
-          s = Math.min(cw / iw, boxH / ih),
-          groupH = ih * s + under,
-          y0 = top + Math.max(0, (bottom - top - groupH) / 2);
-        const coverBox = cover(ctx, b, img, PAD, y0, cw, ih * s);
+        const boxH = Math.max(1, Math.min(story ? 980 : 760, room));
+        let coverBox, y0;
+        if (opts.prev) {
+          /* An earlier book in the series: its cover smaller, to the left, with "Previously read" (and its rating, if
+           chosen) beneath, then an arrow to this book's cover. Both are bottom-aligned with the captions in view. */
+          const pv = opts.prev,
+            pimg = pv.img,
+            piw = pimg ? pimg.naturalWidth || pimg.width : 2,
+            pih = pimg ? pimg.naturalHeight || pimg.height : 3,
+            ratio = 0.62,
+            gap = 96,
+            capH = 40 + (pv.rating != null ? 46 : 0);
+          const H = Math.min(boxH, (cw - gap) / ((ratio * piw) / pih + iw / ih)),
+            hp = H * ratio,
+            wp = (piw * hp) / pih,
+            wc = (iw * H) / ih;
+          if (hp + 18 + capH > H) why.add("feature");
+          y0 = top + Math.max(0, (bottom - top - (H + under)) / 2);
+          const x0 = PAD + (cw - (wp + gap + wc)) / 2,
+            py = y0 + H - hp - 18 - capH;
+          const pBox = cover(ctx, pv.b, pimg, x0, py, wp, hp);
+          frame.covers.push(pBox);
+          coverBox = cover(ctx, b, img, x0 + wp + gap, y0, wc, H);
+          ctx.textAlign = "center";
+          ctx.font = `400 48px ${SERIF}`;
+          ctx.fillStyle = th.muted;
+          ctx.fillText("→", x0 + wp + gap / 2, py + hp / 2 + 16);
+          const cx = pBox.x + pBox.w / 2;
+          ctx.font = `400 24px ${SANS}`;
+          ctx.fillStyle = th.sec;
+          ctx.fillText("Previously read", cx, pBox.y + pBox.h + 18 + 26);
+          ctx.textAlign = "left";
+          if (pv.rating != null) {
+            const ds = 24,
+              dw = 4 * ds * 1.12 + ds,
+              lab = `${fmtR(pv.rating)}/5`,
+              tw = ctx.measureText(lab).width,
+              dx = cx - (dw + 10 + tw) / 2,
+              dy = pBox.y + pBox.h + 18 + 40;
+            diamonds(ctx, pv.rating, dx, dy + 20, ds, th.accent);
+            ctx.fillStyle = th.sec;
+            ctx.fillText(lab, dx + dw + 10, dy + 30);
+          }
+        } else {
+          const s = Math.min(cw / iw, boxH / ih);
+          y0 = top + Math.max(0, (bottom - top - (ih * s + under)) / 2);
+          coverBox = cover(ctx, b, img, PAD, y0, cw, ih * s);
+        }
         frame.covers.push(coverBox);
         smallCover = coverBox.h < 300;
         let y = coverBox.y + coverBox.h + 48;
@@ -8190,6 +8278,19 @@ body.dragging .wrap {
       .join("");
     $("#c-label").value = "";
     $("#c-label-own").value = "";
+    // an earlier book in the series: offered when the log has one, never shown until chosen, never saved
+    const earlier = seriesEarlier(b);
+    CARD.earlier = earlier.list;
+    $("#c-prev-f").hidden = !earlier.list.length;
+    $("#c-prev").innerHTML = [
+      `<option value="">Don’t show one</option>`,
+      ...earlier.list.map(
+        (x, i) =>
+          `<option value="${i}">${esc([seriesPlace(x), x.short].filter(Boolean).join(" · "))}${x === earlier.before ? " (the one before)" : ""}</option>`
+      )
+    ].join("");
+    $("#c-prev").value = "";
+    $("#c-prev-rating").checked = false;
     const has = !!b.thoughts.trim();
     $("#c-words-f").hidden = false;
     $("#c-asis-l").hidden = !has;
@@ -8321,7 +8422,16 @@ body.dragging .wrap {
     d.closest("label").classList.toggle("off", d.disabled);
     $("#c-label-f").hidden = !(inProgress(b) && cardText());
     $("#c-label-own").hidden = $("#c-label").value !== "own";
+    // the earlier book shows beside this one in Cover feature only
+    const pv = cardPrev(),
+      feat = radioVal("clayout") === "feature";
+    $("#c-prev").disabled = !feat;
+    $("#c-prev-rating-f").hidden = !pv || pv.rating == null;
+    $("#c-prev-rating").disabled = !feat;
+    $("#c-prev-why").textContent = feat ? "" : "Shown in Cover feature, beside this book’s cover.";
   }
+  const cardPrev = () =>
+    CARD && $("#c-prev").value !== "" ? CARD.earlier[+$("#c-prev").value] || null : null;
   // bring every control in the card dialog in line with the text and the choices made so far
   function syncCard() {
     syncCardKind();
@@ -8356,6 +8466,9 @@ body.dragging .wrap {
     st.textContent = "Making the card…";
     await fontsReady("400 60px Newsreader", "italic 400 40px Newsreader");
     const fetched = CARD.img || CARD.proxied ? null : await exportImage(b);
+    if (token !== drawCard.token) return;
+    const pv = radioVal("clayout") === "feature" ? cardPrev() : null,
+      pvImg = pv ? await exportImage(pv) : null; // the same covers, settings, and fallbacks as any other image
     if (token !== drawCard.token) return;
     const img = CARD.img || CARD.proxied || fetched,
       blocked = !img && b._hasCover;
@@ -8401,6 +8514,7 @@ body.dragging .wrap {
       kickerParts: own ? { head: own, date: "" } : parts, // the heading and date apart, for layouts that set them apart
       label: inProgress(b) && t ? cardLabel() : "",
       headline: radioVal("cstyle") === "headline",
+      prev: pv ? { b: pv, img: pvImg, rating: $("#c-prev-rating").checked ? pv.rating : null } : null,
       facts,
       byline: [b.author, ...(inc("art") ? [`Art by ${artBy(b)}`] : [])], // the author, and the artist when chosen
       rating: inc("rating") ? b.rating : null,
@@ -8640,7 +8754,9 @@ body.dragging .wrap {
         tt = setTimeout(drawCard, 250);
       })
     );
-    ["#c-open", "#c-open-date", "#c-label"].forEach(s => $(s).addEventListener("change", drawCard));
+    ["#c-open", "#c-open-date", "#c-label", "#c-prev", "#c-prev-rating"].forEach(s =>
+      $(s).addEventListener("change", drawCard)
+    );
     let ht;
     $("#c-handle").addEventListener("input", () => {
       store.set(KEYS.handle, $("#c-handle").value);
