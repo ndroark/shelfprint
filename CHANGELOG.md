@@ -14,9 +14,9 @@ Standouts, the last of the planned optional images for My Month in Books. Your s
   - **Longest read:** the most pages, among print and ebook books.
   - **Longest audiobook:** the longest Audio length, the book's own length, as pages are for print. When you heard it at another speed, your listening time is shown under it ("8 hours at 1.5×"); **Hide my listening speed** in the box under the list leaves that off. Pages and hours are never compared.
   - **Oldest book** and **newest book:** the earliest and latest publication years (newest only when the years differ).
-  - **Furthest into a series:** the highest Series #, as "Book 7 of The Expanse" or "Vol. 12 of …" for manga and comics.
+  - **Furthest into a series:** the highest Series #, as "Book 7 of The Expanse" or "Vol. 12 of …" for manga and comics, only when it's book 3 or later.
   - Each needs at least two books with that information. Ratings aren't used (The shelf and Gut vs. rubric show those), and neither is how fast a book was read.
-- **A book appears once.** If it also holds another spot, that's said under it ("Also my longest read: 612 pages") rather than another book taking the spot. When books tie, the first read is shown and the other is named ("Tied with Paper Harbor").
+- **A book appears once.** If it also holds another spot, that's said under it ("Also my longest read: 612 pages") rather than another book taking the spot. When two books tie, the first read is shown and the other is named ("Tied with Paper Harbor"); when three or more tie, nothing stands out and the spot is left out.
 - It needs at least two standouts; with only one, the box under the list suggests choosing a pick.
 - Two standouts stack with large covers; three to six sit two across. The title, author, and fact sit centered beside each cover.
 

@@ -10818,10 +10818,12 @@ body.dragging .wrap {
           : `${Math.max(1, Math.round(h * 60))}${short ? " min" : " minutes"}`; // short: kept for a compact form
       const fmtSpeed = v => String(Math.round(v * 100) / 100);
       // the books that share the top value of f among those that have it, or none when fewer than two books have it
+      // three or more books sharing the spot: nothing stands out, so the spot is left out
       const top = (bs, f, low = false) => {
         if (bs.length < 2) return [];
-        const best = low ? Math.min(...bs.map(f)) : Math.max(...bs.map(f));
-        return bs.filter(b => f(b) === best).sort(byRead);
+        const best = low ? Math.min(...bs.map(f)) : Math.max(...bs.map(f)),
+          t = bs.filter(b => f(b) === best).sort(byRead);
+        return t.length > 2 ? [] : t;
       };
       const paged = fin.filter(b => b.kind !== "audio" && b.pages),
         heard = fin.filter(b => b.audio),
@@ -10881,9 +10883,10 @@ body.dragging .wrap {
           key: "series",
           label: "FURTHEST INTO A SERIES",
           also: "Also furthest into a series",
-          ties: top(numbered, b => b.seriesNum),
+          // book 3 or later only: a second book is where most series reading starts, not a standout
+          ties: (t => (t.length && t[0].seriesNum >= 3 ? t : []))(top(numbered, b => b.seriesNum)),
           fact: b => `${b.comics ? "Vol." : "Book"} ${fmtNum(b.seriesNum)} of ${b.series}`,
-          basis: `Furthest into a series: the highest Series # among ${plural(numbered.length, "book")} with a Series and a Series #.`
+          basis: `Furthest into a series: the highest Series # among ${plural(numbered.length, "book")} with a Series and a Series #, shown only when it's book 3 or later.`
         }
       ];
       const pickOf = () => {
@@ -10965,7 +10968,7 @@ body.dragging .wrap {
               ? ["My pick of the month: the book you chose under the list."]
               : []),
             ...sl.flatMap(x => [x.basis, ...(x.alsoBasis || [])]).filter(Boolean),
-            "A book is shown once. When two or more books share a top spot, the first read is shown and the others are named under it. When the book at the top is shown already, the fact is added under it (\u201cAlso my oldest book\u201d) rather than another book taking the spot.",
+            "A book is shown once. When two books share a top spot, the first read is shown and the other is named under it; when three or more do, nothing stands out and the spot is left out. When the book at the top is shown already, the fact is added under it (\u201cAlso my oldest book\u201d) rather than another book taking the spot.",
             "Ratings aren't used here: The shelf and Gut vs. rubric show those."
           ];
         },

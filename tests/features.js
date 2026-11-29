@@ -1150,6 +1150,19 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   so = await showSO();
   check("choosing a pick puts it first, and a fact it also holds is said under it instead of another book taking the spot", so.includes("MY PICK OF THE MONTH") && so.join(" ").includes("Also my longest read: 612 pages") && !so.includes("LONGEST READ"), show(so));
   check("the pick is kept for this month only", await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("wrapup:month-set")).opts.msuper).filter(k => k.startsWith("pick")).join() === "pick:2025-11"), await p.evaluate(() => localStorage.getItem("wrapup:month-set")));
+  // three books at Series #2 (and three at the same year): neither spot stands out
+  const SR2 = [
+    ["T One", "Hale, Ann", "Finished", "Fantasy", "Print", 600, "", "", 2020, "2025-11-01", "2025-11-03", "A", 2],
+    ["T Two", "Sato, Ren", "Finished", "Fantasy", "Print", 300, "", "", 2020, "2025-11-04", "2025-11-06", "B", 2],
+    ["T Three", "Okoro, Bea", "Finished", "Fantasy", "Print", 200, "", "", 2020, "2025-11-07", "2025-11-09", "C", 2],
+    ["T Four", "Lind, Mo", "Finished", "Fantasy", "Print", 100, "", "", 1990, "2025-11-10", "2025-11-12", "", ""]];
+  await closeShare(p);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HS, ...SR2])) });
+  await p.waitForTimeout(700);
+  await month(p, "2025-nov");
+  await p.click("#share-open"); await shareReady(p);
+  so = await showSO();
+  check("a spot three books share is left out, and a series standout needs book 3 or later", so.includes("LONGEST READ") && so.includes("OLDEST BOOK") && !so.includes("NEWEST BOOK") && !so.some(t => /SERIES|Book 2 of/.test(t)), show(so));
   await ctxS.close();
 
   console.log("\nThe whole shelf shares its books out evenly");
