@@ -318,6 +318,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   const COVERS = csv([[...HEAD, "Cover URL"],
     [...book("Small Amazon", "Hale, Ann", "2025-01-01", "2025-01-02", "", "", "", "Prose", "Print", 100), "https://m.media-amazon.com/images/I/81abc._SY160_.jpg"],
     [...book("Small Google", "Hale, Ann", "2025-01-03", "2025-01-04", "", "", "", "Prose", "Print", 100), "https://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=1"],
+    [...book("Small WordPress", "Hale, Ann", "2025-01-07", "2025-01-08", "", "", "", "Prose", "Print", 100), "https://publisher.example/wp-content/uploads/2022/03/cover-300x450.jpg"],
+    [...book("Full WordPress", "Hale, Ann", "2025-01-09", "2025-01-10", "", "", "", "Prose", "Print", 100), "https://publisher.example/wp-content/uploads/2022/03/huskywhitecatDN1_coverFRONT.jpg"],
     [...book("Plain Link", "Hale, Ann", "2025-01-05", "2025-01-06", "", "", "", "Prose", "Print", 100), "https://example.org/cover.jpg"]]);
   const asked = [];
   p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
@@ -333,6 +335,9 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     order("https://m.media-amazon.com/images/I/81abc.jpg?share=1", "https://m.media-amazon.com/images/I/81abc._SY160_.jpg?share=1"), show(asked.filter(u => /amazon/.test(u))));
   check("a Google Books cover is asked for at a larger size first",
     order("https://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=1&fife=w800-h1200&share=1", "https://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=1&share=1"), show(asked.filter(u => /google\.com\/books/.test(u))));
+  check("a WordPress cover is tried without its size (-300x450) first",
+    order("https://publisher.example/wp-content/uploads/2022/03/cover.jpg?share=1", "https://publisher.example/wp-content/uploads/2022/03/cover-300x450.jpg?share=1"), show(asked.filter(u => /cover/.test(u))));
+  check("a WordPress original is tried only as pasted", asked.filter(u => /huskywhitecat/.test(u) && /share=1/.test(u)).length === 1, show(asked.filter(u => /husky/.test(u))));
   const weserv = u => "https://images.weserv.nl/?url=" + encodeURIComponent(u);
   check("other links are tried only as pasted", asked.filter(u => u.startsWith("https://example.org/") && /share=1/.test(u)).length === 1, show(asked.filter(u => /example/.test(u))));
   await closeShare(p);

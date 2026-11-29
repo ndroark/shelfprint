@@ -317,7 +317,7 @@ Month views have a **Share image…** button at the top of the page. In the year
 - **Options:** titles under covers, a stats line, rank numbers, your handle (optional and blank by default), and the word "Shelfprint" in small type (on by default; one choice shared with book cards)
 - **Include manga and comics:** only when some of the books are manga or comics. See [Manga and comics](#manga-and-comics).
 
-**Download PNG**, **Copy image**, or on phones, **Share…**. Images use the largest copy of each cover the host offers: Google Books, Amazon, Goodreads, and Open Library links are asked for a bigger size first (directly, or through the Share-image fallback when it's on), with the link as you pasted it as the fallback. The status line under the preview says how many covers made it in, and how many use a different image than the one you chose. Some image hosts don't allow their covers to be copied into an image. Those books show title cards, and the optional **Share-image fallback** in Settings can usually fix that.
+**Download PNG**, **Copy image**, or on phones, **Share…**. Images use the largest copy of each cover the host offers: Google Books, Amazon, Goodreads, Open Library, and WordPress (many publishers' sites) links are asked for a bigger size first (directly, or through the Share-image fallback when it's on), with the link as you pasted it as the fallback. The status line under the preview says how many covers made it in, and how many use a different image than the one you chose. Some image hosts don't allow their covers to be copied into an image. Those books show title cards, and the optional **Share-image fallback** in Settings can usually fix that.
 
 ### Image cards for one book
 

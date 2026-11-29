@@ -6276,7 +6276,8 @@ body.dragging .wrap {
   }
   const cacheBust = u => u + (u.includes("?") ? "&" : "?") + "share=1";
   /* A bigger copy of a cover, where its address says what size to send: Google Books sends a thumbnail about 128 px
-   wide unless asked for more; Amazon and Goodreads put a size in the file name (._SY75_); Open Library has -S and -M.
+   wide unless asked for more; Amazon and Goodreads put a size in the file name (._SY75_); Open Library has -S and -M;
+   WordPress sites name a smaller copy by its size (-300x450).
    Images try the bigger copy first and fall back to the address as it was, so a host that ignores the request costs
    one extra try. Returns null when there's nothing to change. */
   function biggerCover(u) {
@@ -6301,6 +6302,13 @@ body.dragging .wrap {
       }
     } else if (h === "covers.openlibrary.org") {
       const p = url.pathname.replace(/-[SM]\.jpg$/i, "-L.jpg");
+      if (p !== url.pathname) {
+        url.pathname = p;
+        out = url.href;
+      }
+    } else if (/\/wp-content\/uploads\//.test(url.pathname)) {
+      // a WordPress site (many publishers): a smaller copy ends in its size, such as cover-300x450.jpg
+      const p = url.pathname.replace(/-\d+x\d+\.(jpe?g|png|gif|webp)$/i, ".$1");
       if (p !== url.pathname) {
         url.pathname = p;
         out = url.href;
