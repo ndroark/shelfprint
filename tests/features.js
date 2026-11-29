@@ -938,7 +938,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("the month's button says “Create My Month in Books”", (await p.$eval("#share-open", e => e.textContent)) === "Create My Month in Books", await p.$eval("#share-open", e => e.textContent));
   await cM(); await p.click("#share-open"); await shareReady(p);
   check("the dialog opens as a set, named My Month in Books", (await radioVal(p, "smode")) === "wrapped" && (await p.$eval("#share-h", e => e.textContent)) === "My Month in Books", await p.$eval("#share-h", e => e.textContent));
-  check("the set has The shelf and My month in numbers", show((await setList()).map(x => x.name)) === show(["The shelf", "My month in numbers"]), show(await setList()));
+  check("the set lists The shelf, My month in numbers, and Threads of the month", show((await setList()).map(x => x.name)) === show(["The shelf", "My month in numbers", "Threads of the month"]), show(await setList()));
+  check("Threads of the month starts switched off, and the usual set needs no restoring", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
   let tm = await tM();
   check("The shelf names the month and gives books and the average of those rated", tm.includes("MY MONTH IN BOOKS") && tm.includes("November 2025") && tm.includes("5 books · 4.3/5 average (4 rated)"), show(tm.slice(0, 6)));
   check("it shows only finished books (not Reading or DNF)", tm.includes("Paper Harbor") && !tm.some(t => /Still Going|Set Down/.test(t)), show(tm));
@@ -963,6 +964,14 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("renaming The shelf moves the month up to the top line, so the image still says which month", tm.includes("What I read") && tm.includes("NOVEMBER 2025 · MY MONTH IN BOOKS"), show(tm.slice(0, 4)));
   await showImage(1);
   check("its notes say a book finished this month may have been started earlier", /may have been started earlier/.test(await p.$eval("#w-basis", e => e.textContent)), await p.$eval("#w-basis", e => e.textContent));
+  await p.$$eval("#w-list li", ls => ls[2].querySelector("input").click()); await shareReady(p);
+  tm = await showImage(2);
+  const thr = tm.slice(tm.indexOf("Threads of the month"));
+  check("switched on, Threads of the month lists the tags on two or more books, with their counts", show(thr.slice(2, 8)) === show(["3", "found family", "2", "grief", "2", "winter"]) && thr.includes("Tags on two or more of the 5 books I finished"), show(thr));
+  check("and the usual set can be restored", !(await p.$eval("#w-restore", e => e.hidden)), "");
+  await p.click("#w-restore-b"); await shareReady(p);
+  check("restoring switches it off again", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
+  await showImage(1);
   let [dlM] = await Promise.all([p.waitForEvent("download"), p.click("#share-dl")]);
   check("an image is saved as my-month-in-books-2025-11-02.png", dlM.suggestedFilename() === "my-month-in-books-2025-11-02.png", dlM.suggestedFilename());
   [dlM] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), p.click("#share-zip")]);
@@ -977,7 +986,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await month(p, "2025-sep");
   await p.click("#share-open"); await shareReady(p);
   ml = await setList();
-  check("images switched off in one month stay off in the others", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,false", show(ml));
+  check("images switched off in one month stay off in the others", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,false,false", show(ml));
   await cM(); await p.$$eval("#w-list li", ls => ls[0].querySelector(".nm").click()); await shareReady(p);
   check("a heading typed in one month is used in the others", (await tM()).includes("What I read") && (await tM()).includes("SEPTEMBER 2025 · MY MONTH IN BOOKS"), show((await tM()).slice(0, 4)));
   await p.click("#w-head-reset"); await shareReady(p);

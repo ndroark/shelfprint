@@ -4,6 +4,15 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.12.0 — 2026-11-29
+
+Threads of the month, the first optional image for My Month in Books. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and the usual two images are the same as before.
+
+### Added
+- **Threads of the month** in My Month in Books: up to eight tags that came up on at least two of the month's books, most first, in your own spelling, each with its count and a bar for the share of the month's books that have it. "Top 8 of 12" appears when there are more. It needs at least two such tags. Its notes say how many tags came up on one book only.
+  - It's **optional and starts switched off**: tick it in the list to add it to the set. Images like it stay off until you choose them, including in sets you've already arranged.
+- **Restore the usual images and order**, under the list of images in My Year in Books and My Month in Books, appears once you've changed which images are included or their order, and puts them back.
+
 ## 1.11.0 — 2026-11-29
 
 Your own headings on set images, and filters named the way a person would say them. Your sheet and the `SETTINGS` block are unchanged, and saved choices carry over.
