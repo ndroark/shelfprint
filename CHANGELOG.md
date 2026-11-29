@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.8.0 — 2026-11-29
+
+Progress on a book card for a book you're reading. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and no card changes unless you type a number.
+
+### Added
+- **Progress (this card only)** in the image card dialog, for books you're reading or have paused. Type a whole number from 0 to 100 and the card shows "42% through" over a thin bar: beside the cover, under the details, in Standard and on the first Long-form card, and centered under the details in Cover feature.
+  - It starts empty on every card, which leaves progress off, and isn't saved.
+  - Anything other than a whole number from 0 to 100 isn't drawn, and the box says so.
+  - Shelfprint never works it out for you from dates, pages, or listening time, and 100% doesn't change the book's status or its top line.
+
 ## 1.7.1 — 2026-11-29
 
 ### Fixed
