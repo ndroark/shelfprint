@@ -938,8 +938,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("the month's button says “Create My Month in Books”", (await p.$eval("#share-open", e => e.textContent)) === "Create My Month in Books", await p.$eval("#share-open", e => e.textContent));
   await cM(); await p.click("#share-open"); await shareReady(p);
   check("the dialog opens as a set, named My Month in Books", (await radioVal(p, "smode")) === "wrapped" && (await p.$eval("#share-h", e => e.textContent)) === "My Month in Books", await p.$eval("#share-h", e => e.textContent));
-  check("the set lists The shelf, My month in numbers, and Threads of the month", show((await setList()).map(x => x.name)) === show(["The shelf", "My month in numbers", "Threads of the month"]), show(await setList()));
-  check("Threads of the month starts switched off, and the usual set needs no restoring", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
+  check("the set lists The shelf, My month in numbers, and the optional images", show((await setList()).map(x => x.name)) === show(["The shelf", "My month in numbers", "Threads of the month", "Gut vs. rubric", "Notes from my reading life"]), show(await setList()));
+  check("the optional images start switched off, and the usual set needs no restoring", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
   let tm = await tM();
   check("The shelf names the month and gives books and the average of those rated", tm.includes("MY MONTH IN BOOKS") && tm.includes("November 2025") && tm.includes("5 books · 4.3/5 average (4 rated)"), show(tm.slice(0, 6)));
   check("it shows only finished books (not Reading or DNF)", tm.includes("Paper Harbor") && !tm.some(t => /Still Going|Set Down/.test(t)), show(tm));
@@ -969,8 +969,18 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   const thr = tm.slice(tm.indexOf("Threads of the month"));
   check("switched on, Threads of the month lists the tags on two or more books, with their counts", show(thr.slice(2, 8)) === show(["3", "found family", "2", "grief", "2", "winter"]) && thr.includes("Tags on two or more of the 5 books I finished"), show(thr));
   check("and the usual set can be restored", !(await p.$eval("#w-restore", e => e.hidden)), "");
+  const mlM = await setList();
+  check("Gut vs. rubric needs three books with every matrix score this month, and says so", !mlM[3].ok && /at least three finished books with every matrix score/.test(mlM[3].why), show(mlM[3]));
+  const outCount = async () => p.$eval("#w-pos", e => (e.textContent.match(/of (\d+)/) || [])[1]);
+  const before = await outCount();
+  await p.$$eval("#w-list li", ls => ls[4].querySelector("input").click()); await shareReady(p);
+  check("switching on Notes shows a box for the note, and no image until there's something in it", (await p.$eval("#w-note", e => e.innerText)).includes("Your note for November 2025") && (await outCount()) === before, await p.$eval("#w-note", e => e.innerText));
+  await cM(); await p.fill("#w-note-in", "Grief and winter, again.\n\nNext month, something lighter."); await p.waitForTimeout(500); await shareReady(p);
+  tm = await tM();
+  check("typing a note adds the image, and shows it", tm.includes("Notes from my reading life") && tm.includes("Grief and winter, again.") && tm.includes("Next month, something lighter.") && +(await outCount()) === +before + 1, show(tm));
+  check("the note isn't saved in the browser", !(await p.evaluate(() => JSON.stringify(localStorage))).includes("Grief and winter"), "");
   await p.click("#w-restore-b"); await shareReady(p);
-  check("restoring switches it off again", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
+  check("restoring switches them off again", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
   await showImage(1);
   let [dlM] = await Promise.all([p.waitForEvent("download"), p.click("#share-dl")]);
   check("an image is saved as my-month-in-books-2025-11-02.png", dlM.suggestedFilename() === "my-month-in-books-2025-11-02.png", dlM.suggestedFilename());
@@ -986,7 +996,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await month(p, "2025-sep");
   await p.click("#share-open"); await shareReady(p);
   ml = await setList();
-  check("images switched off in one month stay off in the others", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,false,false", show(ml));
+  check("images switched off in one month stay off in the others", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,false,false,false,false", show(ml));
   await cM(); await p.$$eval("#w-list li", ls => ls[0].querySelector(".nm").click()); await shareReady(p);
   check("a heading typed in one month is used in the others", (await tM()).includes("What I read") && (await tM()).includes("SEPTEMBER 2025 · MY MONTH IN BOOKS"), show((await tM()).slice(0, 4)));
   await p.click("#w-head-reset"); await shareReady(p);
@@ -1016,6 +1026,34 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.click("#wrap-open"); await shareReady(p);
   check("the year's dialog still opens as My Year in Books", (await radioVal(p, "smode")) === "wrapped", await radioVal(p, "smode"));
   await ctxM.close();
+
+  console.log("\nMy Month in Books: Gut vs. rubric for a month");
+  const HMX = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Rating", "Character pressure", "Style & Voice", "Conceptual Charge", "Structure & Form", "Affective Afterlife"];
+  const FMX = csv([HMX,
+    ["Rubric One", "Hale, Ann", "Finished", "2025-11-01", "2025-11-03", "Fantasy", 5, 4, 4, 4, 4, 4],
+    ["Rubric Two", "Hale, Ann", "Finished", "2025-11-04", "2025-11-06", "Fantasy", 4, 4, 4, 4, 4, 4],
+    ["Rubric Three", "Hale, Ann", "Finished", "2025-11-07", "2025-11-09", "Fantasy", 4, 3, 5, 4, 4, 4]]);
+  const ctxX = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctxX.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctxX.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(FMX) });
+  await p.waitForTimeout(700);
+  await month(p, "2025-nov");
+  await p.click("#share-open"); await shareReady(p);
+  await p.$$eval("#w-list li", ls => ls[3].querySelector("input").click()); await shareReady(p);
+  await p.evaluate(() => (window.__texts = []));
+  await p.$$eval("#w-list li", ls => ls[3].querySelector(".nm").click()); await shareReady(p);
+  const txM = await p.evaluate(() => window.__texts.slice());
+  check("with three books fully scored, the month's Gut vs. rubric shows their averages and the book furthest from its own",
+    txM.includes("NOVEMBER 2025 · MY MONTH IN BOOKS") && txM.includes("Gut vs. rubric") && txM.some(t => /^My average matrix scores across 3 books/.test(t)) && txM.includes("My rating: 5") && txM.includes("Matrix average: 4"), show(txM));
+  await ctxX.close();
 
   console.log("\nFilters named on images the way a person would say them");
   const HF = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Rating", "Author gender", "Publisher", "Narrator", "Series", "Series #", "Tags"];

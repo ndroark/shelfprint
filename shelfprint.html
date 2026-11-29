@@ -1554,6 +1554,24 @@ body.dragging .wrap {
 .w-head {
   margin-bottom: 12px;
 }
+.w-note {
+  margin-bottom: 12px;
+}
+.w-note label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin: 2px 0 4px;
+}
+.w-note textarea {
+  resize: vertical;
+  min-height: 6em;
+}
+.w-note .howto {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
 .w-restore {
   margin: -4px 0 10px;
   font-size: 12.5px;
@@ -2261,7 +2279,7 @@ body.dragging .wrap {
         <input id="s-handle" class="handle-in" type="text" maxlength="40" spellcheck="false" placeholder="Optional, e.g. @yourname">
         <label class="check" style="margin-top:10px"><input type="checkbox" id="s-credit">Shelfprint name in small type</label>
 
-        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><p class="w-restore" id="w-restore" hidden><button type="button" class="linky" id="w-restore-b">Restore the usual images and order</button></p><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-shelves" id="w-shelves"></div></div>
+        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><div class="w-note" id="w-note"></div><p class="w-restore" id="w-restore" hidden><button type="button" class="linky" id="w-restore-b">Restore the usual images and order</button></p><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-shelves" id="w-shelves"></div></div>
         <p class="share-note" id="share-note">1080 px wide, sized for Instagram, Threads, Bluesky, and Mastodon.</p>
       </div>
     </div>
@@ -2306,7 +2324,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.12.0"; // see CHANGELOG.md
+  const VERSION = "1.13.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -9887,108 +9905,7 @@ body.dragging .wrap {
       });
     }
     /* 5. Gut vs. rubric */
-    {
-      const mb = fin.filter(b => b.hasMatrix),
-        means = DIMS.map(d => mean(mb.map(b => b.scores[d.key])));
-      const hi = means.length ? means.indexOf(Math.max(...means)) : -1,
-        hiTie = hi > -1 && means.filter(v => fmt1(v) === fmt1(means[hi])).length > 1; // "highest" only if it's still highest when rounded
-      const gaps = mb.filter(b => b.rating != null && b.avg != null).map(b => ({ b, d: b.rating - b.avg })),
-        up = gaps.filter(x => x.d >= 0.5).sort((a, b) => b.d - a.d)[0],
-        down = gaps.filter(x => x.d <= -0.5).sort((a, b) => a.d - b.d)[0],
-        gap = up || down;
-      const maxA = mb.length ? Math.max(...mb.map(b => b.avg)) : null,
-        topA = mb.filter(b => fmt1(b.avg) === fmt1(maxA)),
-        aLine = !mb.length
-          ? ""
-          : topA.length === 1
-            ? `Highest matrix average: ${topA[0].short}, ${fmt1(maxA)}`
-            : topA.length <= 3
-              ? `Highest matrix average, ${fmt1(maxA)}: ${listAnd(topA.map(b => b.short))}`
-              : `Highest matrix average, ${fmt1(maxA)}: ${plural(topA.length, "book")}`;
-      const basis = [
-        `Matrix scores: the ${plural(DIMS.length, "matrix column")} left of Matrix Average, averaged over the ${plural(mb.length, "book")} that have every score.`,
-        `${aLine}. Books whose averages round to the same number are listed together.`,
-        gap
-          ? `Featured book: the one whose Rating is furthest ${up ? "above" : "below"} its Matrix Average (${up ? "at least half a point above" : "no book was half a point above, so at least half a point below"}).`
-          : "Featured book: none. Every rating is within half a point of its matrix average."
-      ];
-      cards.push({
-        id: "matrix",
-        name: "Gut vs. rubric",
-        heading: "Gut vs. rubric",
-        ok: DIMS.length >= 2 && mb.length >= 5,
-        why: "Needs at least five finished books with every matrix score filled in.",
-        basis,
-        books: () => (gap ? [gap.b] : []),
-        draw(ctx, th, imgs) {
-          let yy = mybHeader(
-            ctx,
-            th,
-            kicker,
-            setHeading("matrix", "Gut vs. rubric"),
-            `My average matrix scores across ${plural(mb.length, "book")}${hi > -1 && !hiTie ? `. Highest: ${DIMS[hi].label}` : ""}`
-          );
-          const rh = Math.min(74, 400 / Math.max(1, DIMS.length)),
-            lw = 330,
-            tw = MYB_W - 2 * MYB_PAD - lw - 110;
-          DIMS.forEach((d, i) => {
-            const cy = yy + i * rh + rh / 2;
-            ctx.fillStyle = th.ink;
-            ctx.font = `400 28px ${SANS}`;
-            ctx.fillText(fitText(ctx, d.label, lw - 20), MYB_PAD, cy + 10);
-            ctx.fillStyle = th.rule;
-            ctx.fillRect(MYB_PAD + lw, cy - 6, tw, 12);
-            ctx.fillStyle = i === hi && !hiTie ? th.accent : th.ink;
-            ctx.fillRect(MYB_PAD + lw, cy - 6, (tw * means[i]) / 5, 12);
-            ctx.textAlign = "right";
-            ctx.fillStyle = th.ink;
-            ctx.font = `400 38px ${SERIF}`;
-            ctx.fillText(fmt1(means[i]), MYB_W - MYB_PAD, cy + 13);
-            ctx.textAlign = "left";
-          });
-          yy += DIMS.length * rh + 20;
-          ctx.fillStyle = th.ink;
-          ctx.font = `italic 400 30px ${SERIF}`;
-          wrapLines(ctx, aLine, MYB_W - 2 * MYB_PAD, 2).forEach((l, i) => {
-            ctx.fillText(l, MYB_PAD, yy + 30);
-            yy += 40;
-          });
-          yy += 24;
-          ctx.fillStyle = th.rule;
-          ctx.fillRect(MYB_PAD, yy, MYB_W - 2 * MYB_PAD, 2);
-          yy += 40;
-          if (gap) {
-            const b = gap.b,
-              w = 200;
-            coverTile(ctx, b, imgs.get(b.id), MYB_PAD, yy, w, w * 1.5);
-            const tx = MYB_PAD + w + 44,
-              tww = MYB_W - MYB_PAD - tx;
-            ctx.fillStyle = th.ink;
-            ctx.font = `400 46px ${SERIF}`;
-            ctx.fillText(`My rating: ${fmt1(b.rating)}`, tx, yy + 56);
-            ctx.fillText(`Matrix average: ${fmt1(b.avg)}`, tx, yy + 114);
-            ctx.font = `italic 400 32px ${SERIF}`;
-            wrapLines(ctx, b.short, tww, 2).forEach((l, i) => ctx.fillText(l, tx, yy + 182 + i * 40));
-            ctx.fillStyle = th.sec;
-            ctx.font = `400 26px ${SANS}`;
-            ctx.fillText(
-              fitText(ctx, b.author, tww),
-              tx,
-              yy + 182 + Math.min(2, wrapLines(ctx, b.short, tww, 2).length) * 40 + 4
-            );
-          } else {
-            ctx.fillStyle = th.sec;
-            ctx.font = `italic 400 34px ${SERIF}`;
-            wrapLines(
-              ctx,
-              "Every one of my ratings was within half a point of its matrix average.",
-              MYB_W - 2 * MYB_PAD,
-              2
-            ).forEach((l, i) => ctx.fillText(l, MYB_PAD, yy + 40 + i * 44));
-          }
-        }
-      });
-    }
+    cards.push(matrixCard(fin, { id: "matrix", kicker, min: 5 }));
     /* 6. The whole shelf, in reading order, 60 covers to a card */
     {
       const ro = readOrder(fin, y),
@@ -10027,6 +9944,186 @@ body.dragging .wrap {
     return cards;
   }
 
+  /* Gut vs. rubric, for a year or a month: average matrix scores, the highest matrix average, and the book whose
+   rating is furthest from its matrix average. lead: notes that come first, such as which books count. */
+  function matrixCard(fin, { id, kicker, min, optional = false, lead = [] }) {
+    const mb = fin.filter(b => b.hasMatrix),
+      means = DIMS.map(d => mean(mb.map(b => b.scores[d.key])));
+    const hi = means.length ? means.indexOf(Math.max(...means)) : -1,
+      hiTie = hi > -1 && means.filter(v => fmt1(v) === fmt1(means[hi])).length > 1; // "highest" only if it's still highest when rounded
+    const gaps = mb.filter(b => b.rating != null && b.avg != null).map(b => ({ b, d: b.rating - b.avg })),
+      up = gaps.filter(x => x.d >= 0.5).sort((a, b) => b.d - a.d)[0],
+      down = gaps.filter(x => x.d <= -0.5).sort((a, b) => a.d - b.d)[0],
+      gap = up || down;
+    const maxA = mb.length ? Math.max(...mb.map(b => b.avg)) : null,
+      topA = mb.filter(b => fmt1(b.avg) === fmt1(maxA)),
+      aLine = !mb.length
+        ? ""
+        : topA.length === 1
+          ? `Highest matrix average: ${topA[0].short}, ${fmt1(maxA)}`
+          : topA.length <= 3
+            ? `Highest matrix average, ${fmt1(maxA)}: ${listAnd(topA.map(b => b.short))}`
+            : `Highest matrix average, ${fmt1(maxA)}: ${plural(topA.length, "book")}`;
+    const basis = [
+      `Matrix scores: the ${plural(DIMS.length, "matrix column")} left of Matrix Average, averaged over the ${plural(mb.length, "book")} that have every score.`,
+      `${aLine}. Books whose averages round to the same number are listed together.`,
+      gap
+        ? `Featured book: the one whose Rating is furthest ${up ? "above" : "below"} its Matrix Average (${up ? "at least half a point above" : "no book was half a point above, so at least half a point below"}).`
+        : "Featured book: none. Every rating is within half a point of its matrix average."
+    ];
+    return {
+      id,
+      name: "Gut vs. rubric",
+      heading: "Gut vs. rubric",
+      optional,
+      ok: DIMS.length >= 2 && mb.length >= min,
+      why: `Needs at least ${["", "one", "two", "three", "four", "five"][min] || min} finished ${min === 1 ? "book" : "books"} with every matrix score filled in.`,
+      basis: [...lead, ...basis],
+      books: () => (gap ? [gap.b] : []),
+      draw(ctx, th, imgs) {
+        let yy = mybHeader(
+          ctx,
+          th,
+          kicker,
+          setHeading(id, "Gut vs. rubric"),
+          `My average matrix scores across ${plural(mb.length, "book")}${hi > -1 && !hiTie ? `. Highest: ${DIMS[hi].label}` : ""}`
+        );
+        const rh = Math.min(74, 400 / Math.max(1, DIMS.length)),
+          lw = 330,
+          tw = MYB_W - 2 * MYB_PAD - lw - 110;
+        DIMS.forEach((d, i) => {
+          const cy = yy + i * rh + rh / 2;
+          ctx.fillStyle = th.ink;
+          ctx.font = `400 28px ${SANS}`;
+          ctx.fillText(fitText(ctx, d.label, lw - 20), MYB_PAD, cy + 10);
+          ctx.fillStyle = th.rule;
+          ctx.fillRect(MYB_PAD + lw, cy - 6, tw, 12);
+          ctx.fillStyle = i === hi && !hiTie ? th.accent : th.ink;
+          ctx.fillRect(MYB_PAD + lw, cy - 6, (tw * means[i]) / 5, 12);
+          ctx.textAlign = "right";
+          ctx.fillStyle = th.ink;
+          ctx.font = `400 38px ${SERIF}`;
+          ctx.fillText(fmt1(means[i]), MYB_W - MYB_PAD, cy + 13);
+          ctx.textAlign = "left";
+        });
+        yy += DIMS.length * rh + 20;
+        ctx.fillStyle = th.ink;
+        ctx.font = `italic 400 30px ${SERIF}`;
+        wrapLines(ctx, aLine, MYB_W - 2 * MYB_PAD, 2).forEach((l, i) => {
+          ctx.fillText(l, MYB_PAD, yy + 30);
+          yy += 40;
+        });
+        yy += 24;
+        ctx.fillStyle = th.rule;
+        ctx.fillRect(MYB_PAD, yy, MYB_W - 2 * MYB_PAD, 2);
+        yy += 40;
+        if (gap) {
+          const b = gap.b,
+            w = 200;
+          coverTile(ctx, b, imgs.get(b.id), MYB_PAD, yy, w, w * 1.5);
+          const tx = MYB_PAD + w + 44,
+            tww = MYB_W - MYB_PAD - tx;
+          ctx.fillStyle = th.ink;
+          ctx.font = `400 46px ${SERIF}`;
+          ctx.fillText(`My rating: ${fmt1(b.rating)}`, tx, yy + 56);
+          ctx.fillText(`Matrix average: ${fmt1(b.avg)}`, tx, yy + 114);
+          ctx.font = `italic 400 32px ${SERIF}`;
+          wrapLines(ctx, b.short, tww, 2).forEach((l, i) => ctx.fillText(l, tx, yy + 182 + i * 40));
+          ctx.fillStyle = th.sec;
+          ctx.font = `400 26px ${SANS}`;
+          ctx.fillText(
+            fitText(ctx, b.author, tww),
+            tx,
+            yy + 182 + Math.min(2, wrapLines(ctx, b.short, tww, 2).length) * 40 + 4
+          );
+        } else {
+          ctx.fillStyle = th.sec;
+          ctx.font = `italic 400 34px ${SERIF}`;
+          wrapLines(
+            ctx,
+            "Every one of my ratings was within half a point of its matrix average.",
+            MYB_W - 2 * MYB_PAD,
+            2
+          ).forEach((l, i) => ctx.fillText(l, MYB_PAD, yy + 40 + i * 44));
+        }
+      }
+    };
+  }
+  /* Notes typed for My Month in Books, by period ("2026-11"). In memory only: gone when the page closes. */
+  const SET_NOTES = new Map();
+  /* A note set as large as fits on one image (52 px down to 32), with paragraph breaks kept and long words broken;
+   past that, at 32 px over as many images as it needs. Each line comes with its baseline. */
+  const noteLayout = (() => {
+    let last = null;
+    return text => {
+      if (last && last.text === text) return last.L;
+      const c = document.createElement("canvas").getContext("2d"),
+        aw = MYB_W - 2 * MYB_PAD,
+        top = setHeaderBottom(false) + 8,
+        bottom = MYB_BOTTOM - 16;
+      const lay = size => {
+        c.font = `400 ${size}px ${SERIF}`;
+        const lh = Math.round(size * 1.38),
+          gap = Math.round(size * 0.55),
+          out = [];
+        String(text)
+          .replace(/\r/g, "")
+          .split(/\n\s*\n+|\n/)
+          .map(x => x.trim())
+          .filter(Boolean)
+          .forEach((para, pi) => {
+            let line = "";
+            const push = () => {
+              out.push({ t: line, gap: pi > 0 && !out.some(o => o.para === pi) ? gap : 0, para: pi });
+              line = "";
+            };
+            para
+              .split(/\s+/)
+              .filter(Boolean)
+              .forEach(w => {
+                // a word too long for a line is broken by character (Array.from keeps emoji and accents whole)
+                const parts = [];
+                let cur = "";
+                for (const ch of Array.from(w)) {
+                  if (cur && c.measureText(cur + ch).width > aw) {
+                    parts.push(cur);
+                    cur = ch;
+                  } else cur += ch;
+                }
+                parts.push(cur);
+                parts.forEach((part, k) => {
+                  const t = line && !k ? line + " " + part : part;
+                  if (line && (k || c.measureText(t).width > aw)) {
+                    push();
+                    line = part;
+                  } else line = t;
+                });
+              });
+            if (line) push();
+          });
+        // into pages
+        const pages = [[]];
+        let y = top;
+        out.forEach(l => {
+          const need = (pages[pages.length - 1].length ? l.gap : 0) + lh;
+          if (y + need > bottom && pages[pages.length - 1].length) {
+            pages.push([]);
+            y = top;
+          }
+          y += (pages[pages.length - 1].length ? l.gap : 0) + lh;
+          pages[pages.length - 1].push({ t: l.t, y: y - Math.round(lh * 0.3) });
+        });
+        return { size, pages };
+      };
+      let L = null;
+      for (let size = 52; size >= 32; size -= 2) {
+        L = lay(size);
+        if (L.pages.length === 1) break;
+      }
+      last = { text, L };
+      return L;
+    };
+  })();
   /* The height a set image's header takes, with or without a subtitle (headings here are one line) */
   const setHeaderBottom = sub => {
     const c = document.createElement("canvas").getContext("2d");
@@ -10363,6 +10460,59 @@ body.dragging .wrap {
         }
       });
     }
+    /* 4. Gut vs. rubric (optional): the year's card, for the month's books */
+    cards.push(
+      matrixCard(fin, {
+        id: "mmatrix",
+        kicker: `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
+        min: 3,
+        optional: true,
+        lead: [when]
+      })
+    );
+    /* 5. Notes from my reading life (optional): the reader's own words, typed in the panel, kept for the session only */
+    {
+      const pid = periodId(period),
+        note = () => SET_NOTES.get(pid) || "",
+        DEF = "Notes from my reading life";
+      cards.push({
+        id: "mnotes",
+        name: DEF,
+        heading: DEF,
+        optional: true,
+        note: true,
+        ok: n > 0,
+        why: "No finished books this month.",
+        empty: () => !note().trim(),
+        get pages() {
+          return noteLayout(note()).pages.length;
+        },
+        basis: [
+          "Your own words, typed in the box under the list of images. Nothing is worked out from your sheet.",
+          `Kept only while this page is open, for ${mName} alone: it isn't saved in your browser or your sheet, and it isn't carried into another month.`,
+          "Set as large as fits. A long note continues onto more images rather than being cut off."
+        ],
+        books: () => [],
+        draw(ctx, th, imgs, p) {
+          mybHeader(
+            ctx,
+            th,
+            `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
+            setHeading("mnotes", DEF, p)
+          );
+          const L = noteLayout(note()),
+            lines = L.pages[p] || [],
+            // a note that fits on one image sits in the middle of the space below the heading
+            dy =
+              L.pages.length === 1 && lines.length
+                ? Math.max(0, (MYB_BOTTOM - 16 - (lines[lines.length - 1].y + L.size * 0.42)) / 2)
+                : 0;
+          ctx.fillStyle = th.ink;
+          ctx.font = `400 ${L.size}px ${SERIF}`;
+          lines.forEach(l => ctx.fillText(l.t, MYB_PAD, l.y + dy));
+        }
+      });
+    }
     return cards;
   }
   /* An image's heading: the reader's own, if they've typed one for it, or its usual one */
@@ -10415,7 +10565,7 @@ body.dragging .wrap {
     const o = [];
     MYB.order.forEach(id => {
       const c = MYB.cards[id];
-      if (!c.ok || MYB.off.has(id)) return;
+      if (!c.ok || MYB.off.has(id) || c.empty?.()) return; // a note card joins the set once it has words
       for (let p = 0; p < (c.pages || 1); p++) o.push({ c, p });
     });
     return o;
@@ -10503,6 +10653,9 @@ body.dragging .wrap {
     };
     inp.oninput = () => {
       clearTimeout(timer);
+      SHARE_BLOB = null;
+      MYB_SHARE_FILES = null;
+      setShareBusy(true);
       timer = setTimeout(apply, 350);
     };
     inp.onchange = apply;
@@ -10511,6 +10664,41 @@ body.dragging .wrap {
       apply();
       inp.focus();
     };
+  }
+  /* The box for the note, shown while Notes from my reading life is switched on. Rebuilt only when the month or the
+   switch changes, so typing isn't interrupted. */
+  function renderNoteBox() {
+    const box = $("#w-note"),
+      c = Object.values(MYB.cards).find(x => x.note),
+      on = c && c.ok && !MYB.off.has(c.id),
+      pid = periodId(MYB.p),
+      key = on ? pid : "";
+    $("#w-note-hint") && ($("#w-note-hint").hidden = !c?.empty?.());
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    if (!on) return (box.innerHTML = "");
+    box.innerHTML = `<label for="w-note-in">Your note for ${esc(MONTHS[MYB.p.m])} ${MYB.p.y}</label><textarea id="w-note-in" class="handle-in" rows="5" maxlength="3000" placeholder="A discovery, a favorite, a disappointment, what you want to read next…">${esc(SET_NOTES.get(pid) || "")}</textarea><p class="howto"><span id="w-note-hint"${c.empty() ? "" : " hidden"}>The image joins the set once you write something. </span>Up to 3,000 characters, kept only while this page is open, for this month alone.</p>`;
+    const inp = $("#w-note-in");
+    let timer;
+    const apply = () => {
+      clearTimeout(timer);
+      const was = c.empty();
+      SET_NOTES.set(pid, inp.value);
+      if (was && !c.empty())
+        MYB.cur = Math.max(
+          0,
+          mybOutputs().findIndex(o => o.c.id === c.id)
+        ); // show it as it appears
+      drawMyb();
+    };
+    inp.oninput = () => {
+      clearTimeout(timer);
+      SHARE_BLOB = null; // what's on screen is about to change: nothing stale goes out meanwhile
+      MYB_SHARE_FILES = null;
+      setShareBusy(true);
+      timer = setTimeout(apply, 350);
+    };
+    inp.onchange = apply;
   }
   function renderMybPanel(outs) {
     const list = $("#w-list"),
@@ -10553,6 +10741,7 @@ body.dragging .wrap {
     const o = outs[MYB.cur],
       gen = [];
     renderHeadingBox(o?.c);
+    renderNoteBox();
     // the usual set: every image in the order it's defined, with the optional ones off
     const defOrder = Object.keys(MYB.cards),
       defOff = defOrder.filter(id => MYB.cards[id].optional);
