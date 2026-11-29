@@ -4,6 +4,17 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.3.0 — 2026-11-28
+
+Sharper images. Your saved choices and the `SETTINGS` block are unchanged, and images at the Standard resolution are the same size as before.
+
+### Added
+- **Resolution: Standard or Double**, in the share image dialog (the month image, the year's one image, and My Year in Books) and in the image card dialog. Double draws the same image at twice the size, 2160 px wide instead of 1080, so covers and text stay sharp when zoomed in or printed. Instagram shrinks images back to 1080 px wide, so Double matters most elsewhere. Standard is the default; the choice is remembered in this browser and shared by every kind of image, like the "Shelfprint" credit.
+
+### Changed
+- **Bigger covers in images.** When making an image, Shelfprint first asks for a larger copy of a cover whose link names a size: Google Books (which sends a thumbnail about 128 px wide unless asked for more, including every cover found by Google Books lookup), Amazon and Goodreads (a size code such as `._SY75_` in the file name), and Open Library's small and medium sizes. If the larger copy can't be had, the link is used as it was. The page itself loads covers as before.
+- **Smoother shrinking of large covers.** Covers drawn into images are now shrunk with the browser's highest-quality smoothing, so lettering on a big cover no longer comes out jagged.
+
 ## 1.2.1 — 2026-11-14
 
 A fix to the spreadsheet template. The page is unchanged, and so are your saved choices and the `SETTINGS` block.

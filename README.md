@@ -312,11 +312,12 @@ Month views have a **Share image…** button at the top of the page. In the year
 
 - **Sizes:** post (4:5), square, or story (9:16)
 - **Look:** Paper (light) or Ink (dark)
+- **Resolution:** **Standard** (1080 px wide) or **Double** (2160 px wide), for covers and text sharp enough to zoom into or print. Instagram shrinks images back to 1080 px wide, so Double matters most elsewhere. One choice, remembered and shared by every kind of image.
 - **Year images:** your top 10, top 20, or all books
 - **Options:** titles under covers, a stats line, rank numbers, your handle (optional and blank by default), and the word "Shelfprint" in small type (on by default; one choice shared with book cards)
 - **Include manga and comics:** only when some of the books are manga or comics. See [Manga and comics](#manga-and-comics).
 
-**Download PNG**, **Copy image**, or on phones, **Share…**. The status line under the preview says how many covers made it in, and how many use a different image than the one you chose. Some image hosts don't allow their covers to be copied into an image. Those books show title cards, and the optional **Share-image fallback** in Settings can usually fix that.
+**Download PNG**, **Copy image**, or on phones, **Share…**. Images use the largest copy of each cover the host offers: Google Books, Amazon, Goodreads, and Open Library links are asked for a bigger size first, with the link as you pasted it as the fallback. The status line under the preview says how many covers made it in, and how many use a different image than the one you chose. Some image hosts don't allow their covers to be copied into an image. Those books show title cards, and the optional **Share-image fallback** in Settings can usually fix that.
 
 ### Image cards for one book
 
@@ -328,6 +329,7 @@ Open any book and click **Create image card** to make an image about that book. 
 - **Include:** art by (for manga and comics; see [Manga and comics](#manga-and-comics)), rating, sub-genres and genre, when you read it, the new-author note, reread, matrix scores, format and length, and tags (you pick which). Only what the book has is offered. Matrix scores and tags don't fit in Cover feature, so they're greyed out there and come back when you switch. In Long-form they're on the last card. Sub-genres and Genre each show their values. A book with sub-genres starts with just those checked; one without starts with Genre. Check both to show both, such as "Fiction · Historical fiction, Sapphic romance."
 - **Personal details:** Source, How I found it, and Recommended by can name people or places, so they're left off every card until you turn them on, one card at a time. They're never remembered.
 - **Footer:** your name or handle, if you want one, and the word "Shelfprint" in small type, which you can turn off.
+- **Resolution:** Standard or Double, the same choice as in [Share images](#share-images).
 
 The new-author note reads "First book I've read by this author" only for the earliest dated book marked new-to-me by that author; any others say "New-to-me author."
 
@@ -339,7 +341,7 @@ Nothing on a card is cut off to fit. Titles print whole, long words, links, and 
 
 ## My Year in Books
 
-In the year view, click **Create My Year in Books** to make a set of images about your year, sized for an Instagram-style carousel: **1080 × 1350 (4:5)**, in Paper or Ink. Text on the images is in the first person, since they're yours to post.
+In the year view, click **Create My Year in Books** to make a set of images about your year, sized for an Instagram-style carousel: **1080 × 1350 (4:5)**, or 2160 × 2700 at Double resolution, in Paper or Ink. Text on the images is in the first person, since they're yours to post.
 
 | Image | Shows | Appears when |
 |---|---|---|
