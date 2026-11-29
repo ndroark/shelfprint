@@ -395,10 +395,13 @@ In a month view, click **Create My Month in Books** to make a set of images abou
 |---|---|---|
 | **The shelf** | Every book you finished that month, highest rated first, each with its rating and title. The line under the month gives the number of books and your average rating, noting how many were rated when some weren't. Continues onto further images when the covers would get too small to recognize. | You finished at least one book that month |
 | **My month in numbers** | Up to four measures (pages read, hours or minutes listened, books by new-to-me authors, and books in translation; when fewer than four apply, such as in a month of only audiobooks, the average rating, pages per book, hours per audiobook, or days per book fill out the four), a chart of genres (or formats, when there's only one genre), and up to three tags that came up on at least two books, each with its number of books | At least two of those things to show, besides the number of books (the averages that fill out the four don't count) |
+| **Threads of the month** *(optional, off until you tick it)* | Up to eight tags that came up on at least two books, most first, as you spelled them, with bars for how many of the month's books have each | At least two tags each on two or more books |
 
 Books count toward the month they were finished in, the same as on the page, so a book you finished this month may have been started earlier. Its pages and listening time count here in full.
 
 - **One image** in the same dialog makes the single month image, as before. The dialog remembers which you chose last.
+- **Optional images** start switched off. Tick one to add it to the set.
+- **Restore the usual images and order** appears under the list once you've changed which images are included or their order, and puts them back.
 - **Arranging the set:** your choices of which images to include, their order, and any headings you've typed are saved once for every month, separately from My Year in Books. If you rename The shelf, the month moves up to the line at the top, so the image still says which month it is.
 - **Exporting:** `my-month-in-books-2026-11.zip`, containing `my-month-in-books-2026-11-01.png`, `-02.png`, and so on.
 - **Filters and manga and comics** work as they do in My Year in Books: the set covers the books the page is showing, and the line at the top of each image names the filter.

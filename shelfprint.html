@@ -1554,6 +1554,10 @@ body.dragging .wrap {
 .w-head {
   margin-bottom: 12px;
 }
+.w-restore {
+  margin: -4px 0 10px;
+  font-size: 12.5px;
+}
 .w-head label {
   display: block;
   font-size: 12.5px;
@@ -2257,7 +2261,7 @@ body.dragging .wrap {
         <input id="s-handle" class="handle-in" type="text" maxlength="40" spellcheck="false" placeholder="Optional, e.g. @yourname">
         <label class="check" style="margin-top:10px"><input type="checkbox" id="s-credit">Shelfprint name in small type</label>
 
-        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-shelves" id="w-shelves"></div></div>
+        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><p class="w-restore" id="w-restore" hidden><button type="button" class="linky" id="w-restore-b">Restore the usual images and order</button></p><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-shelves" id="w-shelves"></div></div>
         <p class="share-note" id="share-note">1080 px wide, sized for Instagram, Threads, Bluesky, and Mastodon.</p>
       </div>
     </div>
@@ -2302,7 +2306,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.11.0"; // see CHANGELOG.md
+  const VERSION = "1.12.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -10296,6 +10300,69 @@ body.dragging .wrap {
         }
       });
     }
+    /* 3. Threads of the month (optional, off until chosen): the tags that came up on two or more books, with bars */
+    {
+      const all = tagCounts(fin),
+        rec = all.filter(x => x[1].length > 1),
+        MAX = 8,
+        rows = rec.slice(0, MAX);
+      cards.push({
+        id: "mthreads",
+        name: "Threads of the month",
+        heading: "Threads of the month",
+        optional: true,
+        ok: rows.length >= 2,
+        why: "Needs at least two tags that each come up on two or more of the month's books.",
+        basis: [
+          when,
+          `Tags: the Tags column, each tag counted once per book, as you spelled it. The ${rec.length > MAX ? `top ${MAX} of ${rec.length}` : plural(rows.length, "tag")} that appear on at least two books, most first; ties are in alphabetical order.`,
+          `Bars: the share of the month's ${plural(n, "book")} with that tag. A book can have several tags, so they don't add up to the whole.`,
+          all.length > rec.length
+            ? `${plural(all.length - rec.length, "other tag")} came up on one book only and ${all.length - rec.length === 1 ? "isn't" : "aren't"} shown.`
+            : ""
+        ].filter(Boolean),
+        books: () => [],
+        draw(ctx, th) {
+          const top = mybHeader(
+              ctx,
+              th,
+              `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
+              setHeading("mthreads", "Threads of the month"),
+              `Tags on two or more of the ${plural(n, "book")} I finished`
+            ),
+            aw = MYB_W - 2 * MYB_PAD,
+            LABEL = rec.length > rows.length ? `TOP ${rows.length} OF ${rec.length}` : "",
+            labH = LABEL ? 44 : 0,
+            // rows share the room, up to a comfortable spacing; a short list sits in the middle
+            step = Math.min(118, (MYB_BOTTOM - 24 - top - labH) / rows.length),
+            rest = MYB_BOTTOM - 24 - top - labH - step * rows.length;
+          let yy = top + Math.max(0, rest) / 2;
+          if (LABEL) {
+            ctx.fillStyle = th.sec;
+            ctx.font = `600 20px ${SANS}`;
+            spacedText(ctx, LABEL, MYB_PAD, yy + 20, 4);
+            yy += labH;
+          }
+          rows.forEach(([k, v]) => {
+            const ct = String(v.length);
+            ctx.font = `400 30px ${SANS}`;
+            const cw = ctx.measureText(ct).width;
+            ctx.fillStyle = th.sec;
+            ctx.textAlign = "right";
+            ctx.fillText(ct, MYB_PAD + aw, yy + 44 * 0.8);
+            ctx.textAlign = "left";
+            ctx.fillStyle = th.ink;
+            ctx.font = `400 44px ${SERIF}`;
+            ctx.fillText(fitText(ctx, k, aw - cw - 24), MYB_PAD, yy + 44 * 0.8);
+            ctx.fillStyle = th.rule;
+            ctx.fillRect(MYB_PAD, yy + 44 + 12, aw, 10);
+            ctx.fillStyle = th.accent;
+            ctx.fillRect(MYB_PAD, yy + 44 + 12, (aw * v.length) / n, 10);
+            yy += step;
+          });
+        }
+      });
+    }
     return cards;
   }
   /* An image's heading: the reader's own, if they've typed one for it, or its usual one */
@@ -10309,7 +10376,8 @@ body.dragging .wrap {
       y = p.y,
       cards = setCards(p, setBooks(), setFilterLabel()),
       pr = store.json(setPrefsKey(p), {}),
-      ids = cards.map(c => c.id);
+      ids = cards.map(c => c.id),
+      seen = new Set(pr.order || []);
     const order = (pr.order || []).filter(i => ids.includes(i));
     ids
       .filter(i => !order.includes(i))
@@ -10328,7 +10396,8 @@ body.dragging .wrap {
       pop: setPopKey(),
       cards: Object.fromEntries(cards.map(c => [c.id, c])),
       order,
-      off: new Set(pr.off || []),
+      // an optional image starts switched off, until the reader has seen it in the list and chosen
+      off: new Set([...(pr.off || []), ...cards.filter(c => c.optional && !seen.has(c.id)).map(c => c.id)]),
       heads: pr.heads && typeof pr.heads === "object" ? pr.heads : {},
       cur: MYB && MYB.y === y ? MYB.cur : 0,
       edit: MYB && MYB.y === y ? MYB.edit : null,
@@ -10484,6 +10553,23 @@ body.dragging .wrap {
     const o = outs[MYB.cur],
       gen = [];
     renderHeadingBox(o?.c);
+    // the usual set: every image in the order it's defined, with the optional ones off
+    const defOrder = Object.keys(MYB.cards),
+      defOff = defOrder.filter(id => MYB.cards[id].optional);
+    const isDefault =
+      MYB.order.join() === defOrder.join() &&
+      [...MYB.off]
+        .filter(id => MYB.cards[id])
+        .sort()
+        .join() === defOff.sort().join();
+    $("#w-restore").hidden = isDefault;
+    $("#w-restore-b").onclick = () => {
+      MYB.order = [...defOrder];
+      MYB.off = new Set(defOff);
+      MYB.cur = 0;
+      saveMyb();
+      drawMyb();
+    };
     const un = ISSUES ? ISSUES.unassigned.length : 0;
     if (un && MYB.p.kind === "year")
       gen.push(
