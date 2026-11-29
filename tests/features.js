@@ -938,8 +938,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("the month's button says “Create My Month in Books”", (await p.$eval("#share-open", e => e.textContent)) === "Create My Month in Books", await p.$eval("#share-open", e => e.textContent));
   await cM(); await p.click("#share-open"); await shareReady(p);
   check("the dialog opens as a set, named My Month in Books", (await radioVal(p, "smode")) === "wrapped" && (await p.$eval("#share-h", e => e.textContent)) === "My Month in Books", await p.$eval("#share-h", e => e.textContent));
-  check("the set lists The shelf, My month in numbers, and the optional images", show((await setList()).map(x => x.name)) === show(["The shelf", "My month in numbers", "Threads of the month", "Gut vs. rubric", "My reading profile", "Notes from my reading life"]), show(await setList()));
-  check("the optional images start switched off, and the usual set needs no restoring", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
+  check("the set lists The shelf, My month in numbers, and the optional images", show((await setList()).map(x => x.name)) === show(["The shelf", "My month in numbers", "Threads of the month", "Gut vs. rubric", "My reading profile", "Standouts", "Notes from my reading life"]), show(await setList()));
+  check("the optional images start switched off, and the usual set needs no restoring", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
   let tm = await tM();
   check("The shelf names the month and gives books and the average of those rated", tm.includes("MY MONTH IN BOOKS") && tm.includes("November 2025") && tm.includes("5 books · 4.3/5 average (4 rated)"), show(tm.slice(0, 6)));
   check("it shows only finished books (not Reading or DNF)", tm.includes("Paper Harbor") && !tm.some(t => /Still Going|Set Down/.test(t)), show(tm));
@@ -973,14 +973,14 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("Gut vs. rubric needs three books with every matrix score this month, and says so", !mlM[3].ok && /at least three finished books with every matrix score/.test(mlM[3].why), show(mlM[3]));
   const outCount = async () => p.$eval("#w-pos", e => (e.textContent.match(/of (\d+)/) || [])[1]);
   const before = await outCount();
-  await p.$$eval("#w-list li", ls => ls[5].querySelector("input").click()); await shareReady(p);
+  await p.$$eval("#w-list li", ls => ls[6].querySelector("input").click()); await shareReady(p);
   check("switching on Notes shows a box for the note, and no image until there's something in it", (await p.$eval("#w-note", e => e.innerText)).includes("Your note for November 2025") && (await outCount()) === before, await p.$eval("#w-note", e => e.innerText));
   await cM(); await p.fill("#w-note-in", "Grief and winter, again.\n\nNext month, something lighter."); await p.waitForTimeout(500); await shareReady(p);
   tm = await tM();
   check("typing a note adds the image, and shows it", tm.includes("Notes from my reading life") && tm.includes("Grief and winter, again.") && tm.includes("Next month, something lighter.") && +(await outCount()) === +before + 1, show(tm));
   check("the note isn't saved in the browser", !(await p.evaluate(() => JSON.stringify(localStorage))).includes("Grief and winter"), "");
   await p.click("#w-restore-b"); await shareReady(p);
-  check("restoring switches them off again", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
+  check("restoring switches them off again", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
   await showImage(1);
   let [dlM] = await Promise.all([p.waitForEvent("download"), p.click("#share-dl")]);
   check("an image is saved as my-month-in-books-2025-11-02.png", dlM.suggestedFilename() === "my-month-in-books-2025-11-02.png", dlM.suggestedFilename());
@@ -996,7 +996,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await month(p, "2025-sep");
   await p.click("#share-open"); await shareReady(p);
   ml = await setList();
-  check("images switched off in one month stay off in the others", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,false,false,false,false,false", show(ml));
+  check("images switched off in one month stay off in the others", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,false,false,false,false,false,false", show(ml));
   await cM(); await p.$$eval("#w-list li", ls => ls[0].querySelector(".nm").click()); await shareReady(p);
   check("a heading typed in one month is used in the others", (await tM()).includes("What I read") && (await tM()).includes("SEPTEMBER 2025 · MY MONTH IN BOOKS"), show((await tM()).slice(0, 4)));
   await p.click("#w-head-reset"); await shareReady(p);
@@ -1110,6 +1110,41 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   p = await openPr(PRr.slice(0, 4));
   check("with fewer than five books it isn't available, and says why", await p.$$eval("#w-list li", (ls, k) => ls[k].classList.contains("na") && /at least 5 books/.test(ls[k].textContent), profIdx), "");
   await ctxPr.close();
+
+  console.log("\nMy Month in Books: Standouts");
+  const HS = ["Title", "Author", "Status", "Genre", "Format", "Page count", "Audio length", "Listening speed", "Publication year", "Start date", "End date"];
+  const SR = [
+    ["S Long", "Hale, Ann", "Finished", "Fantasy", "Print", 612, "", "", 2024, "2025-11-01", "2025-11-03"],
+    ["S Courier", "Sato, Ren", "Finished", "Fantasy", "Audiobook", "", 12, 1.5, 2019, "2025-11-02", "2025-11-09"],
+    ["S Field", "Okoro, Bea", "Finished", "Fantasy", "Ebook", 250, "", "", 2025, "2025-11-05", "2025-11-15"],
+    ["S Harbor", "Lind, Mo", "Finished", "Fantasy", "Print", 410, "", "", 1938, "2025-11-10", "2025-11-20"],
+    ["S Ink", "Roe, Sam", "Finished", "Fantasy", "Audiobook", "", 9.5, "", 1938, "2025-11-21", "2025-11-25"]];
+  const ctxS = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctxS.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctxS.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HS, ...SR])) });
+  await p.waitForTimeout(700);
+  await month(p, "2025-nov");
+  await p.click("#share-open"); await shareReady(p);
+  const soIdx = 5;
+  const showSO = async () => { await p.evaluate(() => (window.__texts = [])); await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector(".nm").click(), soIdx); await shareReady(p); return p.evaluate(() => window.__texts.slice()); };
+  await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").click(), soIdx); await shareReady(p);
+  let so = await showSO();
+  check("Standouts shows the longest read, the longest listen (at its speed), and the oldest book", ["LONGEST READ", "S Long", "612 pages", "LONGEST LISTEN", "S Ink", "9.5 hours listened", "OLDEST BOOK", "S Harbor", "Published 1938"].every(t => so.includes(t)), show(so));
+  check("a tie is said, naming the other book", so.includes("Tied with S Ink"), show(so));
+  check("nothing about ratings or speed", !so.some(t => /rated|rating|quickest|days/i.test(t)), show(so));
+  await p.selectOption("#w-copts select", { label: "S Long · Ann Hale" }); await shareReady(p);
+  so = await showSO();
+  check("choosing a pick puts it first, and a fact it also holds is said under it instead of another book taking the spot", so.includes("MY PICK OF THE MONTH") && so.join(" ").includes("Also my longest read: 612 pages") && !so.includes("LONGEST READ") && !so.includes("S Field"), show(so));
+  check("the pick is kept for this month only", await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("wrapup:month-set")).opts.msuper).join() === "pick:2025-11"), await p.evaluate(() => localStorage.getItem("wrapup:month-set")));
+  await ctxS.close();
 
   console.log("\nThe whole shelf shares its books out evenly");
   const FW = csv([["Title", "Author", "Status", "Start date", "End date"], ...Array.from({ length: 61 }, (_, i) => [`Shelf Book ${i + 1}`, "Hale, Ann", "Finished", "2025-01-01", `2025-${String(1 + (i % 12)).padStart(2, "0")}-10`])]);

@@ -4,6 +4,23 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.15.0 — 2026-11-29
+
+Standouts, the last of the planned optional images for My Month in Books. Your sheet and the `SETTINGS` block are unchanged, and saved choices carry over.
+
+### Added
+- **Standouts:** up to four books that stood apart this month, each with its cover, title, author, and the plain fact that sets it apart:
+  - **My pick of the month,** if you choose one from the menu that appears under the list. It's kept for that month only.
+  - **Longest read:** the most pages, among print and ebook books.
+  - **Longest listen:** the most listening time, at your listening speed, among audiobooks. Pages and listening time are never compared.
+  - **Oldest book:** the earliest publication year.
+  - Each needs at least two books with that information. Ratings aren't used (The shelf and Gut vs. rubric show those), and neither is how fast a book was read.
+- **A book appears once.** If it also holds another spot, that's said under it ("Also my longest read: 612 pages") rather than another book taking the spot. When books tie, the first read is shown and the other is named ("Tied with Paper Harbor").
+- It needs at least two standouts; with only one, the box under the list suggests choosing a pick.
+
+### Changed
+- The box under the list for an image's own choices can now hold more than one image's choices at a time, and menus as well as checkboxes.
+
 ## 1.14.0 — 2026-11-29
 
 My reading profile, another optional image for My Month in Books. Your sheet and the `SETTINGS` block are unchanged, and saved choices carry over.
