@@ -824,6 +824,39 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await openAnyCard(p, "Second Book");
   check("progress starts empty on the next card", (await p.$eval("#c-progress", e => e.value)) === "", "");
   await ctx5.close();
+  console.log("\nBook cards: the earlier book's cover when its host blocks it");
+  const H8 = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Rating", "Series", "Series #", "Cover URL"];
+  const BLK = csv([H8,
+    ["Moth Saga 1", "Hale, Ann", "Finished", `${yr}-09-01`, `${yr}-09-10`, "Fiction", 4, "Moth Saga", 1, "https://nocors.example/moth1.png"],
+    ["Moth Saga 2", "Hale, Ann", "Reading", `${yr}-11-20`, "", "Fiction", "", "Moth Saga", 2, "https://okcors.example/moth2.png"]]);
+  const pngBody = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAMgAAAEsCAIAAAAJmGvpAAADD0lEQVR4Xu3SQRHAIADAsDFdKEEdUjk80F8ioK+OufYHr/2vg3AZi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIHFUTA46eieZfAAAAAElFTkSuQmCC", "base64");
+  const asked8 = [];
+  p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => {
+    const u = r.request().url();
+    asked8.push(u);
+    if (/^https:\/\/images\.weserv\.nl\//.test(u)) return r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: pngBody });
+    if (/okcors\.example/.test(u)) return r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: pngBody });
+    // shows on the page, but its host won't let it into an image (as with a host that sends no CORS header)
+    if (/nocors\.example/.test(u)) return /share=1/.test(u) ? r.abort() : r.fulfill({ status: 200, contentType: "image/png", body: pngBody });
+    return r.abort();
+  });
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(BLK) });
+  await p.waitForTimeout(700);
+  await openAnyCard(p, "Moth Saga 2");
+  const notice8 = () => p.$eval("#card-prev-blocked", e => !e.hidden);
+  check("no notice until the earlier book is chosen", !(await notice8()), "");
+  await p.selectOption("#c-prev", "0"); await cardReady(p);
+  check("when its host won't let the earlier book's cover in, the card says so", (await notice8()) && /earlier book’s cover can’t be included/.test(await p.$eval("#card-prev-blocked", e => e.textContent)), "");
+  check("with the share-image fallback off, the proxy is offered for it", await p.$eval("#card-prev-proxy", e => !e.hidden), "");
+  check("the card can still be saved, with a title card for the earlier book", !(await p.$eval("#card-dl", b => b.disabled)), "");
+  check("this book's own notice stays hidden (its cover came through)", await p.$eval("#card-blocked", e => e.hidden), "");
+  await p.click("#card-prev-proxy"); await p.waitForTimeout(500); await cardReady(p);
+  check("the proxy fetches only the earlier book's cover", asked8.some(u => u.startsWith("https://images.weserv.nl/") && /moth1/.test(decodeURIComponent(u))) && !asked8.some(u => u.startsWith("https://images.weserv.nl/") && /moth2/.test(decodeURIComponent(u))), show(asked8.filter(u => /weserv/.test(u))));
+  check("then the notice goes and the status says how the cover was fetched", !(await notice8()) && /earlier book’s cover through images\.weserv\.nl/.test(await p.$eval("#card-status", e => e.textContent)), await p.$eval("#card-status", e => e.textContent));
+  await p.context().close();
 
   console.log("\nThe sample books");
   p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();

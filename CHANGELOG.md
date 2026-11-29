@@ -4,7 +4,7 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
-## 1.8.0 — 2026-11-28
+## 1.8.0 — 2026-11-29
 
 Progress on a book card for a book you're reading. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and no card changes unless you type a number.
 
@@ -13,6 +13,11 @@ Progress on a book card for a book you're reading. Your sheet, saved choices, an
   - It starts empty on every card, which leaves progress off, and isn't saved.
   - Anything other than a whole number from 0 to 100 isn't drawn, and the box says so.
   - Shelfprint never works it out for you from dates, pages, or listening time, and 100% doesn't change the book's status or its top line.
+
+## 1.7.1 — 2026-11-29
+
+### Fixed
+- **The earlier book's cover gets the same help as this book's.** If its host won't let it into the image, or only another cover could be used, the card now says so in a notice of its own and offers **Choose image from device** and, with the Share-image fallback off, **Try cover through proxy**, for the earlier book only and for this card only. Before, the card quietly showed a title card for it, and the proxy was only offered for this book's cover. The card can still be saved either way.
 
 ## 1.7.0 — 2026-11-28
 

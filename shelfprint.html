@@ -2131,6 +2131,11 @@ body.dragging .wrap {
           <div class="row"><button class="btn small" type="button" data-cardfile>Choose image from device</button><button class="btn small" type="button" id="card-proxy">Try cover through proxy</button><button class="btn small" type="button" id="card-keep" hidden>Use this cover</button></div>
           <p class="hint">For this card only; your saved cover preference won’t change. An image from your device isn’t saved or sent anywhere.<span id="card-proxy-note"> The proxy is images.weserv.nl, and it receives only the image’s address.</span></p>
         </div>
+        <div class="card-notice" id="card-prev-blocked" hidden>
+          <p><span class="lead" id="card-prev-lead"></span><span id="card-prev-msg"></span></p>
+          <div class="row"><button class="btn small" type="button" data-prevfile>Choose image from device</button><button class="btn small" type="button" id="card-prev-proxy">Try cover through proxy</button></div>
+          <p class="hint">For this card only; your saved cover preference won’t change. An image from your device isn’t saved or sent anywhere.<span id="card-prev-proxy-note"> The proxy is images.weserv.nl, and it receives only the image’s address.</span></p>
+        </div>
         <p class="hint" id="card-own"><span id="card-own-one"><button class="linky" type="button" data-cardfile>Use an image from this device for this card</button></span><span id="card-own-two" hidden>Use an image from this device for <button class="linky" type="button" data-cardfile>this book’s cover</button> or <button class="linky" type="button" data-prevfile>the earlier book’s cover</button></span></p>
         <input type="file" id="card-file" accept="image/*" hidden>
         <input type="file" id="card-prev-file" accept="image/*" hidden>
@@ -8659,7 +8664,9 @@ body.dragging .wrap {
     if (token !== drawCard.token) return;
     const pv = radioVal("clayout") === "feature" ? cardPrev() : null,
       pvOwn = pv && CARD.prevOwn && CARD.prevOwn.b === pv ? CARD.prevOwn.img : null, // an image from this device
-      pvImg = pv ? pvOwn || (await exportImage(pv)) : null; // the same covers, settings, and fallbacks as any other image
+      pvProx = pv && CARD.prevProxied && CARD.prevProxied.b === pv ? CARD.prevProxied.img : null, // fetched through the proxy
+      pvFetched = pv && !pvOwn && !pvProx ? await exportImage(pv) : null, // the same covers, settings, and fallbacks as any other image
+      pvImg = pvOwn || pvProx || pvFetched;
     if (token !== drawCard.token) return;
     const img = CARD.img || CARD.proxied || fetched,
       blocked = !img && b._hasCover;
@@ -8850,6 +8857,26 @@ body.dragging .wrap {
       );
     if (opts.prev && CARD.prevOwn && CARD.prevOwn.b === opts.prev.b)
       notes.push("Using the image from your device for the earlier book’s cover, for this card only.");
+    /* The earlier book's cover, like this book's: if its host won't let it into the image, or only another cover could
+     be used, say so and offer an image from this device or (with the Share-image fallback off) the proxy, for this
+     card only. It doesn't stop the card being saved: the earlier book shows a title card, or the other cover. */
+    const pvBlocked = !!pv && !pvImg && pv._hasCover,
+      pvSwapped = !!pvFetched && swappedCover(pv),
+      pvNotice = pvBlocked || pvSwapped,
+      pvSrc = pvSwapped ? via(pv._gotUrl) : null;
+    $("#card-prev-blocked").hidden = !pvNotice;
+    if (pvNotice) {
+      $("#card-prev-lead").textContent = pvBlocked
+        ? "The earlier book’s cover can’t be included in this image. "
+        : "The earlier book’s custom cover can’t be included in this image. ";
+      $("#card-prev-msg").textContent = pvBlocked
+        ? `Its host won’t let it be copied into an image, so the card shows a title card for it instead. ${proxyOk ? "You can choose an image from your device or try loading the cover through an image proxy." : "You can choose an image from your device."}`
+        : `Shelfprint is showing ${pvSrc ? `the available ${pvSrc} cover` : "another available cover"} for it instead. ${proxyOk ? "You can keep it, choose an image from your device, or try loading your custom cover through an image proxy." : "You can keep it or choose an image from your device."}`;
+      $("#card-prev-proxy").hidden = !proxyOk;
+      $("#card-prev-proxy-note").hidden = !proxyOk;
+    }
+    if (opts.prev && pvProx)
+      notes.push("Using the earlier book’s cover through images.weserv.nl, for this card only.");
     // with two covers on the card, say which one an image from this device is for
     $("#card-own-one").hidden = !!opts.prev;
     $("#card-own-two").hidden = !opts.prev;
@@ -9017,6 +9044,25 @@ body.dragging .wrap {
     });
     $("#card-keep").addEventListener("click", () => {
       CARD.keepSwap = true;
+      drawCard();
+    });
+    // the earlier book's cover through the proxy: for this card and this earlier book only
+    $("#card-prev-proxy").addEventListener("click", async () => {
+      const pv = cardPrev(),
+        st = $("#card-status");
+      if (!pv) return;
+      st.textContent = "Fetching the earlier book’s cover through images.weserv.nl…";
+      for (const u of await coverCandidates(pv)) {
+        try {
+          CARD.prevProxied = { b: pv, img: await loadProxied(u) };
+          break;
+        } catch (e) {}
+      }
+      if (!CARD.prevProxied || CARD.prevProxied.b !== pv) {
+        st.textContent =
+          "That didn’t work either. Use an image from your device for the earlier book instead.";
+        return;
+      }
       drawCard();
     });
     $("#card-proxy").addEventListener("click", async () => {
