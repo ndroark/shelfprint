@@ -270,6 +270,86 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("a prose book with an illustrator has no “Art by” (manga and comics only)", !(await artOpt(p)), show(await artOpt(p)));
   await p.context().close();
 
+  console.log("\nResolution: Standard and Double");
+  const canvasSize = (p, sel) => p.$eval(sel, c => [c.width, c.height].join("×"));
+  const resChoice = (p, name) => p.$eval(`input[name=${name}]:checked`, i => i.value);
+  p = await open(MIXED);
+  await month(p, "2025-jan");
+  await openMonthShare(p);
+  check("the month image starts at Standard, 1080 px wide", (await resChoice(p, "sres")) === "1" && (await canvasSize(p, "#share-canvas")) === "1080×1350", await canvasSize(p, "#share-canvas"));
+  const standard = await shareCanvas(p);
+  await p.$eval("input[name=sres][value='2']", i => i.click()); await shareReady(p);
+  check("Double makes it 2160 × 2700", (await canvasSize(p, "#share-canvas")) === "2160×2700", await canvasSize(p, "#share-canvas"));
+  check("and the note under it says so", /^2160 px wide/.test(await p.$eval("#share-note", e => e.textContent)), await p.$eval("#share-note", e => e.textContent));
+  const half = await p.evaluate(async () => {
+    const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
+    const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(document.querySelector("#share-canvas"), 0, 0, 1080, 1350);
+    return c.toDataURL("image/png");
+  });
+  const diff = await p.evaluate(async ([a, b]) => {
+    const px = async u => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const x = c.getContext("2d"); x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height).data; };
+    const [d1, d2] = [await px(a), await px(b)]; let t = 0; for (let i = 0; i < d1.length; i++) t += Math.abs(d1[i] - d2[i]); return t / d1.length;
+  }, [standard, half]);
+  check("it's the same layout as Standard, just sharper (shrunk to 1080, it nearly matches)", diff < 4, diff.toFixed(2));
+  await closeShare(p);
+  await openMonthShare(p);
+  check("the choice is remembered when the dialog opens again", (await resChoice(p, "sres")) === "2" && (await canvasSize(p, "#share-canvas")) === "2160×2700", await resChoice(p, "sres"));
+  await closeShare(p);
+  await month(p, "2025-year");
+  await p.click("#wrap-open"); await shareReady(p);
+  await p.$eval('input[name=smode][value=wrapped]', i => i.click()); await shareReady(p);
+  check("My Year in Books images are 2160 × 2700 at Double", (await canvasSize(p, "#share-canvas")) === "2160×2700", await canvasSize(p, "#share-canvas"));
+  check("and its note gives that size", /^Each image is 2160 × 2700/.test(await p.$eval("#share-note", e => e.textContent)), await p.$eval("#share-note", e => e.textContent));
+  await closeShare(p);
+  await p.context().close();
+  p = await open(ART);
+  await p.evaluate(() => localStorage.setItem("wrapup:card-prefs", JSON.stringify({ hires: true })));
+  await openBookCard(p, "Two Hands");
+  check("book cards share the choice: Double, 2160 px wide", (await resChoice(p, "cres")) === "2" && (await canvasSize(p, "#card-canvas")) === "2160×2700", await canvasSize(p, "#card-canvas"));
+  check("with the same note", /^2160 px wide/.test(await p.$eval("#c-res-note", e => e.hidden ? "" : e.textContent)), "");
+  await p.$eval("input[name=cres][value='1']", i => i.click()); await cardReady(p);
+  check("Standard there brings the card back to 1080", (await canvasSize(p, "#card-canvas")) === "1080×1350", await canvasSize(p, "#card-canvas"));
+  check("and is saved for every kind of image", await p.evaluate(() => JSON.parse(localStorage.getItem("wrapup:card-prefs")).hires === false), "");
+  await p.$eval("input[name=csize][value=square]", i => i.click()); await cardReady(p);
+  check("changing the card size keeps the resolution choice", await p.evaluate(() => JSON.parse(localStorage.getItem("wrapup:card-prefs")).hires === false), "");
+  await p.context().close();
+
+  console.log("\nBigger covers in images");
+  const COVERS = csv([[...HEAD, "Cover URL"],
+    [...book("Small Amazon", "Hale, Ann", "2025-01-01", "2025-01-02", "", "", "", "Prose", "Print", 100), "https://m.media-amazon.com/images/I/81abc._SY160_.jpg"],
+    [...book("Small Google", "Hale, Ann", "2025-01-03", "2025-01-04", "", "", "", "Prose", "Print", 100), "https://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=1"],
+    [...book("Small WordPress", "Hale, Ann", "2025-01-07", "2025-01-08", "", "", "", "Prose", "Print", 100), "https://publisher.example/wp-content/uploads/2022/03/cover-300x450.jpg"],
+    [...book("Full WordPress", "Hale, Ann", "2025-01-09", "2025-01-10", "", "", "", "Prose", "Print", 100), "https://publisher.example/wp-content/uploads/2022/03/huskywhitecatDN1_coverFRONT.jpg"],
+    [...book("Plain Link", "Hale, Ann", "2025-01-05", "2025-01-06", "", "", "", "Prose", "Print", 100), "https://example.org/cover.jpg"]]);
+  const asked = [];
+  p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => { asked.push(r.request().url()); r.abort(); });
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(COVERS) });
+  await p.waitForTimeout(700);
+  await month(p, "2025-jan");
+  await openMonthShare(p);
+  const order = (a, b) => { const i = asked.indexOf(a), j = asked.indexOf(b); return i > -1 && j > i; };
+  check("an Amazon cover is tried without its size code first, then as pasted",
+    order("https://m.media-amazon.com/images/I/81abc.jpg?share=1", "https://m.media-amazon.com/images/I/81abc._SY160_.jpg?share=1"), show(asked.filter(u => /amazon/.test(u))));
+  check("a Google Books cover is asked for at a larger size first",
+    order("https://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=1&fife=w800-h1200&share=1", "https://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=1&share=1"), show(asked.filter(u => /google\.com\/books/.test(u))));
+  check("a WordPress cover is tried without its size (-300x450) first",
+    order("https://publisher.example/wp-content/uploads/2022/03/cover.jpg?share=1", "https://publisher.example/wp-content/uploads/2022/03/cover-300x450.jpg?share=1"), show(asked.filter(u => /cover/.test(u))));
+  check("a WordPress original is tried only as pasted", asked.filter(u => /huskywhitecat/.test(u) && /share=1/.test(u)).length === 1, show(asked.filter(u => /husky/.test(u))));
+  const weserv = u => "https://images.weserv.nl/?url=" + encodeURIComponent(u);
+  check("other links are tried only as pasted", asked.filter(u => u.startsWith("https://example.org/") && /share=1/.test(u)).length === 1, show(asked.filter(u => /example/.test(u))));
+  await closeShare(p);
+  asked.length = 0;
+  await p.evaluate(() => { localStorage.setItem("wrapup:settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("wrapup:settings") || "{}"), exportProxy: true })); localStorage.setItem("wrapup:settings-seen", "1"); });
+  await p.reload(); await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(COVERS) }); await p.waitForTimeout(700);
+  await month(p, "2025-jan");
+  await openMonthShare(p);
+  check("with the share-image fallback on, it asks for the bigger copy first too",
+    order(weserv("https://m.media-amazon.com/images/I/81abc.jpg"), weserv("https://m.media-amazon.com/images/I/81abc._SY160_.jpg")), show(asked.filter(u => /weserv/.test(u))));
+  await p.context().close();
+
   console.log("\nThe sample books");
   p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await p.route(/^https?:\/\//, r => r.abort());

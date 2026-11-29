@@ -2119,6 +2119,9 @@ body.dragging .wrap {
             <label><input type="radio" name="csize" value="portrait">Post 4:5</label><label><input type="radio" name="csize" value="square">Square</label><label><input type="radio" name="csize" value="story">Story 9:16</label></div></fieldset>
           <fieldset><legend>Look</legend><div class="seg">
             <label><input type="radio" name="clook" value="light">Paper</label><label><input type="radio" name="clook" value="dark">Ink</label></div></fieldset>
+          <fieldset><legend>Resolution</legend><div class="seg">
+            <label><input type="radio" name="cres" value="1">Standard</label><label><input type="radio" name="cres" value="2">Double</label></div></fieldset>
+          <p class="hint" id="c-res-note" hidden></p>
         </div>
         <div class="card-panel"><p class="card-sect">Content</p>
           <div id="c-words-f"><fieldset><legend>Text to share</legend><div class="seg">
@@ -2169,6 +2172,9 @@ body.dragging .wrap {
         <fieldset><legend>Look</legend><div class="seg">
           <label><input type="radio" name="stheme" value="light" checked>Paper</label>
           <label><input type="radio" name="stheme" value="dark">Ink</label></div></fieldset>
+        <fieldset><legend>Resolution</legend><div class="seg">
+          <label><input type="radio" name="sres" value="1" checked>Standard</label>
+          <label><input type="radio" name="sres" value="2">Double</label></div></fieldset>
         <fieldset id="s-count-f"><legend>Books</legend><div class="seg">
           <label><input type="radio" name="scount" value="10">Top 10</label>
           <label><input type="radio" name="scount" value="20" checked>Top 20</label>
@@ -2226,7 +2232,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.2.1"; // see CHANGELOG.md
+  const VERSION = "1.3.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -6202,6 +6208,24 @@ body.dragging .wrap {
   const CREDIT = "Shelfprint"; // the optional small credit on an image
   // prettier-ignore
   const IMAGE_SIZES={ portrait:[1080,1350], square:[1080,1080], story:[1080,1920] }; // [width, height] in px
+  /* Resolution: every layout is drawn in the px above, and a Double image is the same drawing at twice the size.
+   sizeCanvas sizes (and so clears) a canvas for w × h at that scale, and returns its context, already scaled, so
+   the code that draws never needs to know. Big covers are shrunk with the browser's best smoothing, which keeps
+   their lettering from going jagged. */
+  function sizeCanvas(cv, w, h, scale = imageScale()) {
+    cv.width = w * scale;
+    cv.height = h * scale;
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    return ctx;
+  }
+  // Shadows ignore a canvas's scale, so their sizes are multiplied by it to look the same at either resolution.
+  const shadowScale = ctx => (ctx.getTransform ? ctx.getTransform().a : 1);
+  // What a dialog says about a Double image
+  const DOUBLE_NOTE =
+    "2160 px wide: twice the detail, for zooming in or printing. Instagram shrinks it back to 1080.";
   const SERIF = '"Newsreader", Georgia, "Times New Roman", serif',
     SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
   // Wait for the typefaces an image uses, but never more than 2.5 seconds: without them it is drawn in the fallback face.
@@ -6251,11 +6275,61 @@ body.dragging .wrap {
     });
   }
   const cacheBust = u => u + (u.includes("?") ? "&" : "?") + "share=1";
+  /* A bigger copy of a cover, where its address says what size to send: Google Books sends a thumbnail about 128 px
+   wide unless asked for more; Amazon and Goodreads put a size in the file name (._SY75_); Open Library has -S and -M;
+   WordPress sites name a smaller copy by its size (-300x450).
+   Images try the bigger copy first and fall back to the address as it was, so a host that ignores the request costs
+   one extra try. Returns null when there's nothing to change. */
+  function biggerCover(u) {
+    let url;
+    try {
+      url = new URL(u);
+    } catch (e) {
+      return null;
+    }
+    const h = url.hostname;
+    let out = null;
+    if (/(^|\.)books\.google\./.test(h) && /\/content$/.test(url.pathname) && !url.searchParams.has("fife")) {
+      url.searchParams.set("fife", "w800-h1200");
+      out = url.href;
+    } else if (
+      /(^|\.)(media-amazon\.com|ssl-images-amazon\.com|images-amazon\.com|gr-assets\.com)$/.test(h)
+    ) {
+      const p = url.pathname.replace(/\._[^/]*?_\.(jpe?g|png|gif|webp)$/i, ".$1");
+      if (p !== url.pathname) {
+        url.pathname = p;
+        out = url.href;
+      }
+    } else if (h === "covers.openlibrary.org") {
+      const p = url.pathname.replace(/-[SM]\.jpg$/i, "-L.jpg");
+      if (p !== url.pathname) {
+        url.pathname = p;
+        out = url.href;
+      }
+    } else if (/\/wp-content\/uploads\//.test(url.pathname)) {
+      // a WordPress site (many publishers): a smaller copy ends in its size, such as cover-300x450.jpg
+      const p = url.pathname.replace(/-\d+x\d+\.(jpe?g|png|gif|webp)$/i, ".$1");
+      if (p !== url.pathname) {
+        url.pathname = p;
+        out = url.href;
+      }
+    }
+    return out && out !== u ? out : null;
+  }
   /* A different cover made it into an image than the one shown on the page (usually: the chosen Cover URL's host
    blocks copying, so the Found cover was used). Images say so instead of swapping quietly. */
   const swappedCover = b => !!b._gotUrl && !!b._wantUrl && b._gotUrl !== b._wantUrl;
   const swapNote = n =>
     `${n} ${n === 1 ? "cover uses a different image than the one you chose, because its host" : "covers use a different image than the ones you chose, because their hosts"} wouldn't let ${n === 1 ? "it" : "them"} into the image${CFG.exportProxy ? "" : "; the share-image fallback in Settings may fix that"}.`;
+  // A cover through the share-image fallback: the bigger copy first here too, then the address as it was
+  async function loadProxied(u) {
+    const big = biggerCover(u);
+    if (big)
+      try {
+        return await loadCors(proxyUrl(big));
+      } catch (e) {}
+    return loadCors(proxyUrl(u));
+  }
   function exportImage(b) {
     if (exportImgCache.has(b.id)) return exportImgCache.get(b.id);
     const p = (async () => {
@@ -6264,6 +6338,13 @@ body.dragging .wrap {
       b._wantUrl = cands[0] || null;
       b._gotUrl = null; // the cover shown on the page, and the one that made it into the image
       for (const u of cands) {
+        const big = biggerCover(u);
+        if (big)
+          try {
+            const i = await loadCors(cacheBust(big));
+            b._gotUrl = u;
+            return i;
+          } catch (e) {}
         try {
           const i = await loadCors(cacheBust(u));
           b._gotUrl = u;
@@ -6271,7 +6352,7 @@ body.dragging .wrap {
         } catch (e) {}
         if (CFG.exportProxy) {
           try {
-            const i = await loadCors(proxyUrl(u));
+            const i = await loadProxied(u);
             b._gotUrl = u;
             return i;
           } catch (e) {}
@@ -6315,8 +6396,8 @@ body.dragging .wrap {
     const rad = [w * 0.02, w * 0.04, w * 0.04, w * 0.02];
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.28)";
-    ctx.shadowBlur = w * 0.09;
-    ctx.shadowOffsetY = w * 0.035;
+    ctx.shadowBlur = w * 0.09 * shadowScale(ctx);
+    ctx.shadowOffsetY = w * 0.035 * shadowScale(ctx);
     rrect(ctx, x, y, w, h, rad);
     ctx.fillStyle = placeholderColor(b);
     ctx.fill();
@@ -6430,6 +6511,7 @@ body.dragging .wrap {
     SHARE = { books: ranked(books), title, kicker };
     MYB = null;
     $("#s-credit").checked = creditOn();
+    setRadio("sres", String(imageScale()));
     const personal = !!FILTER && PERSONAL_KINDS.has(FILTER.kind); // off every time the dialog opens, never remembered
     $("#s-filter-f").hidden = !personal;
     $("#s-filter").checked = false;
@@ -6469,9 +6551,14 @@ body.dragging .wrap {
         ? `Share ${plural(MYB_SHARE_FILES.length, "image")}`
         : "Share all…"
       : "Share…";
+    const dbl = imageScale() > 1;
     $("#share-note").textContent = w
-      ? "Each image is 1080 × 1350 (4:5). Post them in order as a carousel."
-      : "1080 px wide, sized for Instagram, Threads, Bluesky, and Mastodon.";
+      ? dbl
+        ? "Each image is 2160 × 2700 (4:5). Post them in order as a carousel. Instagram shrinks them back to 1080 px wide."
+        : "Each image is 1080 × 1350 (4:5). Post them in order as a carousel."
+      : dbl
+        ? DOUBLE_NOTE
+        : "1080 px wide, sized for Instagram, Threads, Bluesky, and Mastodon.";
   }
   function drawShare() {
     if (!SHARE) return;
@@ -6516,9 +6603,7 @@ body.dragging .wrap {
     if (token !== drawShare.token) return;
     const imgs = await Promise.all(books.map(exportImage));
     if (token !== drawShare.token) return;
-    cv.width = W;
-    cv.height = Hh;
-    const ctx = cv.getContext("2d"); // resize (which clears) only once everything is ready to draw
+    const ctx = sizeCanvas(cv, W, Hh); // resize (which clears) only once everything is ready to draw
     ctx.fillStyle = th.bg;
     ctx.fillRect(0, 0, W, Hh);
     const pad = fmt === "story" ? 84 : 68;
@@ -6784,6 +6869,9 @@ body.dragging .wrap {
         ".png";
   const canvasBlob = () => canvasToBlob($("#share-canvas"));
   document
+    .querySelectorAll('#share input[name="sres"]')
+    .forEach(i => i.addEventListener("change", () => setHires(radioVal("sres") === "2"))); // saved before drawShare, below, reads it
+  document
     .querySelectorAll("#share input[type=radio],#share input[type=checkbox]")
     .forEach(i => i.addEventListener("change", drawShare));
   $("#s-credit").addEventListener("change", e => setCredit(e.target.checked));
@@ -6865,11 +6953,21 @@ body.dragging .wrap {
     p.credit = !!on;
     store.set(KEYS.cardPrefs, JSON.stringify(p));
   }
+  /* One remembered choice for resolution too, shared the same way: Double makes every image twice as wide */
+  function imageScale() {
+    return cardPrefs().hires ? 2 : 1;
+  }
+  function setHires(on) {
+    const p = cardPrefs();
+    p.hires = !!on;
+    store.set(KEYS.cardPrefs, JSON.stringify(p));
+  }
   function cardPrefs() {
     const d = {
       size: "portrait",
       look: "light",
       credit: true,
+      hires: false,
       inc: {
         rating: true,
         genre: true,
@@ -6900,6 +6998,7 @@ body.dragging .wrap {
         size: radioVal("csize"),
         look: radioVal("clook"),
         credit: $("#c-credit").checked,
+        hires: old.hires,
         inc: { ...old.inc, ...inc }
       })
     );
@@ -7155,8 +7254,8 @@ body.dragging .wrap {
         r = Math.max(4, w * 0.025);
       ctx.save();
       ctx.shadowColor = "rgba(0,0,0,.30)";
-      ctx.shadowBlur = w * 0.08;
-      ctx.shadowOffsetY = w * 0.03;
+      ctx.shadowBlur = w * 0.08 * shadowScale(ctx);
+      ctx.shadowOffsetY = w * 0.03 * shadowScale(ctx);
       roundRectPath(ctx, x, y, w, h, r);
       ctx.fillStyle = img ? "#000" : placeholderColor(b);
       ctx.fill();
@@ -7216,9 +7315,7 @@ body.dragging .wrap {
         story = opts.size === "story";
       const topY = PAD + (story ? 110 : 0),
         footY = cardH - PAD - 60 - (story ? 150 : 0); // a story keeps clear of the app's own buttons at top and bottom
-      cv.width = WIDTH;
-      cv.height = cardH;
-      const ctx = cv.getContext("2d");
+      const ctx = sizeCanvas(cv, WIDTH, cardH);
       ctx.textBaseline = "alphabetic";
       ctx.textAlign = "left";
       const frame = { ctx, th, cardH, topY, footY, story, marks: [], covers: [] };
@@ -7894,6 +7991,7 @@ body.dragging .wrap {
     };
     setRadio("csize", p.size);
     setRadio("clook", p.look);
+    setRadio("cres", p.hires ? "2" : "1");
     $("#c-credit").checked = p.credit;
     $("#c-handle").value = savedHandle();
     const has = !!b.thoughts.trim();
@@ -8016,6 +8114,9 @@ body.dragging .wrap {
     syncCardLayout();
     syncCardStandardOnly();
     syncCardRevert();
+    const n = $("#c-res-note");
+    n.hidden = imageScale() < 2;
+    n.textContent = n.hidden ? "" : DOUBLE_NOTE;
   }
   const CARD_BUTTONS = ["#card-dl", "#card-copy", "#card-native", "#card-zip"];
   const setCardBusy = on => CARD_BUTTONS.forEach(s => ($(s).disabled = on));
@@ -8099,11 +8200,10 @@ body.dragging .wrap {
       CARD.cur = Math.min(CARD.cur || 0, Math.max(0, n - 1));
       showCardPage(CARD.cur);
       if (!n) {
-        const cv = $("#card-canvas"),
-          c = cv.getContext("2d");
-        [cv.width, cv.height] = IMAGE_SIZES[opts.size];
+        const [w, h] = IMAGE_SIZES[opts.size],
+          c = sizeCanvas($("#card-canvas"), w, h);
         c.fillStyle = CARD_THEME[opts.look].bg;
-        c.fillRect(0, 0, cv.width, cv.height);
+        c.fillRect(0, 0, w, h);
       }
     } else CARD.cards = null;
     const th = $("#card-thumbs");
@@ -8244,6 +8344,7 @@ body.dragging .wrap {
           $("#c-excerpt-f").hidden = radioVal("cwords") !== "excerpt";
         }
         if (i.name === "csize" || i.name === "clook") saveCardPrefs();
+        if (i.name === "cres") setHires(radioVal("cres") === "2");
         syncCard();
         drawCard();
       })
@@ -8333,7 +8434,7 @@ body.dragging .wrap {
       st.textContent = "Fetching the cover through images.weserv.nl…"; // the chosen cover is tried first
       for (const u of await coverCandidates(b)) {
         try {
-          CARD.proxied = await loadCors(proxyUrl(u));
+          CARD.proxied = await loadProxied(u);
           break;
         } catch (e) {}
       }
@@ -9193,9 +9294,7 @@ body.dragging .wrap {
     const status = $("#share-status");
     renderMybPanel(outs);
     if (!outs.length) {
-      cv.width = MYB_W;
-      cv.height = MYB_H;
-      const c0 = cv.getContext("2d");
+      const c0 = sizeCanvas(cv, MYB_W, MYB_H);
       c0.fillStyle = th.bg;
       c0.fillRect(0, 0, MYB_W, MYB_H);
       status.textContent = "Turn on at least one image.";
@@ -9211,9 +9310,7 @@ body.dragging .wrap {
     if (token !== drawShare.token) return;
     const imgs = await coverImages(bs);
     if (token !== drawShare.token) return;
-    cv.width = MYB_W;
-    cv.height = MYB_H;
-    drawMybImage(cv.getContext("2d"), o, th, imgs, MYB.cur + 1, outs.length);
+    drawMybImage(sizeCanvas(cv, MYB_W, MYB_H), o, th, imgs, MYB.cur + 1, outs.length);
     const sw = bs.filter(b => imgs.get(b.id) && swappedCover(b)).length;
     const miss = bs.filter(b => !imgs.get(b.id)).length;
     status.textContent =
@@ -9435,9 +9532,14 @@ body.dragging .wrap {
       progress?.(i + 1, outs.length);
       const o = outs[i],
         cv = document.createElement("canvas");
-      cv.width = MYB_W;
-      cv.height = MYB_H;
-      drawMybImage(cv.getContext("2d"), o, th, await coverImages(o.c.books(o.p)), i + 1, outs.length);
+      drawMybImage(
+        sizeCanvas(cv, MYB_W, MYB_H),
+        o,
+        th,
+        await coverImages(o.c.books(o.p)),
+        i + 1,
+        outs.length
+      );
       files.push(pngFile(await canvasToBlob(cv), `my-year-in-books-${MYB.y}-${pad2(i + 1)}.png`));
     }
     return files;
