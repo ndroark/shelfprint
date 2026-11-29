@@ -4,6 +4,21 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.13.0 — 2026-11-29
+
+Two more optional images for My Month in Books. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and My Year in Books looks the same as before.
+
+### Added
+- **Gut vs. rubric** for a month: the same image as in My Year in Books (average matrix scores, the highest matrix average, and the book whose rating is furthest from its matrix average), for the month's books. It needs at least three books that month with every matrix score.
+- **Notes from my reading life:** a text image for a few words of your own about the month. Switch it on and a box appears under the list; the image joins the set once you write something.
+  - It's set as large as fits (52 px down to 32), keeps your paragraph breaks, breaks a word too long for a line, and sits in the middle of the image when it's short. A long note continues onto more images, headed "…, continued," rather than being cut off. Up to 3,000 characters.
+  - **Kept only while the page is open, for that month alone.** It isn't saved in your browser or your sheet, and it isn't carried into another month.
+- Both start switched off, like Threads of the month.
+
+### Changed
+- **Gut vs. rubric** (year and month) now labels its featured book "Rated furthest above its matrix average" or "Rated furthest below its matrix average," so it's clear why that book is there.
+- While you type a heading or a note, the download, copy, and share buttons wait until the image has been redrawn, so nothing out of date goes out.
+
 ## 1.12.0 — 2026-11-29
 
 Threads of the month, the first optional image for My Month in Books. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and the usual two images are the same as before.
