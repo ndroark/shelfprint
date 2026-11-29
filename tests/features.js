@@ -938,8 +938,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("the month's button says “Create My Month in Books”", (await p.$eval("#share-open", e => e.textContent)) === "Create My Month in Books", await p.$eval("#share-open", e => e.textContent));
   await cM(); await p.click("#share-open"); await shareReady(p);
   check("the dialog opens as a set, named My Month in Books", (await radioVal(p, "smode")) === "wrapped" && (await p.$eval("#share-h", e => e.textContent)) === "My Month in Books", await p.$eval("#share-h", e => e.textContent));
-  check("the set lists The shelf, My month in numbers, and the optional images", show((await setList()).map(x => x.name)) === show(["The shelf", "My month in numbers", "Threads of the month", "Gut vs. rubric", "Notes from my reading life"]), show(await setList()));
-  check("the optional images start switched off, and the usual set needs no restoring", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
+  check("the set lists The shelf, My month in numbers, and the optional images", show((await setList()).map(x => x.name)) === show(["The shelf", "My month in numbers", "Threads of the month", "Gut vs. rubric", "My reading profile", "Notes from my reading life"]), show(await setList()));
+  check("the optional images start switched off, and the usual set needs no restoring", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
   let tm = await tM();
   check("The shelf names the month and gives books and the average of those rated", tm.includes("MY MONTH IN BOOKS") && tm.includes("November 2025") && tm.includes("5 books · 4.3/5 average (4 rated)"), show(tm.slice(0, 6)));
   check("it shows only finished books (not Reading or DNF)", tm.includes("Paper Harbor") && !tm.some(t => /Still Going|Set Down/.test(t)), show(tm));
@@ -973,14 +973,14 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("Gut vs. rubric needs three books with every matrix score this month, and says so", !mlM[3].ok && /at least three finished books with every matrix score/.test(mlM[3].why), show(mlM[3]));
   const outCount = async () => p.$eval("#w-pos", e => (e.textContent.match(/of (\d+)/) || [])[1]);
   const before = await outCount();
-  await p.$$eval("#w-list li", ls => ls[4].querySelector("input").click()); await shareReady(p);
+  await p.$$eval("#w-list li", ls => ls[5].querySelector("input").click()); await shareReady(p);
   check("switching on Notes shows a box for the note, and no image until there's something in it", (await p.$eval("#w-note", e => e.innerText)).includes("Your note for November 2025") && (await outCount()) === before, await p.$eval("#w-note", e => e.innerText));
   await cM(); await p.fill("#w-note-in", "Grief and winter, again.\n\nNext month, something lighter."); await p.waitForTimeout(500); await shareReady(p);
   tm = await tM();
   check("typing a note adds the image, and shows it", tm.includes("Notes from my reading life") && tm.includes("Grief and winter, again.") && tm.includes("Next month, something lighter.") && +(await outCount()) === +before + 1, show(tm));
   check("the note isn't saved in the browser", !(await p.evaluate(() => JSON.stringify(localStorage))).includes("Grief and winter"), "");
   await p.click("#w-restore-b"); await shareReady(p);
-  check("restoring switches them off again", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
+  check("restoring switches them off again", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
   await showImage(1);
   let [dlM] = await Promise.all([p.waitForEvent("download"), p.click("#share-dl")]);
   check("an image is saved as my-month-in-books-2025-11-02.png", dlM.suggestedFilename() === "my-month-in-books-2025-11-02.png", dlM.suggestedFilename());
@@ -996,7 +996,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await month(p, "2025-sep");
   await p.click("#share-open"); await shareReady(p);
   ml = await setList();
-  check("images switched off in one month stay off in the others", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,false,false,false,false", show(ml));
+  check("images switched off in one month stay off in the others", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,false,false,false,false,false", show(ml));
   await cM(); await p.$$eval("#w-list li", ls => ls[0].querySelector(".nm").click()); await shareReady(p);
   check("a heading typed in one month is used in the others", (await tM()).includes("What I read") && (await tM()).includes("SEPTEMBER 2025 · MY MONTH IN BOOKS"), show((await tM()).slice(0, 4)));
   await p.click("#w-head-reset"); await shareReady(p);
@@ -1054,6 +1054,62 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("with three books fully scored, the month's Gut vs. rubric shows their averages and the book furthest from its own",
     txM.includes("NOVEMBER 2025 · MY MONTH IN BOOKS") && txM.includes("Gut vs. rubric") && txM.some(t => /^My average matrix scores across 3 books/.test(t)) && txM.includes("My rating: 5") && txM.includes("Matrix average: 4"), show(txM));
   await ctxX.close();
+
+  console.log("\nMy Month in Books: My reading profile");
+  const HPr = ["Title", "Author", "Status", "Genre", "Format", "Page count", "Audio length", "Publication year", "Original language", "Author gender", "Bipoc author?", "Start date", "End date"];
+  const PRr = [
+    ["P One", "Hale, Ann", "Finished", "Fantasy", "Print", 300, "", 2024, "English", "Female", "", "2025-11-01", "2025-11-03"],
+    ["P Two", "Sato, Ren", "Finished", "Science fiction", "Audiobook", "", 12, 2019, "Japanese", "Male", "Yes", "2025-11-02", "2025-11-09"],
+    ["P Three", "Okoro, Bea", "Finished", "Literary", "Ebook", 250, "", 2025, "English", "Female", "Yes", "2025-11-05", "2025-11-15"],
+    ["P Four", "Lind, Mo", "Finished", "Fantasy", "Print", 410, "", 1987, "Swedish", "Nonbinary", "", "2025-11-10", "2025-11-20"],
+    ["P Five", "Roe, Sam", "Finished", "Literary", "Print", 180, "", 1938, "English", "Male", "", "2025-11-21", "2025-11-25"],
+    ["P Six", "Poe, Tess", "Finished", "Literary", "Audiobook", "", 8, "", "", "", "", "2025-11-21", "2025-11-26"],
+    ["P Seven", "Park, Min", "Finished", "Literary", "Print", 220, "", 2025, "Korean", "Female", "Yes", "2025-11-21", "2025-11-27"]];
+  const ctxPr = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctxPr.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  const openPr = async rows => {
+    const pg = await ctxPr.newPage();
+    pg.on("pageerror", e => check("no errors on the page", false, e.message));
+    await pg.route(/^https?:\/\//, r => r.abort());
+    await pg.goto("file://" + HTML);
+    await pg.evaluate(() => localStorage.clear());
+    await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HPr, ...rows])) });
+    await pg.waitForTimeout(700);
+    await month(pg, "2025-nov");
+    await pg.click("#share-open"); await shareReady(pg);
+    return pg;
+  };
+  const profIdx = 4;
+  const showProfile = async pg => { await pg.evaluate(() => (window.__texts = [])); await pg.$$eval("#w-list li", (ls, k) => ls[k].querySelector(".nm").click(), profIdx); await shareReady(pg); return pg.evaluate(() => window.__texts.slice()); };
+  p = await openPr(PRr);
+  await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").click(), profIdx); await shareReady(p);
+  let ptx = await showProfile(p);
+  const secLabels = t => t.filter(x => /^(HOW I READ THEM|WHEN THEY WERE PUBLISHED|ORIGINALLY WRITTEN IN|AUTHORS|BIPOC AUTHORS)$/.test(x));
+  check("switched on, it shows format, publication decades, and original languages", show(secLabels(ptx)) === show(["HOW I READ THEM", "WHEN THEY WERE PUBLISHED", "ORIGINALLY WRITTEN IN"]), show(ptx));
+  check("with the books that have no year or language said on the image", ptx.includes("1 book with no publication year") && ptx.includes("1 book with no original language recorded"), show(ptx));
+  check("author gender and BIPOC authors are offered, both off", (await p.$$eval("#w-copts input", is => is.map(i => i.checked))).join() === "false,false" && !ptx.includes("AUTHORS"), await p.$eval("#w-copts", e => e.innerText));
+  await p.$eval('#w-copts input[data-opt="gender"]', i => i.click()); await shareReady(p);
+  ptx = await showProfile(p);
+  check("switching on author gender adds Authors, with every recorded value its own row, and makes room by leaving one out", show(secLabels(ptx)) === show(["WHEN THEY WERE PUBLISHED", "AUTHORS"]) && ["Female", "Male", "Nonbinary", "Not recorded"].every(v => ptx.includes(v)) && !ptx.includes("Other"), show(ptx));
+  check("its notes say what was left out for room", /Left out for room: How I read them and Originally written in/.test(await p.$eval("#w-basis", e => e.textContent)), await p.$eval("#w-basis", e => e.textContent));
+  await p.$eval('#w-copts input[data-opt="bipoc"]', i => i.click()); await shareReady(p);
+  ptx = await showProfile(p);
+  check("BIPOC authors joins Authors as a line, as books marked", ptx.includes("3 of 7 books marked as by BIPOC authors") && !ptx.includes("BIPOC AUTHORS"), show(ptx));
+  check("the choices are saved with the month's set", await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem("wrapup:month-set")).opts) === '{"mprofile":{"gender":true,"bipoc":true}}'), await p.evaluate(() => localStorage.getItem("wrapup:month-set")));
+  await p.close();
+  // one genre: My month in numbers charts formats, so the profile leaves them out
+  p = await openPr(PRr.map(r => { r = r.slice(); r[3] = "Fantasy"; return r; }));
+  await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").click(), profIdx); await shareReady(p);
+  ptx = await showProfile(p);
+  check("when My month in numbers already charts formats, the profile doesn't repeat them", show(secLabels(ptx)) === show(["WHEN THEY WERE PUBLISHED", "ORIGINALLY WRITTEN IN"]), show(ptx));
+  await p.close();
+  p = await openPr(PRr.slice(0, 4));
+  check("with fewer than five books it isn't available, and says why", await p.$$eval("#w-list li", (ls, k) => ls[k].classList.contains("na") && /at least 5 books/.test(ls[k].textContent), profIdx), "");
+  await ctxPr.close();
 
   console.log("\nThe whole shelf shares its books out evenly");
   const FW = csv([["Title", "Author", "Status", "Start date", "End date"], ...Array.from({ length: 61 }, (_, i) => [`Shelf Book ${i + 1}`, "Hale, Ann", "Finished", "2025-01-01", `2025-${String(1 + (i % 12)).padStart(2, "0")}-10`])]);

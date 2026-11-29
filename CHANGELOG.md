@@ -4,6 +4,19 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.14.0 — 2026-11-29
+
+My reading profile, another optional image for My Month in Books. Your sheet and the `SETTINGS` block are unchanged, and saved choices carry over.
+
+### Added
+- **My reading profile:** a closer look at the month's books, in up to three sections the month can support:
+  - **How I read them** (print, ebook, audiobook), when there are at least two formats and My month in numbers isn't already charting them.
+  - **When they were published,** by decade, newest first, when at least three books have a publication year across two or more decades.
+  - **Originally written in,** when there are at least two original languages. Nothing is assumed for a book with none recorded.
+  - Books with no publication year or original language are counted in a line on the image. A list too long for the room ends with the rest added together ("Earlier"), so the counts still cover every book. Every original language gets its own row: other lists are shortened first, and "Other languages" appears only when there's truly no room.
+- **Author gender** and **books marked as by BIPOC authors** are offered in a box under the list while the profile is on, **off unless you switch them on**, and saved with the month's set choices. Author gender uses your own values, with every value on its own row, never added together into "Other." BIPOC authors is one line, "3 of 7 books marked as by BIPOC authors," because an unticked box isn't read as a no. Either one takes the place of one other section; the notes say which was left out.
+- It needs at least five books and two sections to show; otherwise it says why.
+
 ## 1.13.1 — 2026-11-29
 
 Grids of covers in My Year in Books and My Month in Books use the space the way the single month or year image does. Your sheet, saved choices, and the `SETTINGS` block are unchanged.

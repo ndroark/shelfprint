@@ -1572,6 +1572,20 @@ body.dragging .wrap {
   font-size: 12px;
   color: var(--text-secondary);
 }
+.w-copts {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.w-copts-h {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin: 2px 0 4px;
+}
+.w-copts .howto {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
 .w-restore {
   margin: -4px 0 10px;
   font-size: 12.5px;
@@ -2279,7 +2293,7 @@ body.dragging .wrap {
         <input id="s-handle" class="handle-in" type="text" maxlength="40" spellcheck="false" placeholder="Optional, e.g. @yourname">
         <label class="check" style="margin-top:10px"><input type="checkbox" id="s-credit">Shelfprint name in small type</label>
 
-        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><div class="w-note" id="w-note"></div><p class="w-restore" id="w-restore" hidden><button type="button" class="linky" id="w-restore-b">Restore the usual images and order</button></p><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-shelves" id="w-shelves"></div></div>
+        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><div class="w-note" id="w-note"></div><div class="w-copts" id="w-copts"></div><p class="w-restore" id="w-restore" hidden><button type="button" class="linky" id="w-restore-b">Restore the usual images and order</button></p><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-shelves" id="w-shelves"></div></div>
         <p class="share-note" id="share-note">1080 px wide, sized for Instagram, Threads, Bluesky, and Mastodon.</p>
       </div>
     </div>
@@ -2324,7 +2338,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.13.1"; // see CHANGELOG.md
+  const VERSION = "1.14.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -10198,8 +10212,9 @@ body.dragging .wrap {
       n = fin.length,
       mName = `${MONTHS[m]} ${y}`,
       tag = label ? ` · ${label.toUpperCase()}` : "",
-      cards = [],
-      when = `Books: every book marked Finished in ${mName}, by its Month read, or the month of its End date when Month read is blank.`,
+      cards = [];
+    let numbersChart = null; // what My month in numbers charts ("genre" or "format"), so the profile doesn't repeat it
+    const when = `Books: every book marked Finished in ${mName}, by its Month read, or the month of its End date when Month read is blank.`,
       started =
         "Figures describe the books finished this month; a book finished this month may have been started earlier.";
     /* 1. The shelf: every book, rated first, with its rating and title, over more images if it needs them */
@@ -10305,6 +10320,7 @@ body.dragging .wrap {
           .filter(x => x[1].length > 1)
           .slice(0, 3)
           .map(([k, v]) => [k, v.length]);
+      numbersChart = chart ? chart.what : null;
       const parts = met.length + (chart ? 1 : 0) + (threads.length ? 1 : 0);
       const basis = [
         when,
@@ -10530,7 +10546,254 @@ body.dragging .wrap {
         lead: [when]
       })
     );
-    /* 5. Notes from my reading life (optional): the reader's own words, typed in the panel, kept for the session only */
+    /* 5. My reading profile (optional): a closer look at the month's books (format, publication decades, languages), in two or three
+     sections the month can support. Author gender and BIPOC authors only when the reader switches them on. */
+    {
+      const P_MIN = 5,
+        thisYear = new Date().getFullYear();
+      const recorded = (bs, f) => bs.filter(b => f(b) != null && f(b) !== "");
+      const decadeOf = y => (y < 1900 ? "Before 1900" : `${Math.floor(y / 10) * 10}s`);
+      const fmtRows = countBy(fin, b => KIND_LABEL[b.kind] || "Not recorded").map(([k, v]) => [k, v.length]),
+        dated = fin.filter(b => b.pubYear && b.pubYear >= 1000 && b.pubYear <= thisYear + 1),
+        decRows = countBy(dated, b => decadeOf(b.pubYear))
+          .map(([k, v]) => [k, v.length])
+          .sort((a, b) =>
+            b[0] === "Before 1900" ? -1 : a[0] === "Before 1900" ? 1 : b[0].localeCompare(a[0])
+          ), // newest first
+        langd = recorded(fin, b => b.origLang),
+        langRows = countBy(langd, b => b.origLang).map(([k, v]) => [k, v.length]),
+        gend = recorded(fin, b => b.gender),
+        genRows = countBy(fin, b => b.gender || "Not recorded").map(([k, v]) => [k, v.length]),
+        marked = fin.filter(b => b.bipoc).length;
+      const all = [
+        {
+          key: "format",
+          label: "HOW I READ THEM",
+          title: "How I read them",
+          other: "Other",
+          rows: fmtRows,
+          can: fmtRows.filter(([k]) => k !== "Not recorded").length >= 2,
+          basis: "How I read them: the Format column (print, ebook, or audiobook), one per book."
+        },
+        {
+          key: "decades",
+          label: "WHEN THEY WERE PUBLISHED",
+          title: "When they were published",
+          other: "Earlier",
+          rows: decRows,
+          note: dated.length < n ? `${plural(n - dated.length, "book")} with no publication year` : "",
+          can: dated.length >= 3 && decRows.length >= 2,
+          basis: `When they were published: the Publication year column, by decade, newest first. ${dated.length} of ${n} books have one; the rest aren't counted.`
+        },
+        {
+          key: "langs",
+          label: "ORIGINALLY WRITTEN IN",
+          title: "Originally written in",
+          other: "Other languages",
+          rows: langRows,
+          note:
+            langd.length < n ? `${plural(n - langd.length, "book")} with no original language recorded` : "",
+          can: langRows.length >= 2,
+          basis: `Originally written in: the Original language column, as you wrote it. ${langd.length} of ${n} books have one; the rest aren't counted, and none is assumed. Every language gets its own row; "Other languages" appears only when there's no room left.`
+        },
+        {
+          key: "gender",
+          label: "AUTHORS",
+          title: "Authors",
+          other: "Other",
+          optIn: "Author gender, as you recorded it",
+          rows: genRows,
+          can: HAS_COLUMN.gender && gend.length > 0,
+          basis:
+            "Authors: the Author gender column, in your own words, one per book; blanks are shown as not recorded. Shown only because you switched it on."
+        },
+        {
+          key: "bipoc",
+          label: "BIPOC AUTHORS",
+          title: "BIPOC authors",
+          optIn: "Books marked as by BIPOC authors",
+          stat: `${marked} of ${plural(n, "book")} marked as by BIPOC authors`,
+          can: HAS_COLUMN.bipoc && marked > 0,
+          basis:
+            "BIPOC authors: books with Bipoc author? ticked. An unticked box isn't read as a no. Shown only because you switched it on."
+        }
+      ];
+      const opts = () => MYB?.cardOpts?.mprofile || {};
+      // the sections this image shows now: each the month supports, opt-ins only when on, and Format only when My month
+      // in numbers isn't already charting formats
+      const avail = () =>
+        all.filter(
+          x =>
+            x.can &&
+            (!x.optIn || opts()[x.key]) &&
+            !(x.key === "format" && numbersChart === "format" && MYB && !MYB.off.has("mnumbers"))
+        );
+      // room for three charts: one the reader switched on comes first, then publication decades, original languages,
+      // and format; BIPOC authors is one line and always fits. Shown in their usual order.
+      const RANK = ["gender", "decades", "langs", "format"];
+      const shown = () => {
+        const a = avail(),
+          g = a.find(x => x.key === "gender"),
+          bip = a.find(x => x.key === "bipoc"),
+          charts = a
+            .filter(x => x.rows)
+            .sort((p, q) => RANK.indexOf(p.key) - RANK.indexOf(q.key))
+            // three charts, or two when authors are shown (their values are never added together, so they need room);
+            // BIPOC authors joins Authors when that's shown, and otherwise takes a chart's place
+            .slice(0, g || bip ? 2 : 3);
+        return a.filter(x => (x.rows && charts.includes(x)) || (x === bip && !g));
+      };
+      const left = () =>
+        avail().filter(
+          x => !shown().includes(x) && !(x.key === "bipoc" && shown().some(y => y.key === "gender"))
+        );
+      const could = all.filter(x => x.can).length;
+      cards.push({
+        id: "mprofile",
+        name: "My reading profile",
+        heading: "My reading profile",
+        optional: true,
+        ok: n >= P_MIN && could >= 2,
+        why: `Needs at least ${P_MIN} books and two of these to show: two or more formats, publication years across two decades, two or more original languages, or author gender or BIPOC authors (which you switch on).`,
+        empty: () => shown().length < 2,
+        emptyWhy: () =>
+          all.some(x => x.optIn && x.can && !opts()[x.key])
+            ? "This month has only one section to show on its own. Switch on one below to make the image."
+            : "This month has only one section to show, because My month in numbers already charts formats.",
+        options: all.filter(x => x.optIn && x.can).map(x => ({ key: x.key, label: x.optIn })),
+        optionsNote: "Either one takes the place of one of the other sections.",
+        get basis() {
+          const l = left();
+          return [
+            when,
+            started,
+            ...shown().map(x => x.basis),
+            ...(shown().some(x => x.key === "gender") && avail().some(x => x.key === "bipoc")
+              ? [
+                  all
+                    .find(x => x.key === "bipoc")
+                    .basis.replace("BIPOC authors:", "BIPOC authors (under Authors):")
+                ]
+              : []),
+            "A section appears only when the month has enough to show in it. A list too long for the room ends with the rest added together (Earlier, Other).",
+            l.length
+              ? `Left out for room: ${listAnd(l.map(x => x.title))}. The image has room for three sections, or two with Authors.`
+              : ""
+          ].filter(Boolean);
+        },
+        books: () => [],
+        draw(ctx, th) {
+          const top = mybHeader(
+              ctx,
+              th,
+              `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
+              setHeading("mprofile", "My reading profile"),
+              `A closer look at the ${plural(n, "book")} I finished`
+            ),
+            aw = MYB_W - 2 * MYB_PAD,
+            secs = shown(),
+            LAB = 44,
+            NOTE = 40,
+            GAP = 34,
+            lw = 330; // the name column; the bar runs from there to the counts
+          // a long list keeps its first rows and adds the rest together, so its counts still cover every book
+          const fold = (x, t) =>
+            x.rows.length <= t || x.key === "gender"
+              ? x.rows
+              : [...x.rows.slice(0, t - 1), [x.other, x.rows.slice(t - 1).reduce((a, r) => a + r[1], 0)]];
+          const room = MYB_BOTTOM - 24 - top - (secs.length - 1) * (2 * GAP + 2),
+            bipLine = avail().some(x => x.key === "bipoc") && secs.some(x => x.key === "gender"),
+            fixed = secs.reduce(
+              (a, x) =>
+                a + LAB + (x.note ? NOTE : 0) + (x.stat ? 56 : 0) + (x.key === "gender" && bipLine ? 60 : 0),
+              0
+            ),
+            // author gender is never added together into "Other": every recorded value keeps its own row
+            // every language gets its own row unless there's truly no room: the other lists are shortened first, and
+            // rows close up as far as they can before any language is added into "Other languages"
+            take = secs.map(x =>
+              !x.rows
+                ? 0
+                : x.key === "gender" || x.key === "langs"
+                  ? x.rows.length
+                  : Math.min(x.rows.length, 5)
+            ),
+            trimmable = (i, langs) =>
+              secs[i].rows &&
+              secs[i].key !== "gender" &&
+              (secs[i].key === "langs") === langs &&
+              take[i] > (langs ? 3 : 2);
+          while (fixed + take.reduce((a, b) => a + b, 0) * 44 > room) {
+            const pickFrom = take.some((t, i) => trimmable(i, false))
+              ? false
+              : take.some((t, i) => trimmable(i, true))
+                ? true
+                : null;
+            if (pickFrom == null) break;
+            let k = -1;
+            take.forEach((t, i) => trimmable(i, pickFrom) && (k < 0 || t > take[k]) && (k = i));
+            take[k]--;
+          }
+          const nRows = take.reduce((a, b) => a + b, 0),
+            ROW = nRows ? Math.max(44, Math.min(56, (room - fixed) / nRows)) : 56, // rows close up a little before any are cut
+            RF = ROW >= 52 ? 32 : 30;
+          const used = fixed + nRows * ROW,
+            seps = secs.length - 1,
+            extra = seps ? Math.min(46, Math.max(0, (room - used) / (2 * seps + 1))) : 0,
+            rest = Math.max(0, room - used - (2 * seps + 1) * extra);
+          let yy = top + extra / 2 + rest / 2;
+          secs.forEach((x, si) => {
+            if (si) {
+              yy += GAP + extra;
+              ctx.fillStyle = th.rule;
+              ctx.fillRect(MYB_PAD, yy, aw, 2);
+              yy += 2 + GAP + extra;
+            }
+            ctx.fillStyle = th.sec;
+            ctx.font = `600 20px ${SANS}`;
+            spacedText(ctx, x.label, MYB_PAD, yy + 20, 4);
+            yy += LAB;
+            if (x.stat) {
+              ctx.fillStyle = th.ink;
+              ctx.font = `400 38px ${SERIF}`;
+              ctx.fillText(fitText(ctx, x.stat, aw), MYB_PAD, yy + 36);
+              yy += 56;
+            }
+            if (x.rows)
+              fold(x, take[si]).forEach(([k, c]) => {
+                const quiet = k === "Not recorded" || k === x.other,
+                  cy = yy + ROW / 2;
+                ctx.fillStyle = quiet ? th.sec : th.ink;
+                ctx.font = `400 ${RF}px ${SERIF}`;
+                ctx.fillText(fitText(ctx, k, lw - 20), MYB_PAD, cy + 11);
+                ctx.fillStyle = th.rule;
+                ctx.fillRect(MYB_PAD + lw, cy - 5, aw - lw - 70, 10);
+                ctx.fillStyle = quiet ? th.sec : th.accent;
+                ctx.fillRect(MYB_PAD + lw, cy - 5, ((aw - lw - 70) * c) / n, 10);
+                ctx.fillStyle = th.ink;
+                ctx.font = `400 ${RF}px ${SERIF}`;
+                ctx.textAlign = "right";
+                ctx.fillText(String(c), MYB_PAD + aw, cy + 11);
+                ctx.textAlign = "left";
+                yy += ROW;
+              });
+            if (x.key === "gender" && bipLine) {
+              ctx.fillStyle = th.ink;
+              ctx.font = `400 32px ${SERIF}`;
+              ctx.fillText(fitText(ctx, all.find(z => z.key === "bipoc").stat, aw), MYB_PAD, yy + 42);
+              yy += 60;
+            }
+            if (x.note) {
+              ctx.fillStyle = th.sec;
+              ctx.font = `italic 400 26px ${SERIF}`;
+              ctx.fillText(fitText(ctx, x.note, aw), MYB_PAD, yy + 26);
+              yy += NOTE;
+            }
+          });
+        }
+      });
+    }
+    /* 6. Notes from my reading life (optional): the reader's own words, typed in the panel, kept for the session only */
     {
       const pid = periodId(period),
         note = () => SET_NOTES.get(pid) || "",
@@ -10609,6 +10872,7 @@ body.dragging .wrap {
       // an optional image starts switched off, until the reader has seen it in the list and chosen
       off: new Set([...(pr.off || []), ...cards.filter(c => c.optional && !seen.has(c.id)).map(c => c.id)]),
       heads: pr.heads && typeof pr.heads === "object" ? pr.heads : {},
+      cardOpts: pr.opts && typeof pr.opts === "object" ? pr.opts : {}, // choices made for one image, such as the profile's opt-ins
       cur: MYB && MYB.y === y ? MYB.cur : 0,
       edit: MYB && MYB.y === y ? MYB.edit : null,
       whyOpen: MYB && MYB.y === y ? MYB.whyOpen : false
@@ -10618,7 +10882,12 @@ body.dragging .wrap {
     const heads = Object.fromEntries(Object.entries(MYB.heads).filter(([, v]) => String(v).trim()));
     store.set(
       setPrefsKey(MYB.p),
-      JSON.stringify({ order: MYB.order, off: [...MYB.off], ...(Object.keys(heads).length ? { heads } : {}) })
+      JSON.stringify({
+        order: MYB.order,
+        off: [...MYB.off],
+        ...(Object.keys(heads).length ? { heads } : {}),
+        ...(Object.keys(MYB.cardOpts).length ? { opts: MYB.cardOpts } : {})
+      })
     );
   }
   function mybOutputs() {
@@ -10760,6 +11029,49 @@ body.dragging .wrap {
     };
     inp.onchange = apply;
   }
+  /* Choices for one image (the profile's opt-ins), shown while that image is switched on, with a line saying why it
+   isn't in the set yet when it can't be made as things stand. */
+  function renderCardOptions() {
+    const box = $("#w-copts"),
+      c = Object.values(MYB.cards).find(x => x.options && x.ok && !MYB.off.has(x.id));
+    const key = c ? `${c.id}|${c.options.map(o => o.key).join()}` : "";
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.innerHTML = c
+        ? `<p class="w-copts-h">${esc(c.name)}: also show</p>${c.options
+            .map(
+              o =>
+                `<label class="check"><input type="checkbox" data-opt="${esc(o.key)}"${MYB.cardOpts[c.id]?.[o.key] ? " checked" : ""}> ${esc(o.label)}</label>`
+            )
+            .join("")}<p class="howto" id="w-copts-why"></p>`
+        : "";
+      box.querySelectorAll("input[data-opt]").forEach(
+        cb =>
+          (cb.onchange = () => {
+            const o = (MYB.cardOpts[c.id] = { ...(MYB.cardOpts[c.id] || {}) });
+            if (cb.checked) o[cb.dataset.opt] = true;
+            else delete o[cb.dataset.opt];
+            if (!Object.keys(o).length) delete MYB.cardOpts[c.id];
+            const was = c.empty?.();
+            saveMyb();
+            if (was && !c.empty?.())
+              MYB.cur = Math.max(
+                0,
+                mybOutputs().findIndex(x => x.c.id === c.id)
+              );
+            drawMyb();
+          })
+      );
+    }
+    const why = $("#w-copts-why");
+    if (why) {
+      const e = c.empty?.();
+      why.hidden = !e && !c.options.length;
+      why.textContent = e
+        ? c.emptyWhy()
+        : `Off unless you switch ${c.options.length > 1 ? "them" : "it"} on.${c.optionsNote ? " " + c.optionsNote : ""} Saved with this set's other choices.`;
+    }
+  }
   function renderMybPanel(outs) {
     const list = $("#w-list"),
       cur = outs[MYB.cur]?.c.id;
@@ -10802,6 +11114,7 @@ body.dragging .wrap {
       gen = [];
     renderHeadingBox(o?.c);
     renderNoteBox();
+    renderCardOptions();
     // the usual set: every image in the order it's defined, with the optional ones off
     const defOrder = Object.keys(MYB.cards),
       defOff = defOrder.filter(id => MYB.cards[id].optional);
