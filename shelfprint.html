@@ -2225,10 +2225,10 @@ body.dragging .wrap {
           <label><input type="radio" name="scount" value="10">Top 10</label>
           <label><input type="radio" name="scount" value="20" checked>Top 20</label>
           <label><input type="radio" name="scount" value="0">All</label></div></fieldset>
+        <div id="s-pop-opts"><label class="check" id="s-filter-f" hidden><input type="checkbox" id="s-filter"><span id="s-filter-l"></span></label></div>
         <div id="s-single-opts"><label class="check"><input type="checkbox" id="s-titles" checked>Titles under covers</label>
         <label class="check"><input type="checkbox" id="s-stats" checked>Stats line</label>
-        <label class="check"><input type="checkbox" id="s-ranks">Rank numbers</label>
-        <label class="check" id="s-filter-f" hidden><input type="checkbox" id="s-filter"><span id="s-filter-l"></span></label></div>
+        <label class="check"><input type="checkbox" id="s-ranks">Rank numbers</label></div>
         <label style="display:block;font-size:13px;font-weight:600;margin:14px 0 6px" for="s-handle">Your handle</label>
         <input id="s-handle" class="handle-in" type="text" maxlength="40" spellcheck="false" placeholder="Optional, e.g. @yourname">
         <label class="check" style="margin-top:10px"><input type="checkbox" id="s-credit">Shelfprint name in small type</label>
@@ -2278,7 +2278,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.8.0"; // see CHANGELOG.md
+  const VERSION = "1.9.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -6561,7 +6561,9 @@ body.dragging .wrap {
     const personal = !!FILTER && PERSONAL_KINDS.has(FILTER.kind); // off every time the dialog opens, never remembered
     $("#s-filter-f").hidden = !personal;
     $("#s-filter").checked = false;
-    if (personal) $("#s-filter-l").innerHTML = `Show “${filterText(FILTER)}” on the image`;
+    if (personal)
+      $("#s-filter-l").innerHTML =
+        `Show “${filterText(FILTER)}” on the ${mode === "wrapped" ? "images" : "image"}`;
     /* Manga and comics: a choice only when some of the books are, and not all of them (leaving them all out would
      leave nothing). On every time the dialog opens, never remembered; it changes this image, not the page. The
      checkbox is made here rather than kept hidden in the dialog, so a reader without any sees the dialog as before. */
@@ -6571,7 +6573,7 @@ body.dragging .wrap {
     if (SHARE.comics) {
       const l = htmlNode("label", { class: "check", id: "s-comics-f" });
       l.innerHTML = `<input type="checkbox" id="s-comics" checked>Include ${esc(SHARE.comics.count)}`;
-      $("#s-titles").closest("label").before(l);
+      $("#s-pop-opts").prepend(l);
       $("#s-comics").addEventListener("change", drawShare);
     }
     const r = document.querySelector(
@@ -6610,7 +6612,7 @@ body.dragging .wrap {
     if (!SHARE) return;
     syncShareMode();
     if (mybMode()) {
-      if (!MYB || periodId(MYB.p) !== periodId(sharePeriod())) mybInit();
+      if (!MYB || MYB.pop !== setPopKey()) mybInit();
       return drawMyb();
     }
     return drawSingle();
@@ -9250,7 +9252,13 @@ body.dragging .wrap {
     ctx.textBaseline = "alphabetic";
     ctx.textAlign = "left";
     ctx.fillStyle = th.sec;
-    ctx.font = `600 22px ${SANS}`;
+    // a long kicker (a filter's name, say) is set smaller, then shortened, rather than run past the margin
+    let ks = 22;
+    const kw = () => withLetterSpacing(ctx, 5, () => ctx.measureText(kicker).width);
+    ctx.font = `600 ${ks}px ${SANS}`;
+    while (kw() > MYB_W - 2 * MYB_PAD && ks > 16) ctx.font = `600 ${--ks}px ${SANS}`;
+    if (kw() > MYB_W - 2 * MYB_PAD)
+      kicker = withLetterSpacing(ctx, 5, () => fitText(ctx, kicker, MYB_W - 2 * MYB_PAD));
     spacedText(ctx, kicker, MYB_PAD, MYB_PAD + 22);
     let y = MYB_PAD + 22;
     if (heading) {
@@ -9355,8 +9363,23 @@ body.dragging .wrap {
     bs.forEach((b, i) => coverTile(ctx, b, imgs.get(b.id), x0 + i * (w + gap), y, w, w * 1.5));
   }
 
-  // the finished books of a year, from the whole log
-  const yearFinished = y => ALL_BOOKS.filter(b => b.yr === y && b.status === "Finished");
+  /* A set's books: the finished books the page is showing (its filter applied), less manga and comics when that box is
+   unticked. Every image in the set, its figures included, is about these books. */
+  const setBooks = () =>
+    SHARE.comics && !$("#s-comics")?.checked ? SHARE.books.filter(b => !b.comics) : SHARE.books;
+  /* What a set's images say about a filter: its name, or "Selected books" for one that may name a person, unless the
+   reader chose to show it. Nothing without a filter. */
+  const setFilterLabel = () =>
+    !FILTER
+      ? ""
+      : PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked
+        ? "Selected books"
+        : FILTER.kind === "flag"
+          ? FLAG_HEADING[FILTER.value]
+          : filterText(FILTER).replace(/<[^>]+>/g, "");
+  // the choices that change which books are in a set
+  const setPopKey = () =>
+    `${periodId(sharePeriod())}|${FILTER ? FILTER.kind + ":" + FILTER.value : ""}|${SHARE?.comics && !$("#s-comics")?.checked ? "no-comics" : ""}|${setFilterLabel()}`;
   /* Figures for a set's overview, each [value, label, how it's worked out], in the order they're shown. One
    definition, used by every period, so the same books always give the same numbers. */
   function setMetrics(fin) {
@@ -9395,11 +9418,12 @@ body.dragging .wrap {
     return m;
   }
   /* The images a set can include, for a period and its finished books. */
-  function setCards(period, books) {
+  function setCards(period, books, label = "") {
     const y = period.y,
       fin = ranked(books),
       n = fin.length,
-      kicker = `MY ${y} IN BOOKS`,
+      tag = label ? ` · ${label.toUpperCase()}` : "", // the filter, when there is one, on every image
+      kicker = `MY ${y} IN BOOKS${tag}`,
       cards = [];
     /* 1. The year */
     {
@@ -9418,6 +9442,11 @@ body.dragging .wrap {
         why: "No finished books in this year.",
         basis: [
           `Books: every book marked Finished whose year is ${y}, from its End date, or from Year read when there's no End date.`,
+          ...(FILTER
+            ? [
+                `Only the books the page's filter shows (${filterText(FILTER).replace(/<[^>]+>/g, "")}): every image in the set is about them.`
+              ]
+            : []),
           ...m.map(x => x[2]),
           fk1.length
             ? `Covers: the first ${plural(covers.length, "book")} you picked.`
@@ -9427,7 +9456,7 @@ body.dragging .wrap {
         ],
         books: () => covers,
         draw(ctx, th, imgs) {
-          let t = mybHeader(ctx, th, "MY YEAR IN BOOKS");
+          let t = mybHeader(ctx, th, `MY YEAR IN BOOKS${tag}`);
           ctx.fillStyle = th.ink;
           ctx.font = `400 230px ${SERIF}`;
           ctx.fillText(String(y), MYB_PAD - 10, t + 190);
@@ -9889,7 +9918,7 @@ body.dragging .wrap {
   function mybInit() {
     const p = sharePeriod(),
       y = p.y,
-      cards = setCards(p, yearFinished(y)),
+      cards = setCards(p, setBooks(), setFilterLabel()),
       pr = store.json(setPrefsKey(p), {}),
       ids = cards.map(c => c.id);
     const order = (pr.order || []).filter(i => ids.includes(i));
@@ -9907,6 +9936,7 @@ body.dragging .wrap {
     MYB = {
       p,
       y,
+      pop: setPopKey(),
       cards: Object.fromEntries(cards.map(c => [c.id, c])),
       order,
       off: new Set(pr.off || []),
@@ -9967,7 +9997,14 @@ body.dragging .wrap {
     drawMybImage(sizeCanvas(cv, MYB_W, MYB_H), o, th, imgs, MYB.cur + 1, outs.length);
     const sw = bs.filter(b => imgs.get(b.id) && swappedCover(b)).length;
     const miss = bs.filter(b => !imgs.get(b.id)).length;
+    const leftOut = SHARE.comics && !$("#s-comics").checked ? SHARE.comics : null;
     status.textContent =
+      (leftOut
+        ? `${leftOut.count} ${leftOut.books.length === 1 ? "is" : "are"} left out of these images. `
+        : "") +
+      (FILTER && PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked
+        ? "The filter isn't named on the images, because it may name a person; they say “Selected books.” "
+        : "") +
       (sw ? swapNote(sw) + " " : "") +
       (bs.length
         ? miss

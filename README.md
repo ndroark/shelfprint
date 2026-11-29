@@ -269,7 +269,7 @@ Books whose **Form** is Manga, Manhwa, Manhua, Webtoon, Graphic novel, Graphic m
 
 In images, they count in the same way, and get a few additions of their own:
 
-- **Share images** offer an **Include manga and comics** checkbox (named for what's there, such as "Include 2 manga") when some of the books are. It starts ticked. Untick it to leave them off that image: its stats line and other counts then cover only the books shown. Your page and your sheet don't change, and the checkbox is ticked again the next time you open the dialog. A month of nothing but manga and comics has no checkbox, since leaving them off would leave nothing.
+- **Share images** offer an **Include manga and comics** checkbox (named for what's there, such as "Include 2 manga") when some of the books are. It starts ticked. Untick it to leave them off that image (or, in My Year in Books, every image in the set): its stats line and other counts then cover only the books shown. Your page and your sheet don't change, and the checkbox is ticked again the next time you open the dialog. A month of nothing but manga and comics has no checkbox, since leaving them off would leave nothing.
 - **Genre shelves** in My Year in Books can include **Form** values, such as Manga, alongside genres and sub-genres. They're listed in a group of their own, headed Form. Nothing is added for you: a manga shelf exists only if you make one.
 - **Book cards** can show **Art by** under the author, from the **Illustrator / artist** column, when it names someone other than the author. Names match however they're written, so "Sato, Ren" and "Ren Sato" are one person. It's one of the **Include** choices, on to start with and remembered like the others.
 
@@ -380,7 +380,7 @@ In the year view, click **Create My Year in Books** to make a set of images abou
 - **Download all (ZIP):** every image, numbered in order: `my-year-in-books-2026.zip`, containing `my-year-in-books-2026-01.png`, `-02.png`, and so on. The ZIP is made in your browser. A progress line counts the images as they're made.
 - **On phones, Share all…** makes the images first. Then tap **Share 7 images** (or however many there are) to open your share sheet. Phones only allow the share sheet right after a tap, so this is two steps.
 
-My Year in Books always covers the whole year. A filter on the page isn't applied to it.
+**Filters and manga and comics.** My Year in Books covers the books the page is showing. With a filter on, every image in the set is about the filtered books, and the line at the top of each image says so, such as "MY 2026 IN BOOKS · GENRE FANTASY." A filter that may name a person (Recommended by, How I found it, Source) shows as "Selected books" unless you tick **Show "…" on the images**. **Include manga and comics** works here too: untick it to leave them out of every image in the set.
 
 ---
 
