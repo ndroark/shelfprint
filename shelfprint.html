@@ -1878,6 +1878,27 @@ body.dragging .wrap {
 .card-notice p {
   margin: 0;
 }
+/* A card that can't be saved: what's wrong, in a sentence, and the one-click changes that fix it */
+.card-fix {
+  background: color-mix(in srgb, var(--series-2) 16%, var(--page));
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  max-width: 480px;
+  text-align: center;
+}
+.card-fix p {
+  margin: 0 0 8px;
+}
+.card-fix .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.card-fix .edit {
+  margin: 8px 0 0;
+}
 .card-notice .lead {
   display: block;
   font-weight: 600;
@@ -2096,6 +2117,8 @@ body.dragging .wrap {
     <div class="card-grid">
       <div class="share-preview"><canvas id="card-canvas" width="1080" height="1350" aria-label="Preview of the image card"></canvas>
         <div class="card-thumbs" id="card-thumbs" hidden></div>
+        <div class="card-fix" id="card-fix" hidden role="status"><p id="card-fix-msg"></p><div class="row" id="card-fix-btns"></div>
+          <p class="edit" id="card-fix-edit" hidden><button class="linky" type="button" id="card-fix-editbtn">Or edit the text for this card</button></p></div>
         <div class="share-actions">
           <button class="btn primary" type="button" id="card-native" hidden>Share…</button>
           <button class="btn primary" type="button" id="card-zip" hidden>Download all (ZIP)</button>
@@ -2108,8 +2131,9 @@ body.dragging .wrap {
           <div class="row"><button class="btn small" type="button" data-cardfile>Choose image from device</button><button class="btn small" type="button" id="card-proxy">Try cover through proxy</button><button class="btn small" type="button" id="card-keep" hidden>Use this cover</button></div>
           <p class="hint">For this card only; your saved cover preference won’t change. An image from your device isn’t saved or sent anywhere.<span id="card-proxy-note"> The proxy is images.weserv.nl, and it receives only the image’s address.</span></p>
         </div>
-        <p class="hint" id="card-own"><button class="linky" type="button" data-cardfile>Use an image from this device for this card</button></p>
+        <p class="hint" id="card-own"><span id="card-own-one"><button class="linky" type="button" data-cardfile>Use an image from this device for this card</button></span><span id="card-own-two" hidden>Use an image from this device for <button class="linky" type="button" data-cardfile>this book’s cover</button> or <button class="linky" type="button" data-prevfile>the earlier book’s cover</button></span></p>
         <input type="file" id="card-file" accept="image/*" hidden>
+        <input type="file" id="card-prev-file" accept="image/*" hidden>
       </div>
       <div class="card-opts">
         <div class="card-panel"><p class="card-sect">Layout</p>
@@ -2137,7 +2161,7 @@ body.dragging .wrap {
               <p class="hint" id="c-edit-hint">Shorten, tighten, or rewrite your Freeform thoughts for this card, or paste in something else, such as a passage you want to quote. Your sheet isn’t changed.</p>
               <p class="hint" id="c-revert-f" hidden><button class="linky" type="button" id="c-revert">Revert to Tracker text</button></p>
               <p class="savenote" id="c-keep-f" hidden><span id="c-keep-msg"></span> <button class="btn small" type="button" id="c-copytext">Copy text</button><span class="savemsg" id="c-copytext-msg" aria-live="polite"></span></p></div>
-            <fieldset><legend>Present as</legend><div class="seg">
+            <fieldset id="c-kind-f"><legend>Present as</legend><div class="seg">
               <label><input type="radio" name="ckind" value="review">Review</label><label><input type="radio" name="ckind" value="quote">Quotation</label><label><input type="radio" name="ckind" value="mixed">Mixed</label></div></fieldset>
             <p class="hint" id="c-kind-why"></p>
             <div id="c-label-f" hidden><label class="c-field" for="c-label">Label above the text <span class="muted">(this card only)</span></label>
@@ -7443,7 +7467,7 @@ body.dragging .wrap {
       const ctx = sizeCanvas(cv, WIDTH, cardH);
       ctx.textBaseline = "alphabetic";
       ctx.textAlign = "left";
-      const frame = { ctx, th, cardH, topY, footY, story, marks: [], covers: [] };
+      const frame = { ctx, th, cardH, topY, footY, story, marks: [], covers: [], gaps: [] };
       ctx.fillText = function (t, x, y) {
         const m = CanvasRenderingContext2D.prototype.measureText.call(this, t),
           a = this.textAlign,
@@ -7498,6 +7522,38 @@ body.dragging .wrap {
       ctx.textAlign = "left";
       return ok;
     }
+    /* What doesn't fit, outlined where it would go, with a short label. Drawn after the card is checked and only on a
+     card that can't be saved, so it never reaches a saved image. */
+    function drawGaps(frame) {
+      const { ctx, th } = frame;
+      frame.gaps.forEach(g => {
+        ctx.save();
+        ctx.setLineDash([14, 10]);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = th.accent;
+        ctx.strokeRect(g.x, g.y, g.w, g.h);
+        ctx.restore();
+        ctx.font = `600 26px ${SANS}`;
+        const tw = ctx.measureText(g.label).width,
+          cx = g.x + g.w / 2,
+          cy = g.y + g.h / 2;
+        ctx.fillStyle = th.bg;
+        roundRectPath(ctx, cx - tw / 2 - 18, cy - 26, tw + 36, 52, 26);
+        ctx.fill();
+        ctx.fillStyle = th.accent;
+        ctx.textAlign = "center";
+        ctx.fillText(g.label, cx, cy + 9);
+        ctx.textAlign = "left";
+      });
+    }
+    const wordsIn = t => (String(t).trim().match(/\S+/g) || []).length;
+    const textGap = (opts, x, y, w, h) => ({
+      x,
+      y,
+      w,
+      h,
+      label: `Your text doesn’t fit here (${wordsIn(opts.text).toLocaleString()} words)`
+    });
     function kicker(frame, text) {
       if (!text) return;
       const { ctx, th, topY } = frame,
@@ -7742,6 +7798,7 @@ body.dragging .wrap {
           (opts.rating != null ? 62 : 0) +
           (factLines.length ? 18 + factLines.length * 40 : 0) +
           (note ? 36 + height(note.L, note.s, 1.25) + (opts.label ? LABEL_H : 0) : 0) +
+          (opts.text && !note ? 36 + 120 : 0) + // room for the outline that shows where the text would go
           (isQuote ? 70 : 0) +
           (attr ? 14 + attr.length * ATTR_LINE_H : 0);
         const img = opts.img,
@@ -7750,7 +7807,9 @@ body.dragging .wrap {
         // the cover gets whatever height the rest leaves; if that's too little, the card says so instead of overlapping the footer
         const room = bottom - top - under;
         if (room < MIN_FEATURE_COVER) why.add("feature");
-        const boxH = Math.max(1, Math.min(story ? 980 : 760, room));
+        // too little room: the preview still gives the cover its smallest size, so the outline below shows where it goes
+        // and what runs past the footer (the card can't be saved this way)
+        const boxH = Math.max(why.has("feature") ? MIN_FEATURE_COVER : 1, Math.min(story ? 980 : 760, room));
         let coverBox, y0;
         if (opts.prev) {
           /* An earlier book in the series: its cover smaller, to the left, with "Previously read" (and its rating, if
@@ -7800,6 +7859,14 @@ body.dragging .wrap {
         }
         frame.covers.push(coverBox);
         smallCover = coverBox.h < 300;
+        if (why.has("feature"))
+          frame.gaps.push({
+            x: PAD + cw / 2 - 210,
+            y: coverBox.y - 10,
+            w: 420,
+            h: Math.max(coverBox.h + 20, 72),
+            label: "Not enough room for the cover"
+          });
         let y = coverBox.y + coverBox.h + 48;
         ctx.textAlign = "center";
         ctx.fillStyle = th.ink;
@@ -7835,6 +7902,7 @@ body.dragging .wrap {
           });
         }
         ctx.textAlign = "left";
+        if (opts.text && !note) frame.gaps.push(textGap(opts, PAD + 40, y + 36, cw - 80, 120));
         if (note) {
           y += 36;
           if (opts.label) {
@@ -7912,8 +7980,11 @@ body.dragging .wrap {
             }
           }
         } else if (opts.text) why.add("text");
+        // outlined where there's at least a sliver of room; with none, the box under the preview says so
+        if (opts.text && why.has("text") && h >= 60) frame.gaps.push(textGap(opts, PAD, wt, w, h));
       }
       if (!closeFrame(frame, opts)) why.add("bounds");
+      if (why.size) drawGaps(frame);
       return { over: why.size > 0, why: [...why], lostTags, used, bandTop, size, smallCover };
     }
     // Standard: when a card has room to spare (a short note, or the tall story size), center the block vertically
@@ -8352,7 +8423,8 @@ body.dragging .wrap {
     const t = cardText();
     if (!CARD.kindSet) setRadio("ckind", textKind(t));
     const k = radioVal("ckind");
-    $("#c-attr-f").hidden = k !== "quote";
+    $("#c-kind-f").hidden = !t; // nothing to present without words
+    $("#c-attr-f").hidden = !t || k !== "quote";
     $("#c-kind-why").textContent = !t
       ? ""
       : k === "mixed"
@@ -8454,6 +8526,73 @@ body.dragging .wrap {
     setCardBusy(true);
   }
   const LONG_WHY = "Long-form, because the text doesn’t fit on one card.";
+  /* A card that can't be saved: one sentence for each thing that doesn't fit, and up to three changes that each fix it on
+   their own. Every change is tried on a spare canvas first, and offered only if the card then fits; choosing one sets
+   the same control the reader could set, so it's as easy to undo. When none fits, the sentence says what to change. */
+  const CARD_FIX_TRY = document.createElement("canvas");
+  function showCardFix(res, opts, build, multi) {
+    const box = $("#card-fix"),
+      btns = $("#card-fix-btns");
+    btns.innerHTML = "";
+    box.hidden = !res.over;
+    $("#card-fix-edit").hidden = true;
+    if (!res.over) return;
+    const why = res.why,
+      lay = opts.layout,
+      say = [];
+    if (why.includes("text"))
+      say.push(
+        res.longToo
+          ? "Your text doesn’t fit on this card, or on 10 Long-form cards."
+          : lay === "feature"
+            ? "Your text is too long for Cover feature."
+            : "Your text doesn’t fit on this card at a readable size."
+      );
+    if (why.includes("long")) say.push("This text needs more than 10 cards, even in small type.");
+    if (why.includes("feature")) say.push("There isn’t room for the cover at this size.");
+    if (why.includes("tags"))
+      say.push(
+        `${res.lostTags.length === 1 ? "This selected tag doesn’t" : "These selected tags don’t"} fit: ${res.lostTags.join(", ")}.`
+      );
+    if (why.includes("bounds") && !why.some(w => w !== "bounds"))
+      say.push("Something would run past the card’s edges or into the footer.");
+    const radio = (name, v) => () => $(`#cardm input[name=${name}][value=${v}]`).click();
+    const cands = [];
+    const add = (label, ov, apply) => cands.push({ label, ov, apply });
+    if (opts.text && lay !== "standard" && lay !== "long")
+      add("Switch to Standard", { layout: "standard" }, radio("clayout", "standard"));
+    if (opts.prev)
+      add("Don’t show the earlier book", { noPrev: true }, () => {
+        $("#c-prev").value = "";
+        $("#c-prev").dispatchEvent(new Event("change"));
+      });
+    if (opts.text && lay !== "long") add("Switch to Long-form", { layout: "long" }, radio("clayout", "long"));
+    if (opts.headline && opts.kickerParts)
+      add("Use a Small top line", { headline: false }, radio("cstyle", "small"));
+    if (opts.tags.length) add("Leave the tags off", { noTags: true }, () => $("#c-inc-tags").click());
+    if (opts.size !== "story") add("Use Story 9:16", { size: "story" }, radio("csize", "story"));
+    if (opts.size === "square") add("Use Post 4:5", { size: "portrait" }, radio("csize", "portrait"));
+    if (opts.text && !multi) add("Leave the text off", { noText: true }, radio("cwords", "none"));
+    const works = [];
+    for (const c of cands) {
+      if (works.length === 3) break;
+      const r = BookCard.render(CARD_FIX_TRY, build(c.ov));
+      if (!r.over) works.push(c);
+    }
+    works.forEach(c => {
+      const bt = htmlNode("button", { class: "btn small", type: "button" }, esc(c.label));
+      bt.onclick = c.apply;
+      btns.appendChild(bt);
+    });
+    $("#card-fix-edit").hidden = !(opts.text && (why.includes("text") || why.includes("long")));
+    $("#card-fix-msg").textContent =
+      `${multi ? "These cards can’t" : "This card can’t"} be saved yet, because nothing is cut off to fit. ${say.join(" ")}` +
+      (works.length
+        ? works.length === 1
+          ? " This change fixes it:"
+          : " Any one of these changes fixes it:"
+        : " Try another size, turn off some details, or shorten the text.");
+  }
   async function drawCard() {
     if (!CARD) return;
     syncCardOpener();
@@ -8468,65 +8607,82 @@ body.dragging .wrap {
     const fetched = CARD.img || CARD.proxied ? null : await exportImage(b);
     if (token !== drawCard.token) return;
     const pv = radioVal("clayout") === "feature" ? cardPrev() : null,
-      pvImg = pv ? await exportImage(pv) : null; // the same covers, settings, and fallbacks as any other image
+      pvOwn = pv && CARD.prevOwn && CARD.prevOwn.b === pv ? CARD.prevOwn.img : null, // an image from this device
+      pvImg = pv ? pvOwn || (await exportImage(pv)) : null; // the same covers, settings, and fallbacks as any other image
     if (token !== drawCard.token) return;
     const img = CARD.img || CARD.proxied || fetched,
       blocked = !img && b._hasCover;
     // a different cover made it into the image than the one shown on the page: say so, never swap quietly
     const swapped = !!fetched && !CARD.img && !CARD.proxied && swappedCover(b);
     const via = u => (/openlibrary\.org/.test(u) ? "Open Library" : isGoogleUrl(u) ? "Google Books" : null); // who serves the cover in use
-    const inc = k => {
-      const el = $("#c-inc-" + k);
-      return !!el && el.checked && !el.disabled;
+    /* The card's options from the dialog, or from the dialog with one change (ov) to try: another layout, size, or top
+     line style, or without the text, the earlier book, or tags. Trying never touches the dialog. */
+    const build = (ov = {}) => {
+      const lay = ov.layout || radioVal("clayout"),
+        std = k => CARD_STANDARD_ONLY.includes(k);
+      const inc = k => {
+        const el = $("#c-inc-" + k);
+        if (!el || !el.checked) return false;
+        if (std(k)) return lay !== "feature"; // greyed out only for Cover feature
+        if (k === "tags" && ov.noTags) return false;
+        return !el.disabled;
+      };
+      const facts = [
+        [inc("genre") && b.genre, inc("sub") && cardSubs(b).join(", ")].filter(Boolean).join(" · "),
+        inc("series") && cardSeries(b),
+        inc("isNew") && newAuthorLabel(b),
+        inc("reread") && "Reread",
+        inc("length") &&
+          [b.format, b.audio ? `${fmt1(b.audio)} hours` : b.pages ? `${b.pages.toLocaleString()} pages` : ""]
+            .filter(Boolean)
+            .join(", "),
+        inc("narrator") && `Narrated by ${b.narrator}`,
+        inc("pubYear") && `Published ${b.pubYear}`,
+        inc("origLang") && `Originally written in ${b.origLang}`,
+        ...CARD_PERSONAL.filter(([k]) => $("#c-p-" + k)?.checked).map(([k, lab]) =>
+          k === "rec" ? `Recommended by ${b[k]}` : `${lab}: ${b[k]}`
+        )
+      ].filter(Boolean);
+      const t = ov.noText ? "" : cardText(),
+        kind = radioVal("ckind"),
+        text = kind === "quote" ? unquote(t) : t;
+      const parts = inc("date")
+          ? cardKicker(b, $("#c-open").value || "auto", $("#c-open-date").checked)
+          : null,
+        auto = kickerText(parts),
+        own = $("#c-topline").value.trim(), // typed for this card: replaces the line, whatever Include says
+        // "My review" only for a finished book: words about a book still being read aren't a review
+        kicker = own || auto || (t && kind !== "quote" && !inProgress(b) ? "My review" : "");
+      if (!Object.keys(ov).length) $("#c-topline").placeholder = auto || "Optional, e.g. Halfway through";
+      return {
+        b,
+        img,
+        size: ov.size || radioVal("csize"),
+        look: radioVal("clook"),
+        layout: lay,
+        kicker,
+        kickerParts: own ? { head: own, date: "" } : parts, // the heading and date apart, for layouts that set them apart
+        label: inProgress(b) && t ? cardLabel() : "",
+        headline: ov.headline != null ? ov.headline : radioVal("cstyle") === "headline",
+        prev:
+          pv && lay === "feature" && !ov.noPrev
+            ? { b: pv, img: pvImg, rating: $("#c-prev-rating").checked ? pv.rating : null }
+            : null,
+        facts,
+        byline: [b.author, ...(inc("art") ? [`Art by ${artBy(b)}`] : [])], // the author, and the artist when chosen
+        rating: inc("rating") ? b.rating : null,
+        matrix: inc("matrix") ? DIMS.map(d => [d.short, b.scores[d.key]]) : null,
+        avg: b.avg,
+        tags: inc("tags") ? b.tags.filter(x => CARD.tags.has(x)) : [],
+        text,
+        kind,
+        attr: [$("#c-attr-who").value.trim(), $("#c-attr-from").value.trim()],
+        credit: $("#c-credit").checked,
+        handle: $("#c-handle").value.trim()
+      };
     };
-    const facts = [
-      [inc("genre") && b.genre, inc("sub") && cardSubs(b).join(", ")].filter(Boolean).join(" · "),
-      inc("series") && cardSeries(b),
-      inc("isNew") && newAuthorLabel(b),
-      inc("reread") && "Reread",
-      inc("length") &&
-        [b.format, b.audio ? `${fmt1(b.audio)} hours` : b.pages ? `${b.pages.toLocaleString()} pages` : ""]
-          .filter(Boolean)
-          .join(", "),
-      inc("narrator") && `Narrated by ${b.narrator}`,
-      inc("pubYear") && `Published ${b.pubYear}`,
-      inc("origLang") && `Originally written in ${b.origLang}`,
-      ...CARD_PERSONAL.filter(([k]) => $("#c-p-" + k)?.checked).map(([k, lab]) =>
-        k === "rec" ? `Recommended by ${b[k]}` : `${lab}: ${b[k]}`
-      )
-    ].filter(Boolean);
-    const t = cardText(),
-      kind = radioVal("ckind"),
-      text = kind === "quote" ? unquote(t) : t;
-    const parts = inc("date") ? cardKicker(b, $("#c-open").value || "auto", $("#c-open-date").checked) : null,
-      auto = kickerText(parts),
-      own = $("#c-topline").value.trim(), // typed for this card: replaces the line, whatever Include says
-      // "My review" only for a finished book: words about a book still being read aren't a review
-      kicker = own || auto || (t && kind !== "quote" && !inProgress(b) ? "My review" : "");
-    $("#c-topline").placeholder = auto || "Optional, e.g. Halfway through";
-    const opts = {
-      b,
-      img,
-      size: radioVal("csize"),
-      look: radioVal("clook"),
-      layout: radioVal("clayout"),
-      kicker,
-      kickerParts: own ? { head: own, date: "" } : parts, // the heading and date apart, for layouts that set them apart
-      label: inProgress(b) && t ? cardLabel() : "",
-      headline: radioVal("cstyle") === "headline",
-      prev: pv ? { b: pv, img: pvImg, rating: $("#c-prev-rating").checked ? pv.rating : null } : null,
-      facts,
-      byline: [b.author, ...(inc("art") ? [`Art by ${artBy(b)}`] : [])], // the author, and the artist when chosen
-      rating: inc("rating") ? b.rating : null,
-      matrix: inc("matrix") ? DIMS.map(d => [d.short, b.scores[d.key]]) : null,
-      avg: b.avg,
-      tags: inc("tags") ? b.tags.filter(x => CARD.tags.has(x)) : [],
-      text,
-      kind,
-      attr: [$("#c-attr-who").value.trim(), $("#c-attr-from").value.trim()],
-      credit: $("#c-credit").checked,
-      handle: $("#c-handle").value.trim()
-    };
+    const opts = build(),
+      text = opts.text;
     let res = BookCard.render($("#card-canvas"), opts);
     // text too long for one Standard card: switch to Long-form, unless the reader picked the layout
     if (!res.multi && opts.layout === "standard" && !CARD.layoutSet && text && res.why.includes("text")) {
@@ -8549,6 +8705,12 @@ body.dragging .wrap {
           c = sizeCanvas($("#card-canvas"), w, h);
         c.fillStyle = CARD_THEME[opts.look].bg;
         c.fillRect(0, 0, w, h);
+        // nothing could be laid out: say so where the cards would be
+        c.fillStyle = CARD_THEME[opts.look].accent;
+        c.font = `600 30px ${SANS}`;
+        c.textAlign = "center";
+        c.fillText("This text needs more than 10 cards", w / 2, h / 2);
+        c.textAlign = "left";
       }
     } else CARD.cards = null;
     const th = $("#card-thumbs");
@@ -8574,7 +8736,7 @@ body.dragging .wrap {
     $("#card-copy").textContent = multi && n > 1 ? "Copy this card" : "Copy image";
     $("#card-native").textContent = multi && n > 1 ? `Share ${n} images…` : "Share…";
     const tg = $("#c-tags");
-    if (tg) tg.hidden = !inc("tags");
+    if (tg) tg.hidden = !($("#c-inc-tags")?.checked && !$("#c-inc-tags").disabled);
     CARD.over = res.over;
     const notice = blocked || (swapped && !CARD.keepSwap);
     $("#card-blocked").hidden = !notice;
@@ -8602,38 +8764,7 @@ body.dragging .wrap {
       );
     }
     const notes = [];
-    const feat = radioVal("clayout") === "feature";
-    if (res.why.includes("text"))
-      notes.push(
-        res.longToo
-          ? "The text doesn’t fit on this card, or on 10 Long-form cards. Choose Edit for card to shorten it, or turn off some details, matrix scores, or tags to make room."
-          : feat
-            ? "Cover feature only has room for a short note. Choose Standard or Long-form, or Edit for card to shorten the text."
-            : "The text doesn’t fit on this card at a readable size. Choose Long-form to spread it over several cards, Edit for card to shorten it, or turn off matrix scores or tags to make room."
-      );
-    if (res.why.includes("long"))
-      notes.push(
-        `This text needs more than ${10} cards, even in small type. Choose Edit for card to shorten it.`
-      );
-    if (res.why.includes("feature"))
-      notes.push(
-        "Cover feature doesn’t have room for all of this at this size. Try Post 4:5 or Story 9:16, turn off some details or tags, shorten the text, choose Standard" +
-          (radioVal("cstyle") === "headline" ? ", or choose a Small top line." : ".")
-      );
-    if (res.why.includes("tags"))
-      notes.push(
-        `${res.lostTags.length === 1 ? "This selected tag doesn’t" : "These selected tags don’t"} fit: ${res.lostTags.join(", ")}. Turn some tags off to choose which ones appear.`
-      );
-    if (res.why.includes("bounds") && !res.why.some(w => w !== "bounds"))
-      notes.push(
-        "Something on this card would run past its edges or into the footer. Try another size, or turn off some details."
-      );
-    if (res.over)
-      notes.push(
-        multi
-          ? "Nothing is cut off to fit, so these cards can’t be saved until something changes."
-          : "Nothing is cut off to fit, so this card can’t be saved until something changes."
-      );
+    showCardFix(res, opts, build, multi);
     if (multi && !res.over)
       notes.push(
         n === 1
@@ -8654,8 +8785,18 @@ body.dragging .wrap {
       notes.push(
         `Using the ${src ? src + " " : ""}cover, not your custom cover. Your saved cover preference won’t change.`
       );
-    if (CARD.img) notes.push("Using the image from your device, for this card only.");
-    else if (!img && !b._hasCover)
+    if (CARD.img)
+      notes.push(
+        opts.prev
+          ? "Using the image from your device for this book’s cover, for this card only."
+          : "Using the image from your device, for this card only."
+      );
+    if (opts.prev && CARD.prevOwn && CARD.prevOwn.b === opts.prev.b)
+      notes.push("Using the image from your device for the earlier book’s cover, for this card only.");
+    // with two covers on the card, say which one an image from this device is for
+    $("#card-own-one").hidden = !!opts.prev;
+    $("#card-own-two").hidden = !opts.prev;
+    if (!CARD.img && !img && !b._hasCover)
       notes.push("There’s no cover to use for this book, so the card shows a title card.");
     st.textContent = notes.join(" ");
     if (res.over) return;
@@ -8773,6 +8914,32 @@ body.dragging .wrap {
     document
       .querySelectorAll("#cardm [data-cardfile]")
       .forEach(x => x.addEventListener("click", () => $("#card-file").click()));
+    $("#card-fix-editbtn").addEventListener("click", () => {
+      $("#cardm input[name=cwords][value=excerpt]").click();
+      $("#c-excerpt").focus();
+    });
+    document
+      .querySelectorAll("#cardm [data-prevfile]")
+      .forEach(x => x.addEventListener("click", () => $("#card-prev-file").click()));
+    // the earlier book's cover from this device: for this card and this earlier book only, never saved or sent
+    $("#card-prev-file").addEventListener("change", e => {
+      const f = e.target.files[0],
+        pv = cardPrev();
+      e.target.value = "";
+      if (!f || !CARD || !pv) return;
+      const url = URL.createObjectURL(f),
+        im = new Image();
+      im.onload = () => {
+        if (CARD.prevOwn) URL.revokeObjectURL(CARD.prevOwn.url);
+        CARD.prevOwn = { b: pv, img: im, url };
+        drawCard();
+      };
+      im.onerror = () => {
+        URL.revokeObjectURL(url);
+        $("#card-status").textContent = "That file couldn’t be opened as an image. Try a JPG, PNG, or WebP.";
+      };
+      im.src = url;
+    });
     $("#card-file").addEventListener("change", e => {
       const f = e.target.files[0];
       e.target.value = "";
