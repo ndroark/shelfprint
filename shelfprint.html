@@ -2113,7 +2113,7 @@ body.dragging .wrap {
       </div>
       <div class="card-opts">
         <div class="card-panel"><p class="card-sect">Layout</p>
-          <div class="seg" id="c-layout"><label><input type="radio" name="clayout" value="standard">Standard</label><label><input type="radio" name="clayout" value="feature">Cover feature</label><label><input type="radio" name="clayout" value="long">Long-form</label></div>
+          <div class="seg" id="c-layout"><label><input type="radio" name="clayout" value="standard">Standard</label><label><input type="radio" name="clayout" value="feature">Cover feature</label><label id="c-layout-announce" hidden><input type="radio" name="clayout" value="announce">Announcement</label><label><input type="radio" name="clayout" value="long">Long-form</label></div>
           <p class="hint" id="c-layout-why"></p>
           <fieldset><legend>Size</legend><div class="seg">
             <label><input type="radio" name="csize" value="portrait">Post 4:5</label><label><input type="radio" name="csize" value="square">Square</label><label><input type="radio" name="csize" value="story">Story 9:16</label></div></fieldset>
@@ -2240,7 +2240,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.5.0"; // see CHANGELOG.md
+  const VERSION = "1.6.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -7470,12 +7470,36 @@ body.dragging .wrap {
       if (centered) x = (WIDTH - (withLetterSpacing(ctx, 4, () => ctx.measureText(t).width) - 4)) / 2;
       spacedText(ctx, t, x, y + 22, 4);
     }
+    /* Announcement: the top line as a headline in the serif, at most two lines, with its date in smaller type beneath.
+     Returns the bottom of the block. Square gets a smaller headline, to leave the book its room. */
+    function headline(frame, parts, y, centered, size) {
+      const { ctx, th } = frame,
+        cw = WIDTH - 2 * PAD,
+        x = centered ? WIDTH / 2 : PAD,
+        f = titleLines(ctx, parts.head, cw, size === "square" ? 64 : 88, 40, 2),
+        lh = f.s * 1.08;
+      ctx.textAlign = centered ? "center" : "left";
+      ctx.fillStyle = th.ink;
+      ctx.font = `400 ${f.s}px ${SERIF}`;
+      f.L.forEach((l, k) => ctx.fillText(l, centered ? x : x - 3, y + f.s * 0.84 + k * lh));
+      y += f.s * 0.84 + (f.L.length - 1) * lh;
+      if (parts.date) {
+        ctx.font = `400 28px ${SANS}`;
+        ctx.fillStyle = th.sec;
+        y += 48;
+        ctx.fillText(parts.date, x, y);
+      }
+      ctx.textAlign = "left";
+      return y;
+    }
+    // the cover beside the book in an Announcement with words: a little larger than Standard's, for each size
+    const ANNOUNCE_COVER = { square: [200, 300], portrait: [310, 465], story: [360, 540] };
     // the book beside its cover: title, author, rating, facts. Returns the cover and the bottom of the text.
-    function drawTop(frame, opts, top) {
+    function drawTop(frame, opts, top, cw = 300, ch = 450) {
       const { ctx, th } = frame,
         b = opts.b,
-        coverBox = cover(ctx, b, opts.img, PAD, top, 300, 450),
-        rx = PAD + 352,
+        coverBox = cover(ctx, b, opts.img, PAD, top, cw, ch),
+        rx = PAD + cw + 52,
         rw = WIDTH - PAD - rx;
       frame.covers.push(coverBox);
       const titleFit = titleLines(ctx, b.title, rw, 64, 40, 3),
@@ -7523,7 +7547,7 @@ body.dragging .wrap {
       if (opts.matrix) h += 170;
       return h;
     }
-    function drawBand(frame, opts, bottom) {
+    function drawBand(frame, opts, bottom, centered = false) {
       const { ctx, th, footY } = frame;
       let band = bottom ?? footY - 40,
         lost = [];
@@ -7533,16 +7557,19 @@ body.dragging .wrap {
         if (cr.rows.length) {
           band -= cr.rows.length * 46 + (cr.rows.length - 1) * 10;
           ctx.font = `400 26px ${SANS}`;
-          cr.rows.forEach((row, ri) =>
+          cr.rows.forEach((row, ri) => {
+            // centered under centered text (an Announcement without words), otherwise from the left margin
+            const last = row[row.length - 1],
+              off = centered && last ? (WIDTH - 2 * PAD - (last[1] + last[2])) / 2 : 0;
             row.forEach(([t, x, w]) => {
               const yy = band + ri * 56;
               ctx.fillStyle = th.chip;
-              roundRectPath(ctx, PAD + x, yy, w, 46, 23);
+              roundRectPath(ctx, PAD + off + x, yy, w, 46, 23);
               ctx.fill();
               ctx.fillStyle = th.chipInk;
-              ctx.fillText(t, PAD + x + 17, yy + 32);
-            })
-          );
+              ctx.fillText(t, PAD + off + x + 17, yy + 32);
+            });
+          });
           band -= 26;
         }
       }
@@ -7590,8 +7617,11 @@ body.dragging .wrap {
     function render(cv, opts) {
       const frame = openFrame(cv, opts),
         { ctx, th, topY, footY, story } = frame,
-        b = opts.b;
-      kicker(frame, opts.kicker);
+        b = opts.b,
+        announce = opts.layout === "announce",
+        // an Announcement without words is laid out like Cover feature, with words like Standard
+        feature = opts.layout === "feature" || (announce && !opts.text);
+      if (!announce) kicker(frame, opts.kicker);
       const why = new Set();
       let used = 0,
         bandTop = 0,
@@ -7599,10 +7629,22 @@ body.dragging .wrap {
         smallCover = false,
         lostTags = [];
       const facts = opts.facts,
-        top = topY + 76;
-      if (opts.layout === "feature") {
-        const bottom = footY - 56,
-          cw = WIDTH - 2 * PAD;
+        hp = announce && opts.kickerParts && opts.kickerParts.head ? opts.kickerParts : null,
+        top = announce
+          ? hp
+            ? headline(frame, hp, topY + (opts.dy || 0), feature, opts.size) + 48
+            : topY
+          : topY + 76;
+      if (feature) {
+        let bottom = footY - 56;
+        const cw = WIDTH - 2 * PAD;
+        if (announce) {
+          // tags (and matrix scores) fit in an Announcement, in a band above the footer as in Standard
+          const bd = drawBand(frame, opts, undefined, true);
+          lostTags = bd.lost;
+          if (lostTags.length) why.add("tags");
+          if (opts.tags.length || opts.matrix) bottom = Math.min(bottom, bd.top - 28);
+        }
         const titleFit = titleLines(ctx, b.title, cw, 62, 40, 3),
           tlh = titleFit.s * 1.06,
           titleH = titleFit.L.length * tlh;
@@ -7693,12 +7735,20 @@ body.dragging .wrap {
           if (attr) drawAttr(ctx, attr, PAD + 40, y + 14, th.sec, cw - 80);
         }
       } else {
-        const top2 = top + (opts.dy || 0),
-          { coverBox, y } = drawTop(frame, opts, top2);
+        const top2 = top + (announce ? 0 : opts.dy || 0), // an Announcement's headline has moved with it already
+          { coverBox, y } = announce
+            ? drawTop(frame, opts, top2, ...ANNOUNCE_COVER[opts.size])
+            : drawTop(frame, opts, top2);
         const bd = drawBand(frame, opts);
         lostTags = bd.lost;
         if (lostTags.length) why.add("tags");
-        const wt = Math.max(coverBox.y + coverBox.h, y) + 64,
+        // an Announcement sets the reader's words apart from the book with a thin rule
+        const ruleY = announce && opts.text ? Math.max(coverBox.y + coverBox.h, y) + 44 : 0;
+        if (ruleY) {
+          ctx.fillStyle = th.rule;
+          ctx.fillRect(PAD, ruleY, WIDTH - 2 * PAD, 2);
+        }
+        const wt = ruleY ? ruleY + 46 : Math.max(coverBox.y + coverBox.h, y) + 64,
           wb = bd.top - 28,
           w = WIDTH - 2 * PAD,
           h = wb - wt;
@@ -7759,7 +7809,7 @@ body.dragging .wrap {
     }
     // Standard: when a card has room to spare (a short note, or the tall story size), center the block vertically
     function renderCard(cv, opts) {
-      if (opts.layout !== "standard") return render(cv, opts);
+      if (!(opts.layout === "standard" || (opts.layout === "announce" && opts.text))) return render(cv, opts);
       const r = render(document.createElement("canvas"), opts),
         slack = r.bandTop - r.used;
       if (r.over || slack < 80) return render(cv, opts);
@@ -8106,6 +8156,7 @@ body.dragging .wrap {
     $("#c-topline").value = ""; // never saved, and never carried to the next card
     // what this card says about a book still being read: chosen for each card, never saved
     const going = inProgress(b);
+    $("#c-layout-announce").hidden = !going;
     $("#c-open-f").hidden = !going;
     $("#c-open").innerHTML = going
       ? cardOpeners(b)
@@ -8232,12 +8283,16 @@ body.dragging .wrap {
   function syncCardLayout() {
     const t = cardText(),
       n = t ? t.split(/\s+/).length : 0;
-    if (!CARD.layoutSet) setRadio("clayout", n ? "standard" : "feature"); // any words: Standard (a line or two is set large); none: Cover feature
+    const going = inProgress(CARD.b);
+    // a book still being read: Announcement; otherwise any words: Standard (a line or two is set large); none: Cover feature
+    if (!CARD.layoutSet) setRadio("clayout", going ? "announce" : n ? "standard" : "feature");
     $("#c-layout-why").textContent = CARD.layoutSet
       ? ""
-      : n
-        ? "Standard, because there’s writing to show."
-        : "Cover feature, because there’s no text on this card.";
+      : going
+        ? "Announcement, because you haven’t finished this book. Its top line is set large."
+        : n
+          ? "Standard, because there’s writing to show."
+          : "Cover feature, because there’s no text on this card.";
   }
   /* The top-line choices follow "Reading status and date": greyed out when it's off. "Show the date" is greyed out for
    a heading that takes no date. The label is offered when a book still being read has words on its card. */
@@ -8345,11 +8400,20 @@ body.dragging .wrap {
     };
     let res = BookCard.render($("#card-canvas"), opts);
     // text too long for one Standard card: switch to Long-form, unless the reader picked the layout
-    if (!res.multi && opts.layout === "standard" && !CARD.layoutSet && text && res.why.includes("text")) {
-      setRadio("clayout", "long");
-      $("#c-layout-why").textContent = LONG_WHY;
-      syncCardStandardOnly();
-      res = BookCard.render($("#card-canvas"), { ...opts, layout: "long" });
+    if (
+      !res.multi &&
+      (opts.layout === "standard" || opts.layout === "announce") &&
+      !CARD.layoutSet &&
+      text &&
+      res.why.includes("text")
+    ) {
+      const long = BookCard.render($("#card-canvas"), { ...opts, layout: "long" });
+      if (!long.over) {
+        setRadio("clayout", "long");
+        $("#c-layout-why").textContent = LONG_WHY;
+        syncCardStandardOnly();
+        res = long;
+      } else res = { ...BookCard.render($("#card-canvas"), opts), longToo: true }; // Long-form can't take it either: keep this layout and say why
     }
     const multi = !!res.multi,
       n = multi ? res.canvases.length : 1;
@@ -8418,9 +8482,11 @@ body.dragging .wrap {
     const feat = radioVal("clayout") === "feature";
     if (res.why.includes("text"))
       notes.push(
-        feat
-          ? "Cover feature only has room for a short note. Choose Standard or Long-form, or Edit for card to shorten the text."
-          : "The text doesn’t fit on this card at a readable size. Choose Long-form to spread it over several cards, Edit for card to shorten it, or turn off matrix scores or tags to make room."
+        res.longToo
+          ? "The text doesn’t fit on this card, or on 10 Long-form cards. Choose Edit for card to shorten it, or turn off some details, matrix scores, or tags to make room."
+          : feat
+            ? "Cover feature only has room for a short note. Choose Standard or Long-form, or Edit for card to shorten the text."
+            : "The text doesn’t fit on this card at a readable size. Choose Long-form to spread it over several cards, Edit for card to shorten it, or turn off matrix scores or tags to make room."
       );
     if (res.why.includes("long"))
       notes.push(
@@ -8428,7 +8494,9 @@ body.dragging .wrap {
       );
     if (res.why.includes("feature"))
       notes.push(
-        "Cover feature doesn’t have room for all of this at this size. Try Post 4:5 or Story 9:16, turn off some details, shorten the text, or choose Standard."
+        radioVal("clayout") === "announce"
+          ? "This Announcement doesn’t have room for all of this at this size. Try Post 4:5 or Story 9:16, turn off some details or tags, or shorten the top line."
+          : "Cover feature doesn’t have room for all of this at this size. Try Post 4:5 or Story 9:16, turn off some details, shorten the text, or choose Standard."
       );
     if (res.why.includes("tags"))
       notes.push(

@@ -4,6 +4,20 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.6.0 — 2026-11-28
+
+An Announcement layout for book cards about a book you're reading. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and cards for finished books look as they did.
+
+### Added
+- **Announcement**, a layout offered for books you're still reading, and the one their cards start with. The top line (from Status, the one you picked, or the one you typed) is set as a large headline in the serif, with its date in smaller type beneath instead of joined to it.
+  - **Without words**, it's centered: the headline, then a large cover, the title, author, and details, like Cover feature.
+  - **With words**, the cover (about a third of the width) sits beside the title, author, and details, and your words, with their label, go below a thin rule, like Standard.
+  - It's laid out for each size: a smaller headline and cover in Square, and the safe areas kept in Story. Tags (and matrix scores, if you turn them on) fit in both versions, centered when the rest is.
+  - Words that don't fit move to Long-form, as they do from Standard.
+
+### Fixed
+- When words didn't fit on one card and didn't fit on 10 Long-form cards either, the card switched to Long-form anyway and showed an empty preview. It now stays in its layout and says the text doesn't fit on one card or on 10 Long-form cards.
+
 ## 1.5.0 — 2026-11-28
 
 Book cards for sharing a book you're reading. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and cards for finished books look as they did.
