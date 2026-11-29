@@ -1551,6 +1551,30 @@ body.dragging .wrap {
 .w-list .mv {
   padding: 2px 8px;
 }
+.w-head {
+  margin-bottom: 12px;
+}
+.w-head label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin: 2px 0 4px;
+}
+.w-head-row {
+  display: flex;
+  flex-wrap: wrap; /* the panel is narrow: the box gets the full width, the button goes under it */
+  gap: 6px;
+  align-items: center;
+}
+.w-head-row input {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.w-head .howto {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
 .w-basis {
   font-size: 12.5px;
   color: var(--text-secondary);
@@ -2233,7 +2257,7 @@ body.dragging .wrap {
         <input id="s-handle" class="handle-in" type="text" maxlength="40" spellcheck="false" placeholder="Optional, e.g. @yourname">
         <label class="check" style="margin-top:10px"><input type="checkbox" id="s-credit">Shelfprint name in small type</label>
 
-        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-shelves" id="w-shelves"></div></div>
+        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-shelves" id="w-shelves"></div></div>
         <p class="share-note" id="share-note">1080 px wide, sized for Instagram, Threads, Bluesky, and Mastodon.</p>
       </div>
     </div>
@@ -2278,7 +2302,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.10.0"; // see CHANGELOG.md
+  const VERSION = "1.11.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2821,12 +2845,6 @@ body.dragging .wrap {
     reread: "that were rereads",
     translated: "in translation"
   };
-  const FLAG_HEADING = {
-    isNew: "New-to-you authors",
-    bipoc: "BIPOC authors",
-    reread: "Rereads",
-    translated: "In translation"
-  }; // the same, on an image
   const KIND_LABEL = { audio: "Audiobook", print: "Print", ebook: "Ebook" };
 
   /* ---------- manga and comics ----------
@@ -2874,6 +2892,77 @@ body.dragging .wrap {
     ebook: "var(--series-3)",
     "": "var(--text-muted)"
   };
+  /* A filter as the images name it: a phrase, not a column and a value ("By women", "Originally in Japanese"). The
+   page's own filter bar keeps the column names, so it's clear what's filtered. */
+  const GENDER_PHRASE = {
+    female: "By women",
+    woman: "By women",
+    women: "By women",
+    male: "By men",
+    man: "By men",
+    men: "By men",
+    f: "By women",
+    m: "By men"
+  }; // anything else, such as Nonbinary or Multiple authors, is "By … authors" in the sheet's own spelling
+  const FORMAT_PHRASE = { Audiobook: "On audio", Print: "In print", Ebook: "As ebooks" };
+  const AUDIENCE_PHRASE = {
+    adult: "For adults",
+    children: "For children",
+    "children's": "For children",
+    kids: "For children"
+  };
+  const FLAG_PHRASE = {
+    isNew: "By new-to-me authors",
+    bipoc: "By BIPOC authors",
+    reread: "Rereads",
+    translated: "In translation"
+  };
+  function filterPhrase(f) {
+    if (!f) return "";
+    const v = String(f.value),
+      lc = v.trim().toLowerCase(),
+      // lower-case only a value capitalized like a sentence: "First person" → "first person"; "Two-Spirit" and "POV" stay
+      low1 = /^[A-Z][^A-Z]*$/.test(v) ? v[0].toLowerCase() + v.slice(1) : v;
+
+    if (v === "Unrecorded")
+      return `${{ kind: "Format", gender: "Author gender" }[f.kind] || FILTER_KINDS[f.kind].label} not recorded`;
+    switch (f.kind) {
+      case "flag":
+        return FLAG_PHRASE[f.value];
+      case "stars":
+        return `Rated ${v}`;
+      case "tag":
+        return `“${v}”`;
+      case "persp":
+        return `Told in ${low1}`;
+      case "genre":
+      case "form":
+        return v;
+      case "kind":
+        return FORMAT_PHRASE[v] || v;
+      case "gender":
+        return GENDER_PHRASE[lc] || (/\bauthors?$/i.test(v) ? `By ${low1}` : `By ${low1} authors`); // "Multiple authors" → "By multiple authors"
+      case "author":
+        return `By ${displayAuthor(v)}`;
+      case "series":
+        return /\b(series|saga|cycle|trilogy|chronicles)\b/i.test(v) ? v : `${v} series`;
+      case "audience":
+        return AUDIENCE_PHRASE[lc] || v;
+      case "origLang":
+        return `Originally in ${v}`;
+      case "publisher":
+        return `Published by ${v}`;
+      case "narrator":
+        return `Narrated by ${v}`;
+      case "source":
+        return `From ${v}`;
+      case "found":
+        return `Found via ${v}`;
+      case "rec":
+        return `Recommended by ${v}`;
+    }
+    return filterText(f).replace(/<[^>]+>/g, "");
+  }
   function filterText(f) {
     if (!f) return "";
     if (f.kind === "flag") return FLAG_LABEL[f.value];
@@ -6596,7 +6685,7 @@ body.dragging .wrap {
     $("#w-nav").hidden = !w;
     $("#share-zip").hidden = !w;
     if (FILTER && PERSONAL_KINDS.has(FILTER.kind))
-      $("#s-filter-l").innerHTML = `Show “${filterText(FILTER)}” on the ${w ? "images" : "image"}`;
+      $("#s-filter-l").textContent = `Show “${filterPhrase(FILTER)}” on the ${w ? "images" : "image"}`;
     $("#share-h").textContent =
       VIEW === "year" ? "My Year in Books" : w ? "My Month in Books" : "Share image";
     $("#share-dl").textContent = w ? "Download this image" : "Download PNG";
@@ -6686,9 +6775,7 @@ body.dragging .wrap {
       if (pages) parts.push(`${pages.toLocaleString()} pages`);
       if (avg != null) parts.push(`${ratingLabel(all)}/5`);
       if (FILTER && (!PERSONAL_KINDS.has(FILTER.kind) || $("#s-filter").checked))
-        parts.unshift(
-          FILTER.kind === "flag" ? FLAG_HEADING[FILTER.value] : filterText(FILTER).replace(/<[^>]+>/g, "")
-        );
+        parts.unshift(filterPhrase(FILTER));
       ctx.font = `400 28px ${SANS}`;
       ctx.fillStyle = th.sec;
       ctx.fillText(fitText(ctx, parts.join("  ·  "), W - 2 * pad), pad, y + 52);
@@ -9395,9 +9482,7 @@ body.dragging .wrap {
       ? ""
       : PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked
         ? "Selected books"
-        : FILTER.kind === "flag"
-          ? FLAG_HEADING[FILTER.value]
-          : filterText(FILTER).replace(/<[^>]+>/g, "");
+        : filterPhrase(FILTER);
   // the choices that change which books are in a set
   const setPopKey = () =>
     `${periodId(sharePeriod())}|${FILTER ? FILTER.kind + ":" + FILTER.value : ""}|${SHARE?.comics && !$("#s-comics")?.checked ? "no-comics" : ""}|${setFilterLabel()}`;
@@ -9550,6 +9635,7 @@ body.dragging .wrap {
       cards.push({
         id: "top",
         name: heading,
+        heading,
         ok: n > 0,
         why: "No finished books in this year.",
         basis,
@@ -9564,7 +9650,7 @@ body.dragging .wrap {
             ctx,
             th,
             kicker,
-            p ? `${heading}, continued` : heading,
+            setHeading("top", heading, p),
             pages > 1 ? `${sub}. Books ${p * per + 1}–${p * per + bs.length}` : sub
           );
           gridCovers(ctx, th, bs, imgs, t, titles);
@@ -9666,6 +9752,7 @@ body.dragging .wrap {
       cards.push({
         id: "themes",
         name: "Genres and tags",
+        heading,
         ok: showG || showS || showT,
         why: "Needs Genre, Sub-genre(s) or Tags filled in, with at least two that come up more than once.",
         basis,
@@ -9675,7 +9762,7 @@ body.dragging .wrap {
             ctx,
             th,
             kicker,
-            heading,
+            setHeading("themes", heading),
             `What came up most in the ${plural(n, "book")} I finished`
           );
           const label = (s, x) => {
@@ -9757,6 +9844,7 @@ body.dragging .wrap {
       cards.push({
         id: "months",
         name: "Month by month",
+        heading: "Month by month",
         ok: n >= 6 && active >= 3,
         why: "Needs at least six books spread over three or more months.",
         basis,
@@ -9766,7 +9854,7 @@ body.dragging .wrap {
             ctx,
             th,
             kicker,
-            "Month by month",
+            setHeading("months", "Month by month"),
             busiest > -1
               ? `Most in ${MONTHS[busiest]}: ${plural(max, "book")}`
               : `${plural(n, "book")} across ${active} months`
@@ -9823,6 +9911,7 @@ body.dragging .wrap {
       cards.push({
         id: "matrix",
         name: "Gut vs. rubric",
+        heading: "Gut vs. rubric",
         ok: DIMS.length >= 2 && mb.length >= 5,
         why: "Needs at least five finished books with every matrix score filled in.",
         basis,
@@ -9832,7 +9921,7 @@ body.dragging .wrap {
             ctx,
             th,
             kicker,
-            "Gut vs. rubric",
+            setHeading("matrix", "Gut vs. rubric"),
             `My average matrix scores across ${plural(mb.length, "book")}${hi > -1 && !hiTie ? `. Highest: ${DIMS[hi].label}` : ""}`
           );
           const rh = Math.min(74, 400 / Math.max(1, DIMS.length)),
@@ -9904,6 +9993,7 @@ body.dragging .wrap {
       cards.push({
         id: "shelf",
         name: "The whole shelf",
+        heading: "The whole shelf",
         ok: n > 0,
         why: "No finished books in this year.",
         pages,
@@ -9921,7 +10011,7 @@ body.dragging .wrap {
             ctx,
             th,
             kicker,
-            p ? "The whole shelf, continued" : "The whole shelf",
+            setHeading("shelf", "The whole shelf", p),
             pages > 1
               ? `Books ${a}–${z} of ${ro.length}`
               : `All ${plural(ro.length, "book")} I finished in ${y}`
@@ -9970,6 +10060,7 @@ body.dragging .wrap {
       cards.push({
         id: "mshelf",
         name: "The shelf",
+        heading: mName,
         ok: n > 0,
         why: "No finished books this month.",
         pages,
@@ -9988,15 +10079,16 @@ body.dragging .wrap {
             t = mybHeader(
               ctx,
               th,
-              `MY MONTH IN BOOKS${tag}`,
-              p ? `${mName}, continued` : mName,
+              // the month moves up to the top line when the heading no longer names it
+              `${ownHeading("mshelf") ? `${MONTHS[m].toUpperCase()} ${y} · ` : ""}MY MONTH IN BOOKS${tag}`,
+              setHeading("mshelf", mName, p),
               pages > 1 ? `${sub} · books ${p * per + 1}–${p * per + bs.length}` : sub
             );
           gridCovers(ctx, th, bs, imgs, t, true, true);
         }
       });
     }
-    /* 2. A month in numbers: the figures My Year in Books uses, a genre (or format) chart, and threads */
+    /* 2. My month in numbers: the figures My Year in Books uses, a genre (or format) chart, and threads */
     {
       const met = setMetrics(fin);
       /* Fill-ins: when fewer than four of those measures apply (a month of only audiobooks, say), averages fill out
@@ -10071,7 +10163,8 @@ body.dragging .wrap {
       ].filter(Boolean);
       cards.push({
         id: "mnumbers",
-        name: "A month in numbers",
+        name: "My month in numbers",
+        heading: "My month in numbers",
         ok: n > 0 && parts >= 2,
         why: "Needs at least two things to show besides the number of books: pages, time listened, new-to-me authors, books in translation, two or more genres or formats, or a tag on two or more books.",
         basis,
@@ -10081,7 +10174,7 @@ body.dragging .wrap {
             ctx,
             th,
             `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
-            "A month in numbers",
+            setHeading("mnumbers", "My month in numbers"),
             `${plural(n, "book")} finished`
           );
           const aw = MYB_W - 2 * MYB_PAD,
@@ -10205,6 +10298,12 @@ body.dragging .wrap {
     }
     return cards;
   }
+  /* An image's heading: the reader's own, if they've typed one for it, or its usual one */
+  const setHeading = (id, def, p = 0) => {
+    const t = (MYB?.heads?.[id] || "").trim() || def;
+    return p ? `${t}, continued` : t;
+  };
+  const ownHeading = id => !!(MYB?.heads?.[id] || "").trim();
   function mybInit() {
     const p = sharePeriod(),
       y = p.y,
@@ -10230,13 +10329,18 @@ body.dragging .wrap {
       cards: Object.fromEntries(cards.map(c => [c.id, c])),
       order,
       off: new Set(pr.off || []),
+      heads: pr.heads && typeof pr.heads === "object" ? pr.heads : {},
       cur: MYB && MYB.y === y ? MYB.cur : 0,
       edit: MYB && MYB.y === y ? MYB.edit : null,
       whyOpen: MYB && MYB.y === y ? MYB.whyOpen : false
     };
   }
   function saveMyb() {
-    store.set(setPrefsKey(MYB.p), JSON.stringify({ order: MYB.order, off: [...MYB.off] }));
+    const heads = Object.fromEntries(Object.entries(MYB.heads).filter(([, v]) => String(v).trim()));
+    store.set(
+      setPrefsKey(MYB.p),
+      JSON.stringify({ order: MYB.order, off: [...MYB.off], ...(Object.keys(heads).length ? { heads } : {}) })
+    );
   }
   function mybOutputs() {
     const o = [];
@@ -10308,6 +10412,37 @@ body.dragging .wrap {
       .catch(() => {});
     setShareBusy(false);
   }
+  /* The heading box for the image being shown. It's only rebuilt when another image is shown, so typing in it isn't
+   interrupted when the image redraws. */
+  function renderHeadingBox(c) {
+    const box = $("#w-head"),
+      key = c && c.heading ? `${MYB.p.kind}|${c.id}|${c.heading}` : "";
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    if (!key) return (box.innerHTML = "");
+    box.innerHTML = `<label for="w-head-in">Heading on this image</label><div class="w-head-row"><input type="text" id="w-head-in" class="handle-in" maxlength="60" autocomplete="off" placeholder="${esc(c.heading)}" value="${esc(MYB.heads[c.id] || "")}"><button type="button" class="btn small" id="w-head-reset"${MYB.heads[c.id] ? "" : " hidden"}>Use “${esc(c.heading)}”</button></div><p class="howto">Leave it blank for the usual heading. Saved for ${MYB.p.kind === "year" ? `${MYB.y}'s set` : "every month's set"}.</p>`;
+    const inp = $("#w-head-in"),
+      reset = $("#w-head-reset");
+    let timer;
+    const apply = () => {
+      clearTimeout(timer);
+      if (inp.value.trim()) MYB.heads[c.id] = inp.value;
+      else delete MYB.heads[c.id];
+      reset.hidden = !inp.value.trim();
+      saveMyb();
+      drawMyb();
+    };
+    inp.oninput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(apply, 350);
+    };
+    inp.onchange = apply;
+    reset.onclick = () => {
+      inp.value = "";
+      apply();
+      inp.focus();
+    };
+  }
   function renderMybPanel(outs) {
     const list = $("#w-list"),
       cur = outs[MYB.cur]?.c.id;
@@ -10348,6 +10483,7 @@ body.dragging .wrap {
     });
     const o = outs[MYB.cur],
       gen = [];
+    renderHeadingBox(o?.c);
     const un = ISSUES ? ISSUES.unassigned.length : 0;
     if (un && MYB.p.kind === "year")
       gen.push(
