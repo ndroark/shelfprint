@@ -397,7 +397,9 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     check(`“${title}” has the top line “${want}”`, (await topLine(p)) === want, await topLine(p));
   }
   await openAnyCard(p, "Reading Now");
-  check("it's drawn on the card, in capitals (Cover feature, where a card without words starts)", (await drawn(p)).includes("CURRENTLY READING · STARTED NOVEMBER 24"), show((await drawn(p)).slice(0, 4)));
+  await p.evaluate(() => (window.__texts = []));
+  await p.$eval("input[name=cstyle][value=small]", i => i.click()); await cardReady(p);
+  check("with a Small top line, it's drawn in capitals (Cover feature)", (await drawn(p)).includes("CURRENTLY READING · STARTED NOVEMBER 24"), show((await drawn(p)).slice(0, 4)));
   await p.evaluate(() => (window.__texts = []));
   await p.$eval("input[name=clayout][value=standard]", i => i.click()); await cardReady(p);
   check("Standard shows it too", (await drawn(p)).includes("CURRENTLY READING · STARTED NOVEMBER 24"), show((await drawn(p)).slice(0, 4)));
@@ -469,10 +471,11 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("typing a top line makes the image unsaveable at once, until it's redrawn", await disabled("#card-dl"), "download still enabled");
   await p.waitForTimeout(400); await cardReady(p);
   check("and it's saveable again once redrawn", !(await disabled("#card-dl")), "still disabled");
-  check("a typed line replaces the chosen one", (await p.evaluate(() => window.__texts)).includes("DAY ONE!"), "");
+  check("a typed line replaces the chosen one, as the Announcement's headline", (await p.evaluate(() => window.__texts)).includes("Day one!"), "");
   await p.fill("#c-topline", ""); await p.waitForTimeout(400); await cardReady(p);
   await fresh(); await p.$eval("input[name=csize][value=square]", i => i.click()); await cardReady(p);
-  check("clearing it brings back the chosen one", (await p.evaluate(() => window.__texts)).includes("JUST STARTED · NOVEMBER 24"), show((await p.evaluate(() => window.__texts)).slice(0, 3)));
+  const drawnNow = await p.evaluate(() => window.__texts);
+  check("clearing it brings back the chosen one", drawnNow.includes("Just started") && drawnNow.includes("November 24"), show(drawnNow.slice(0, 3)));
   await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
   check("unticking “Reading status and date” greys out the choices", (await disabled("#c-open")) && (await disabled("#c-open-date")), "");
   await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
@@ -525,6 +528,77 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("and still gets “My review” when its date is off", (await p.evaluate(() => window.__texts)).includes("MY REVIEW"), show(await p.evaluate(() => window.__texts)));
   await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
   await ctx2.close();
+
+  console.log("\nBook cards: Small or Headline top line");
+  const H3 = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Tags", "Freeform thoughts"];
+  const ANN = csv([H3,
+    ["Fresh Start", "Hale, Ann", "Reading", `${yr}-11-24`, "", "Fiction", "BL, slow-burn, romance", ""],
+    ["Long Note", "Hale, Ann", "Reading", `${yr}-11-20`, "", "Fiction", "", Array(40).fill("I keep thinking about the way this book handles its quiet scenes.").join(" ")],
+    ["Done Too", "Hale, Ann", "Finished", `${yr}-08-01`, `${yr}-08-20`, "Fiction", "", ""]]);
+  const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx3.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctx3.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(ANN) });
+  await p.waitForTimeout(700);
+  const layoutNow = () => p.$eval("input[name=clayout]:checked", i => i.value);
+  const styleNow = () => p.$eval("input[name=cstyle]:checked", i => i.value);
+  const texts = () => p.evaluate(() => window.__texts.slice());
+  const clear = () => p.evaluate(() => (window.__texts = []));
+  const saveable = async () => !(await p.$eval("#card-dl", b => b.disabled));
+  const status = () => p.$eval("#card-status", e => e.textContent);
+
+  await openAnyCard(p, "Done Too");
+  check("a finished book starts with a Small top line, as before", (await styleNow()) === "small" && (await texts()).includes(`I READ THIS IN AUGUST ${yr}`), await styleNow());
+  check("there are three layouts", show(await p.$$eval("input[name=clayout]", is => is.map(i => i.value))) === show(["standard", "feature", "long"]), "");
+  await clear(); await p.$eval("input[name=cstyle][value=headline]", i => i.click()); await cardReady(p);
+  let tt = await texts();
+  check("a finished book can have a Headline too", tt.includes(`I read this in August ${yr}`) && (await saveable()), show(tt.slice(0, 3)));
+  await openAnyCard(p, "Fresh Start");
+  check("a book being read starts with a Headline, in Cover feature when there are no words", (await styleNow()) === "headline" && (await layoutNow()) === "feature", (await styleNow()) + " / " + (await layoutNow()));
+  await clear(); await p.selectOption("#c-open", "start"); await cardReady(p);
+  tt = await texts();
+  check("the headline and its date are drawn apart, not in capitals", tt.includes("Just started") && tt.includes("November 24") && !tt.some(t => /JUST STARTED/.test(t)), show(tt.slice(0, 4)));
+  check("tags can be chosen in Cover feature now; matrix scores still can't", !(await p.$eval("#c-inc-tags", i => i.disabled)), "");
+  await p.$eval("#c-inc-tags", i => i.click()); await cardReady(p);
+  for (const sz of ["square", "story", "portrait"]) {
+    await clear(); await p.$eval(`input[name=csize][value=${sz}]`, i => i.click()); await cardReady(p);
+    tt = await texts();
+    check(`a headline, a cover, and tags fit at ${sz}`, (await saveable()) && tt.includes("slow-burn"), await status());
+  }
+  await p.fill("#c-topline", "Finally picking this back up, slowly now"); await p.waitForTimeout(400); await cardReady(p);
+  for (const sz of ["square", "story", "portrait"]) {
+    await p.$eval(`input[name=csize][value=${sz}]`, i => i.click()); await cardReady(p);
+    check(`a 40-character headline fits at ${sz}`, await saveable(), await status());
+  }
+  await p.fill("#c-topline", ""); await p.waitForTimeout(400); await cardReady(p);
+  await p.$eval("input[name=cwords][value=excerpt]", i => i.click()); await cardReady(p);
+  await p.fill("#c-excerpt", "Anyone else reading this series? I'd love company."); await p.waitForTimeout(500); await cardReady(p);
+  await clear(); await p.selectOption("#c-label", "Read with me"); await cardReady(p);
+  tt = await texts();
+  check("with words it's Standard, with the headline, the label, and the words", (await layoutNow()) === "standard" && tt.includes("Just started") && tt.includes("READ WITH ME") && (await saveable()), show(tt));
+  await p.$eval("input[name=csize][value=square]", i => i.click()); await cardReady(p);
+  await p.fill("#c-excerpt", "I went into the first volume curious about the genre and came away genuinely invested in the characters, and now I can't stop."); await p.waitForTimeout(500); await cardReady(p);
+  check("words that don't fit beside a headline in Square move to Long-form", (await layoutNow()) === "long" && (await saveable()), (await layoutNow()) + " / " + (await status()));
+  await p.$eval("input[name=csize][value=portrait]", i => i.click()); await cardReady(p);
+  await p.fill("#c-excerpt", "Anyone else reading this series? I'd love company."); await p.waitForTimeout(500); await cardReady(p);
+  await clear(); await p.$eval("input[name=cstyle][value=small]", i => i.click()); await cardReady(p);
+  check("a Small top line in Standard is the familiar capitals", (await texts()).some(t => /^JUST STARTED/.test(t)), show((await texts()).slice(0, 3)));
+  await openAnyCard(p, "Done Too");
+  check("the two choices are remembered apart: a finished book keeps Headline", (await styleNow()) === "headline", await styleNow());
+  await openAnyCard(p, "Fresh Start");
+  check("and a book being read keeps Small", (await styleNow()) === "small", await styleNow());
+  await p.$eval("input[name=cstyle][value=headline]", i => i.click()); await cardReady(p);
+  await clear(); await openAnyCard(p, "Long Note");
+  tt = await texts();
+  check("a long note moves to Long-form, with the headline on its first card", (await layoutNow()) === "long" && tt.includes("Currently reading") && (await saveable()), (await layoutNow()) + " / " + show(tt.slice(0, 3)));
+  await ctx3.close();
 
   console.log("\nThe sample books");
   p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
