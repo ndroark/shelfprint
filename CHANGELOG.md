@@ -16,6 +16,7 @@ Two more optional images for My Month in Books. Your sheet, saved choices, and t
 - Both start switched off, like Threads of the month.
 
 ### Changed
+- **Gut vs. rubric** (year and month) now labels its featured book "Rated furthest above its matrix average" or "Rated furthest below its matrix average," so it's clear why that book is there.
 - While you type a heading or a note, the download, copy, and share buttons wait until the image has been redrawn, so nothing out of date goes out.
 
 ## 1.12.0 — 2026-11-29

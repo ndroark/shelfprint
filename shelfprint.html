@@ -10018,6 +10018,18 @@ body.dragging .wrap {
         ctx.fillRect(MYB_PAD, yy, MYB_W - 2 * MYB_PAD, 2);
         yy += 40;
         if (gap) {
+          // what the featured book is: the rule picks the furthest above when any book is half a point above, so the
+          // label names the direction rather than claiming the largest gap overall
+          ctx.fillStyle = th.sec;
+          ctx.font = `600 20px ${SANS}`;
+          spacedText(
+            ctx,
+            up ? "RATED FURTHEST ABOVE ITS MATRIX AVERAGE" : "RATED FURTHEST BELOW ITS MATRIX AVERAGE",
+            MYB_PAD,
+            yy + 20,
+            4
+          );
+          yy += 48;
           const b = gap.b,
             w = 200;
           coverTile(ctx, b, imgs.get(b.id), MYB_PAD, yy, w, w * 1.5);
