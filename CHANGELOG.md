@@ -4,6 +4,18 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.13.1 — 2026-11-29
+
+Grids of covers in My Year in Books and My Month in Books use the space the way the single month or year image does. Your sheet, saved choices, and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **Covers as large as the space allows.** A grid of covers used to try each number of columns only at the widest a cover could be, and if that was too tall, moved to more, smaller columns. Now each number of columns gets the widest covers that fit across and down, so a 16-book month shows 6 columns of larger covers instead of 7 smaller ones.
+- **Rows spread out to fill the image**, as on the single image, instead of sitting bunched together in the middle with empty bands above and below.
+- **Titles under covers can run to three lines** before they're shortened, as on the single image.
+- **The whole shelf shares its books out evenly** across images (no more than 60 each): 61 books are 31 and 30, not 60 and 1.
+
+These apply to The shelf in My Month in Books and to the top reads, genre shelves, and the whole shelf in My Year in Books.
+
 ## 1.13.0 — 2026-11-29
 
 Two more optional images for My Month in Books. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and My Year in Books looks the same as before.
