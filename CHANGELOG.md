@@ -4,6 +4,18 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.4.0 — 2026-11-28
+
+Book cards for books you haven't finished. Your sheet, saved choices, and the `SETTINGS` block are unchanged.
+
+### Added
+- **A top line for books in progress.** A book card's top line used to come only from the month you finished, so a book you're reading had none. It now comes from Status: **Currently reading**, **Currently listening** (when Format is an audiobook), or **Temporarily set aside** (Paused), followed by the day you started when the sheet has a Start date, such as "Currently reading · Started November 24." The year is added when it isn't this year. It shows in every layout, Cover feature included, and **When I read it** under Include turns it off, as before.
+- **Top line (this card only)** in the image card dialog. Type a line, such as "Halfway through," to replace the top line on that card, in any layout. It isn't saved and isn't carried to the next card. The automatic line shows in the box as a hint.
+
+### Changed
+- A DNF book's top line now reads **DNF · September 2026** instead of "I set this aside in September 2026."
+- A top line too long for the card at its usual size is set slightly smaller instead of running past the margin.
+
 ## 1.3.0 — 2026-11-28
 
 Sharper images. Your saved choices and the `SETTINGS` block are unchanged, and images at the Standard resolution are the same size as before.

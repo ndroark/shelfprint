@@ -350,6 +350,76 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     order(weserv("https://m.media-amazon.com/images/I/81abc.jpg"), weserv("https://m.media-amazon.com/images/I/81abc._SY160_.jpg")), show(asked.filter(u => /weserv/.test(u))));
   await p.context().close();
 
+  console.log("\nBook cards: the top line");
+  const yr = new Date().getFullYear();
+  const st = (t, status, start, end, format) => [t, "Hale, Ann", status, start, end, "Fiction", "", "", "", "", "Prose", format, 300, ""];
+  const STATUS = csv([HEAD,
+    st("Reading Now", "Currently reading", `${yr}-11-24`, "", "Print"),
+    st("Listening Now", "Reading", `${yr}-11-02`, "", "Audiobook"),
+    st("On Hold", "Paused", `${yr}-10-05`, "", "Ebook"),
+    st("Gave Up", "DNF", `${yr}-09-01`, `${yr}-09-20`, "Print"),
+    st("Done Book", "Finished", `${yr}-08-01`, `${yr}-08-20`, "Print"),
+    st("Long Haul", "Paused", `${yr - 1}-09-24`, "", "Audiobook"),
+    st("No Start", "Reading", "", "", "Print")]);
+  const topLine = p => p.$eval("#c-topline", i => i.placeholder);
+  // books in progress are opened from the page's Currently reading list; others through the finder
+  const openAnyCard = async (p, title) => {
+    await p.evaluate(() => document.querySelector("#cardm:not([hidden]) [data-close]")?.click());
+    await p.evaluate(() => document.querySelector("#bookm:not([hidden]) [data-close]")?.click());
+    await p.waitForTimeout(200);
+    const btn = await p.$(`button.book[aria-label^="${title} by"]`);
+    if (!btn) return openBookCard(p, title);
+    await btn.click(); await p.waitForTimeout(300);
+    await p.click("#bookm-card"); await cardReady(p);
+  };
+  const drawn = p => p.evaluate(() => window.__texts.slice());
+  const ctxP = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctxP.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctxP.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(STATUS) });
+  await p.waitForTimeout(700);
+  const cases = [
+    ["Reading Now", "Currently reading · Started November 24"],
+    ["Listening Now", "Currently listening · Started November 2"],
+    ["On Hold", "Temporarily set aside · Started October 5"],
+    ["Gave Up", `DNF · September ${yr}`],
+    ["Done Book", `I read this in August ${yr}`],
+    ["No Start", "Currently reading"]];
+  for (const [title, want] of cases) {
+    await openAnyCard(p, title);
+    check(`“${title}” has the top line “${want}”`, (await topLine(p)) === want, await topLine(p));
+  }
+  await openAnyCard(p, "Reading Now");
+  check("it's drawn on the card, in capitals (Cover feature, where a card without words starts)", (await drawn(p)).includes("CURRENTLY READING · STARTED NOVEMBER 24"), show((await drawn(p)).slice(0, 4)));
+  await p.evaluate(() => (window.__texts = []));
+  await p.$eval("input[name=clayout][value=standard]", i => i.click()); await cardReady(p);
+  check("Standard shows it too", (await drawn(p)).includes("CURRENTLY READING · STARTED NOVEMBER 24"), show((await drawn(p)).slice(0, 4)));
+  await p.fill("#c-topline", "Halfway through"); await p.waitForTimeout(400); await cardReady(p);
+  check("a top line typed for the card replaces it", (await drawn(p)).includes("HALFWAY THROUGH"), show((await drawn(p)).slice(-6)));
+  await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
+  await p.evaluate(() => (window.__texts = []));
+  await p.fill("#c-topline", "Halfway through!"); await p.waitForTimeout(400); await cardReady(p);
+  check("even with “When I read it” unticked", (await drawn(p)).includes("HALFWAY THROUGH!"), show((await drawn(p)).slice(0, 4)));
+  await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
+  await openAnyCard(p, "On Hold");
+  check("the typed line isn't carried to the next card", (await p.$eval("#c-topline", i => i.value)) === "", await p.$eval("#c-topline", i => i.value));
+  await openAnyCard(p, "Long Haul");
+  check("a start date in another year includes the year", (await topLine(p)) === `Temporarily set aside · Started September 24, ${yr - 1}`, await topLine(p));
+  for (const lay of ["standard", "feature"]) {
+    await p.$eval(`input[name=clayout][value=${lay}]`, i => i.click()); await cardReady(p);
+    check(`and still fits (${lay}), so the card can be saved`, !(await p.$eval("#card-dl", b => b.disabled)), await p.$eval("#card-status", e => e.textContent));
+  }
+  await p.fill("#c-topline", "Finally picking this back up, slowly now"); await p.waitForTimeout(400); await cardReady(p);
+  check("a 40-character line fits too", !(await p.$eval("#card-dl", b => b.disabled)), await p.$eval("#card-status", e => e.textContent));
+  await ctxP.close();
+
   console.log("\nThe sample books");
   p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await p.route(/^https?:\/\//, r => r.abort());
