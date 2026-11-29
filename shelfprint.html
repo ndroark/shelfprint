@@ -1581,6 +1581,15 @@ body.dragging .wrap {
   font-weight: 600;
   margin: 2px 0 4px;
 }
+.w-copts > div + div {
+  margin-top: 12px;
+}
+.w-copts-sel {
+  display: block;
+}
+.w-copts-sel select {
+  margin-top: 4px;
+}
 .w-copts .howto {
   margin: 4px 0 0;
   font-size: 12px;
@@ -2338,7 +2347,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.14.0"; // see CHANGELOG.md
+  const VERSION = "1.15.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -10661,7 +10670,8 @@ body.dragging .wrap {
             ? "This month has only one section to show on its own. Switch on one below to make the image."
             : "This month has only one section to show, because My month in numbers already charts formats.",
         options: all.filter(x => x.optIn && x.can).map(x => ({ key: x.key, label: x.optIn })),
-        optionsNote: "Either one takes the place of one of the other sections.",
+        optionsHelp:
+          "Off unless you switch them on. Either one takes the place of one of the other sections. Saved with this set's other choices.",
         get basis() {
           const l = left();
           return [
@@ -10793,7 +10803,252 @@ body.dragging .wrap {
         }
       });
     }
-    /* 6. Notes from my reading life (optional): the reader's own words, typed in the panel, kept for the session only */
+    /* 6. Standouts (optional): a few books that stood apart this month, each with the plain fact that sets it apart:
+     the reader's own pick, the longest read, the longest listen, and the oldest. Nothing about ratings (The shelf and
+     Gut vs. rubric show those) and nothing about speed. A book stands out once; a tie is said on the image. */
+    {
+      const pid = periodId(period),
+        PICK = `pick:${pid}`, // the pick is kept for its own month only
+        ro = readOrder(fin, y),
+        byRead = (a, b) => ro.indexOf(a) - ro.indexOf(b); // ties are shown in the order they were read
+      // "12 hours", "45 minutes"; short drops the unit after hours ("8 at 1.5×")
+      const lenText = (h, short = false) =>
+        h >= 1
+          ? `${fmt1(h)}${short ? "" : h === 1 ? " hour" : " hours"}`
+          : `${Math.max(1, Math.round(h * 60))}${short ? " min" : " minutes"}`; // short: kept for a compact form
+      const fmtSpeed = v => String(Math.round(v * 100) / 100);
+      // the books that share the top value of f among those that have it, or none when fewer than two books have it
+      // three or more books sharing the spot: nothing stands out, so the spot is left out
+      const top = (bs, f, low = false) => {
+        if (bs.length < 2) return [];
+        const best = low ? Math.min(...bs.map(f)) : Math.max(...bs.map(f)),
+          t = bs.filter(b => f(b) === best).sort(byRead);
+        return t.length > 2 ? [] : t;
+      };
+      const paged = fin.filter(b => b.kind !== "audio" && b.pages),
+        heard = fin.filter(b => b.audio),
+        thisYear = new Date().getFullYear(),
+        dated = fin.filter(b => b.pubYear && b.pubYear >= 1000 && b.pubYear <= thisYear + 1),
+        numbered = fin.filter(b => b.series && b.seriesNum != null && b.seriesNum > 0),
+        fmtNum = v => String(Math.round(v * 100) / 100);
+      const AUTO = [
+        {
+          key: "long",
+          label: "LONGEST READ",
+          also: "Also my longest read",
+          ties: top(paged, b => b.pages),
+          fact: b => `${b.pages.toLocaleString()} pages`,
+          basis: `Longest read: the most pages (Page count) among ${plural(paged.length, "print or ebook book")}. Audiobooks aren't compared with pages.`
+        },
+        {
+          key: "listen",
+          label: "LONGEST AUDIOBOOK",
+          also: "Also my longest audiobook",
+          // the book's own length, as pages are for print; listening time at the reader's speed follows, unless hidden
+          ties: top(heard, b => Math.round(b.audio * 60)),
+          fact: b => lenText(b.audio),
+          // the listening time at the reader's speed, on a line of its own, unless they hide it
+          sub: b =>
+            b.speed && b.speed !== 1 && !MYB?.cardOpts?.msuper?.hideSpeed
+              ? `${lenText(b.listenHrs)} at ${fmtSpeed(b.speed)}×`
+              : "",
+          basis: `Longest audiobook: the longest Audio length among ${plural(heard.length, "audiobook")}, whatever speed it was heard at. ${
+            MYB?.cardOpts?.msuper?.hideSpeed
+              ? "Listening speed is hidden, as you chose."
+              : "When it was heard at another speed, the listening time (Audio length divided by Listening speed) is shown under it."
+          }`
+        },
+        {
+          key: "oldest",
+          label: "OLDEST BOOK",
+          also: "Also my oldest book",
+          ties: top(dated, b => b.pubYear, true),
+          fact: b => `Published ${b.pubYear}`,
+          basis: `Oldest book: the earliest Publication year among ${plural(dated.length, "book")} that have one.`
+        },
+        {
+          key: "newest",
+          label: "NEWEST BOOK",
+          also: "Also my newest book",
+          // only when the years differ, so one book is never both the oldest and the newest
+          ties:
+            dated.length >= 2 &&
+            Math.max(...dated.map(b => b.pubYear)) !== Math.min(...dated.map(b => b.pubYear))
+              ? top(dated, b => b.pubYear)
+              : [],
+          fact: b => `Published ${b.pubYear}`,
+          basis: `Newest book: the latest Publication year among ${plural(dated.length, "book")} that have one.`
+        },
+        {
+          key: "series",
+          label: "FURTHEST INTO A SERIES",
+          also: "Also furthest into a series",
+          // book 3 or later only: a second book is where most series reading starts, not a standout
+          ties: (t => (t.length && t[0].seriesNum >= 3 ? t : []))(top(numbered, b => b.seriesNum)),
+          fact: b => `${b.comics ? "Vol." : "Book"} ${fmtNum(b.seriesNum)} of ${b.series}`,
+          basis: `Furthest into a series: the highest Series # among ${plural(numbered.length, "book")} with a Series and a Series #, shown only when it's book 3 or later.`
+        }
+      ];
+      const pickOf = () => {
+        const k = MYB?.cardOpts?.msuper?.[PICK];
+        return k ? fin.find(b => bookKey(b) === k) || null : null;
+      };
+      // the slots as shown: the pick first, then the others in order, each with the first of its tied books not
+      // already shown; a slot whose books are all shown already is left out, never filled by a book that doesn't qualify
+      const slots = () => {
+        const used = new Map(), // book → its slot
+          out = [],
+          pk = pickOf();
+        if (pk) {
+          const sl = { key: "pick", label: "MY PICK OF THE MONTH", b: pk, fact: "", others: [], also: [] };
+          used.set(pk, sl);
+          out.push(sl);
+        }
+        AUTO.forEach(x => {
+          if (!x.ties.length) return;
+          const b = x.ties.find(t => !used.has(t));
+          if (b) {
+            const sl = {
+              key: x.key,
+              label: x.label,
+              b,
+              fact: x.fact(b),
+              sub: x.sub ? x.sub(b) : "",
+              others: x.ties.filter(t => t !== b),
+              basis: x.basis,
+              also: []
+            };
+            used.set(b, sl);
+            out.push(sl);
+          } else {
+            // every book at the top is shown already: say it there ("Also my oldest book: published 1938"), rather than
+            // leave it unsaid or put in a book that doesn't qualify
+            const sl = used.get(x.ties[0]);
+            sl.also.push(`${x.also}: ${x.fact(x.ties[0]).replace(/^./, ch => ch.toLowerCase())}`);
+            sl.alsoBasis = [...(sl.alsoBasis || []), x.basis];
+          }
+        });
+        return out;
+      };
+      const could = AUTO.filter(x => x.ties.length).length;
+      cards.push({
+        id: "msuper",
+        name: "Standouts",
+        heading: "Standouts",
+        optional: true,
+        ok: n >= 2 && could >= 1,
+        why: "Needs at least two books with page counts, two audiobooks with a length, two books with a publication year, or two books with a Series #.",
+        empty: () => slots().length < 2,
+        emptyWhy: () =>
+          "Only one book stands out on its own this month. Choose a pick of the month to add another.",
+        optionsTitle: "Standouts",
+        get options() {
+          return [
+            ...(heard.some(b => b.speed && b.speed !== 1)
+              ? [{ key: "hideSpeed", label: "Hide my listening speed on the longest audiobook" }]
+              : []),
+            {
+              key: PICK,
+              label: `My pick for ${MONTHS[m]}`,
+              choices: [
+                { value: "", label: "None" },
+                ...[...fin]
+                  .sort((a, b) => a.short.localeCompare(b.short))
+                  .map(b => ({ value: bookKey(b), label: `${b.short} · ${displayAuthor(b.author)}` }))
+              ]
+            }
+          ];
+        },
+        optionsHelp: `Optional. Shown first, as your pick; kept for ${MONTHS[m]} only.`,
+        get basis() {
+          const sl = slots();
+          return [
+            when,
+            ...(sl.some(x => x.key === "pick")
+              ? ["My pick of the month: the book you chose under the list."]
+              : []),
+            ...sl.flatMap(x => [x.basis, ...(x.alsoBasis || [])]).filter(Boolean),
+            "A book is shown once. When two books share a top spot, the first read is shown and the other is named under it; when three or more do, nothing stands out and the spot is left out. When the book at the top is shown already, the fact is added under it (\u201cAlso my oldest book\u201d) rather than another book taking the spot.",
+            "Ratings aren't used here: The shelf and Gut vs. rubric show those."
+          ];
+        },
+        books: () => slots().map(x => x.b),
+        draw(ctx, th, imgs) {
+          const top0 = mybHeader(
+              ctx,
+              th,
+              `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
+              setHeading("msuper", "Standouts"),
+              `From the ${plural(n, "book")} I finished`
+            ),
+            sl = slots().slice(0, 6),
+            aw = MYB_W - 2 * MYB_PAD,
+            two = sl.length > 2, // two columns for three or more; one or two stack, with bigger covers
+            GAPX = 56,
+            GAPY = sl.length > 4 ? 36 : 48,
+            cols = two ? 2 : 1,
+            rows = Math.ceil(sl.length / cols),
+            cellW = two ? (aw - GAPX) / 2 : aw,
+            avail = MYB_BOTTOM - 24 - top0,
+            cellH = (avail - (rows - 1) * GAPY) / rows,
+            LBL = sl.length > 4 ? 38 : 44, // the label above each cover
+            coverW = Math.min(two ? 205 : 240, (cellH - LBL) / 1.5),
+            textX = coverW + 32,
+            textW = cellW - textX,
+            k = sl.length > 4 ? 0.88 : two ? 1 : 1.2; // type scales with the cell
+          // a standout's words, as lines with their font, color, and height, so they can be measured, then set
+          // beside the cover with their middle at its middle
+          const words = x => {
+            const out = [],
+              add = (text, font, color, lh, max, after = 0) => {
+                ctx.font = font;
+                wrapLines(ctx, text, textW, max).forEach((t, j, a) =>
+                  out.push({ t, font, color, lh, after: j === a.length - 1 ? after : 0 })
+                );
+              },
+              px = v => Math.round(v * k);
+            add(x.b.short, `400 ${px(32)}px ${SERIF}`, th.ink, px(38), 3, px(6));
+            add(displayAuthor(x.b.author), `400 ${px(22)}px ${SANS}`, th.sec, px(30), 1, px(14));
+            if (x.fact) add(x.fact, `400 ${px(30)}px ${SERIF}`, th.accent, px(36), 2, px(2));
+            if (x.sub) add(x.sub, `400 ${px(22)}px ${SANS}`, th.sec, px(28), 2, px(6));
+            x.also.forEach(t => add(t, `italic 400 ${px(24)}px ${SERIF}`, th.accent, px(30), 3, px(4)));
+            if (x.others.length)
+              add(
+                x.others.length === 1
+                  ? `Tied with ${x.others[0].short}`
+                  : `Tied with ${plural(x.others.length, "other book")}`,
+                `italic 400 ${px(22)}px ${SERIF}`,
+                th.sec,
+                px(28),
+                2
+              );
+            return out;
+          };
+          sl.forEach((x, i) => {
+            const lastAlone = two && i === sl.length - 1 && sl.length % 2, // an odd last standout sits in the middle
+              cx = MYB_PAD + (lastAlone ? (aw - cellW) / 2 : two ? (i % 2) * (cellW + GAPX) : 0),
+              cy =
+                top0 + Math.floor(i / cols) * (cellH + GAPY) + Math.max(0, (cellH - LBL - coverW * 1.5) / 2);
+            ctx.fillStyle = x.key === "pick" ? th.accent : th.sec;
+            ctx.font = `600 ${Math.round(18 * Math.max(1, k))}px ${SANS}`;
+            spacedText(ctx, x.label, cx, cy + 20, 4);
+            const ty = cy + LBL,
+              ch = coverW * 1.5;
+            coverTile(ctx, x.b, imgs.get(x.b.id), cx, ty, coverW, ch);
+            const ws = words(x),
+              h = ws.reduce((a, w) => a + w.lh + w.after, 0);
+            let yy = ty + Math.max(0, (ch - h) / 2);
+            ws.forEach(w => {
+              ctx.font = w.font;
+              ctx.fillStyle = w.color;
+              ctx.fillText(w.t, cx + textX, yy + w.lh * 0.78);
+              yy += w.lh + w.after;
+            });
+          });
+        }
+      });
+    }
+    /* 7. Notes from my reading life (optional): the reader's own words, typed in the panel, kept for the session only */
     {
       const pid = periodId(period),
         note = () => SET_NOTES.get(pid) || "",
@@ -11033,44 +11288,57 @@ body.dragging .wrap {
    isn't in the set yet when it can't be made as things stand. */
   function renderCardOptions() {
     const box = $("#w-copts"),
-      c = Object.values(MYB.cards).find(x => x.options && x.ok && !MYB.off.has(x.id));
-    const key = c ? `${c.id}|${c.options.map(o => o.key).join()}` : "";
+      cs = Object.values(MYB.cards).filter(x => x.options && x.options.length && x.ok && !MYB.off.has(x.id));
+    const key = cs
+      .map(c => `${c.id}|${c.options.map(o => o.key + (o.choices ? o.choices.length : "")).join()}`)
+      .join(";");
     if (box.dataset.key !== key) {
       box.dataset.key = key;
-      box.innerHTML = c
-        ? `<p class="w-copts-h">${esc(c.name)}: also show</p>${c.options
-            .map(
-              o =>
-                `<label class="check"><input type="checkbox" data-opt="${esc(o.key)}"${MYB.cardOpts[c.id]?.[o.key] ? " checked" : ""}> ${esc(o.label)}</label>`
-            )
-            .join("")}<p class="howto" id="w-copts-why"></p>`
-        : "";
-      box.querySelectorAll("input[data-opt]").forEach(
-        cb =>
-          (cb.onchange = () => {
-            const o = (MYB.cardOpts[c.id] = { ...(MYB.cardOpts[c.id] || {}) });
-            if (cb.checked) o[cb.dataset.opt] = true;
-            else delete o[cb.dataset.opt];
-            if (!Object.keys(o).length) delete MYB.cardOpts[c.id];
-            const was = c.empty?.();
-            saveMyb();
-            if (was && !c.empty?.())
-              MYB.cur = Math.max(
-                0,
-                mybOutputs().findIndex(x => x.c.id === c.id)
-              );
-            drawMyb();
-          })
+      box.innerHTML = cs
+        .map(
+          c =>
+            `<div data-card="${esc(c.id)}"><p class="w-copts-h">${esc(c.optionsTitle || `${c.name}: also show`)}</p>${c.options
+              .map(o =>
+                o.choices
+                  ? `<label class="w-copts-sel">${esc(o.label)} <select class="handle-in" data-opt="${esc(o.key)}">${o.choices
+                      .map(
+                        ch =>
+                          `<option value="${esc(ch.value)}"${(MYB.cardOpts[c.id]?.[o.key] || "") === ch.value ? " selected" : ""}>${esc(ch.label)}</option>`
+                      )
+                      .join("")}</select></label>`
+                  : `<label class="check"><input type="checkbox" data-opt="${esc(o.key)}"${MYB.cardOpts[c.id]?.[o.key] ? " checked" : ""}> ${esc(o.label)}</label>`
+              )
+              .join("")}<p class="howto" data-why></p></div>`
+        )
+        .join("");
+      cs.forEach(c =>
+        box.querySelectorAll(`[data-card="${c.id}"] [data-opt]`).forEach(
+          el =>
+            (el.onchange = () => {
+              const o = (MYB.cardOpts[c.id] = { ...(MYB.cardOpts[c.id] || {}) }),
+                v = el.type === "checkbox" ? el.checked : el.value;
+              if (v) o[el.dataset.opt] = v;
+              else delete o[el.dataset.opt];
+              if (!Object.keys(o).length) delete MYB.cardOpts[c.id];
+              const was = c.empty?.();
+              saveMyb();
+              if (was && !c.empty?.())
+                MYB.cur = Math.max(
+                  0,
+                  mybOutputs().findIndex(x => x.c.id === c.id)
+                );
+              drawMyb();
+            })
+        )
       );
     }
-    const why = $("#w-copts-why");
-    if (why) {
-      const e = c.empty?.();
-      why.hidden = !e && !c.options.length;
-      why.textContent = e
-        ? c.emptyWhy()
-        : `Off unless you switch ${c.options.length > 1 ? "them" : "it"} on.${c.optionsNote ? " " + c.optionsNote : ""} Saved with this set's other choices.`;
-    }
+    cs.forEach(c => {
+      const why = box.querySelector(`[data-card="${c.id}"] [data-why]`);
+      if (!why) return;
+      const t = c.empty?.() ? c.emptyWhy() : c.optionsHelp || "";
+      why.hidden = !t;
+      why.textContent = t;
+    });
   }
   function renderMybPanel(outs) {
     const list = $("#w-list"),
