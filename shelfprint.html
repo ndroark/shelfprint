@@ -2262,7 +2262,7 @@ body.dragging .wrap {
      images: what all three kinds share ... sizes, type, covers that can be drawn, text fitting, save/copy/share
      the month or year image ............ a grid of covers (drawSingle)
      book cards: images about one book .. BookCard draws; the dialog code follows it
-     My Year in Books ................... the set of year-end images (mybCards), its panel, the ZIP
+     My Year in Books ................... the set of year-end images (setCards), its panel, the ZIP
      loading and starting up ............ welcome screen, sample books, load(), start()
 
    HOW IT WORKS
@@ -6247,7 +6247,7 @@ body.dragging .wrap {
   /* ================= images: what all three kinds share =================
    The page makes three kinds of image, each with its own layout:
      - the month or year image: a grid of covers (drawSingle)
-     - My Year in Books: a set of images about one year (mybCards)
+     - My Year in Books: a set of images about one year (setCards)
      - book cards: an image, or a numbered set, about one book (BookCard)
    They share what is in this section: sizes and type, getting covers in a form that can be drawn, fitting text,
    the cover tile, and saving, copying, and sharing the result. */
@@ -6610,7 +6610,7 @@ body.dragging .wrap {
     if (!SHARE) return;
     syncShareMode();
     if (mybMode()) {
-      if (!MYB || MYB.y !== YEAR) mybInit();
+      if (!MYB || periodId(MYB.p) !== periodId(sharePeriod())) mybInit();
       return drawMyb();
     }
     return drawSingle();
@@ -6891,7 +6891,7 @@ body.dragging .wrap {
         return;
       }
       try {
-        await navigator.share({ files: MYB_SHARE_FILES, title: `My ${MYB.y} in books` });
+        await navigator.share({ files: MYB_SHARE_FILES, title: setTitle(MYB.p) });
       } catch (e) {
         failed(e);
       }
@@ -6906,7 +6906,7 @@ body.dragging .wrap {
   };
   const shareName = () =>
     mybMode() && MYB
-      ? `my-year-in-books-${MYB.y}-${pad2(MYB.cur + 1)}.png`
+      ? `${setFileBase(MYB.p)}-${pad2(MYB.cur + 1)}.png`
       : "shelfprint-" +
         (SHARE?.title || "")
           .toLowerCase()
@@ -9142,6 +9142,14 @@ body.dragging .wrap {
   const [MYB_W, MYB_H] = IMAGE_SIZES.portrait,
     MYB_PAD = 72; // every image in the set is a 4:5 post
   const mybMode = () => VIEW === "year" && radioVal("smode") === "wrapped";
+  /* The period a set of images is for, {kind: "year", y} or {kind: "month", y, m} (m is 0-11), and what it's called:
+   in file names, in the share sheet, and in the key its saved choices (which images, in what order) live under. */
+  const sharePeriod = () =>
+    VIEW === "year" ? { kind: "year", y: YEAR } : { kind: "month", y: YEAR, m: VIEW };
+  const periodId = p => (p.kind === "year" ? String(p.y) : `${p.y}-${pad2(p.m + 1)}`);
+  const setFileBase = p => `my-${p.kind}-in-books-${periodId(p)}`;
+  const setTitle = p => (p.kind === "year" ? `My ${p.y} in books` : `My ${MONTHS[p.m]} ${p.y} in books`);
+  const setPrefsKey = p => KEYS.mybPrefix + p.y;
   const picksKey = (y, shelf) => KEYS.featuredPrefix + y + (shelf ? ":" + shelf : ""),
     PICK_MAX = 10;
   function pickedKeys(y, shelf) {
@@ -9347,45 +9355,55 @@ body.dragging .wrap {
     bs.forEach((b, i) => coverTile(ctx, b, imgs.get(b.id), x0 + i * (w + gap), y, w, w * 1.5));
   }
 
-  function mybCards(y) {
-    const fin = ranked(ALL_BOOKS.filter(b => b.yr === y && b.status === "Finished")),
+  // the finished books of a year, from the whole log
+  const yearFinished = y => ALL_BOOKS.filter(b => b.yr === y && b.status === "Finished");
+  /* Figures for a set's overview, each [value, label, how it's worked out], in the order they're shown. One
+   definition, used by every period, so the same books always give the same numbers. */
+  function setMetrics(fin) {
+    const pr = fin.filter(b => b.kind !== "audio" && b.pages),
+      pages = pr.reduce((a, b) => a + b.pages, 0),
+      au = fin.filter(b => b.audio),
+      hrs = au.reduce((a, b) => a + b.listenHrs, 0),
+      sped = au.filter(b => b.speed && b.speed !== 1).length;
+    const nw = fin.filter(b => b.isNew).length,
+      tr = fin.filter(b => b.translated).length,
+      m = [];
+    if (pages)
+      m.push([
+        pages.toLocaleString(),
+        "pages read",
+        `Pages: Page count added up for ${plural(pr.length, "print or ebook book")}.`
+      ]);
+    if (hrs >= 1)
+      m.push([
+        Math.round(hrs).toLocaleString(),
+        "hours listened",
+        `Hours listened: Audio length divided by Listening speed, added up for ${plural(au.length, "audiobook")}. ${sped ? `${sped} of them have a speed other than 1×; books with no speed count at 1×.` : "No books have a Listening speed, so this is the same as their total length."}`
+      ]);
+    if (HAS_COLUMN.isNew && nw)
+      m.push([
+        String(nw),
+        nw === 1 ? "book by a new-to-me author" : "books by new-to-me authors",
+        "New-to-me authors: books with New-to-me author? ticked."
+      ]);
+    if (tr)
+      m.push([
+        String(tr),
+        tr === 1 ? "book in translation" : "books in translation",
+        "Translation: books with a Translator, or an Original language different from Language read."
+      ]);
+    return m;
+  }
+  /* The images a set can include, for a period and its finished books. */
+  function setCards(period, books) {
+    const y = period.y,
+      fin = ranked(books),
       n = fin.length,
       kicker = `MY ${y} IN BOOKS`,
       cards = [];
     /* 1. The year */
     {
-      const pr = fin.filter(b => b.kind !== "audio" && b.pages),
-        pages = pr.reduce((a, b) => a + b.pages, 0),
-        au = fin.filter(b => b.audio),
-        hrs = au.reduce((a, b) => a + b.listenHrs, 0),
-        sped = au.filter(b => b.speed && b.speed !== 1).length;
-      const nw = fin.filter(b => b.isNew).length,
-        tr = fin.filter(b => b.translated).length,
-        m = [];
-      if (pages)
-        m.push([
-          pages.toLocaleString(),
-          "pages read",
-          `Pages: Page count added up for ${plural(pr.length, "print or ebook book")}.`
-        ]);
-      if (hrs >= 1)
-        m.push([
-          Math.round(hrs).toLocaleString(),
-          "hours listened",
-          `Hours listened: Audio length divided by Listening speed, added up for ${plural(au.length, "audiobook")}. ${sped ? `${sped} of them have a speed other than 1×; books with no speed count at 1×.` : "No books have a Listening speed, so this is the same as their total length."}`
-        ]);
-      if (HAS_COLUMN.isNew && nw)
-        m.push([
-          String(nw),
-          nw === 1 ? "book by a new-to-me author" : "books by new-to-me authors",
-          "New-to-me authors: books with New-to-me author? ticked."
-        ]);
-      if (tr)
-        m.push([
-          String(tr),
-          tr === 1 ? "book in translation" : "books in translation",
-          "Translation: books with a Translator, or an Original language different from Language read."
-        ]);
+      const m = setMetrics(fin);
       const fk1 = pickedKeys(y)
           .map(k => fin.find(b => bookKey(b) === k))
           .filter(Boolean),
@@ -9868,13 +9886,11 @@ body.dragging .wrap {
     }
     return cards;
   }
-  function mybPrefs(y) {
-    return store.json(KEYS.mybPrefix + y, {});
-  }
   function mybInit() {
-    const y = YEAR,
-      cards = mybCards(y),
-      pr = mybPrefs(y),
+    const p = sharePeriod(),
+      y = p.y,
+      cards = setCards(p, yearFinished(y)),
+      pr = store.json(setPrefsKey(p), {}),
       ids = cards.map(c => c.id);
     const order = (pr.order || []).filter(i => ids.includes(i));
     ids
@@ -9889,6 +9905,7 @@ body.dragging .wrap {
         } else order.push(i);
       });
     MYB = {
+      p,
       y,
       cards: Object.fromEntries(cards.map(c => [c.id, c])),
       order,
@@ -9899,7 +9916,7 @@ body.dragging .wrap {
     };
   }
   function saveMyb() {
-    store.set(KEYS.mybPrefix + MYB.y, JSON.stringify({ order: MYB.order, off: [...MYB.off] }));
+    store.set(setPrefsKey(MYB.p), JSON.stringify({ order: MYB.order, off: [...MYB.off] }));
   }
   function mybOutputs() {
     const o = [];
@@ -10177,7 +10194,7 @@ body.dragging .wrap {
         i + 1,
         outs.length
       );
-      files.push(pngFile(await canvasToBlob(cv), `my-year-in-books-${MYB.y}-${pad2(i + 1)}.png`));
+      files.push(pngFile(await canvasToBlob(cv), `${setFileBase(MYB.p)}-${pad2(i + 1)}.png`));
     }
     return files;
   }
@@ -10236,8 +10253,9 @@ body.dragging .wrap {
     try {
       const files = await mybFiles(mybProgress);
       st.textContent = `Packing ${plural(files.length, "image")} into a ZIP…`;
-      downloadBlob(await makeZip(files), `my-year-in-books-${MYB.y}.zip`);
-      st.textContent = `Downloaded ${plural(files.length, "image")} as my-year-in-books-${MYB.y}.zip.`;
+      const zn = `${setFileBase(MYB.p)}.zip`;
+      downloadBlob(await makeZip(files), zn);
+      st.textContent = `Downloaded ${plural(files.length, "image")} as ${zn}.`;
     } catch (e) {
       st.textContent = "Couldn't make the ZIP: " + e.message;
     }
