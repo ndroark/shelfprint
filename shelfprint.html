@@ -2324,7 +2324,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.13.0"; // see CHANGELOG.md
+  const VERSION = "1.13.1"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -9430,59 +9430,105 @@ body.dragging .wrap {
   /* Covers in a centred grid, as large as fit (at most 260 px wide). titles: true = title under each cover,
    "month" = title and month read, false = covers only. */
   /* The largest grid that fits k covers in height ah, with titles (and ratings) under them; null if none fits */
-  function gridLayout(k, ah, titles, ratings) {
+  /* Grids of covers in set images, laid out like the single month or year image: for each number of columns, covers
+   as wide as fit across and down, and the columns that give the widest; titles (up to three lines) and ratings under
+   them. gridLayout estimates from a count alone, for deciding how many books go on each image; gridCovers lays out
+   the actual titles and draws. */
+  const gridMetrics = (w, titles, ratings) => ({
+    fs: Math.round(Math.max(15, Math.min(26, w / 7))),
+    dS: ratings && w >= 80 ? Math.round(Math.min(26, w / 8.5)) : 0,
+    showT: !!titles && w >= 80
+  });
+  const gridGap = c => Math.min(36, ((MYB_W - 2 * MYB_PAD) / c) * 0.12);
+  // the widest covers for c columns whose grid, as measured by height(w), fits in ah; null if none does
+  function fitWidth(c, ah, height) {
     const aw = MYB_W - 2 * MYB_PAD;
+    let w = Math.min(260, (aw - (c - 1) * gridGap(c)) / c);
+    while (height(w) > ah && w > 40) w -= 2;
+    return height(w) <= ah ? w : null;
+  }
+  function gridLayout(k, ah, titles, ratings) {
     let best = null;
-    const lay = c => {
-      const gap = Math.min(36, (aw / c) * 0.12),
-        w = Math.min(260, (aw - (c - 1) * gap) / c),
-        fs = Math.round(Math.max(15, Math.min(26, w / 7))),
-        dS = ratings && w >= 80 ? Math.round(Math.min(26, w / 8.5)) : 0,
-        tH = (dS ? dS + 12 : 0) + (titles && w >= 80 ? fs * 2.5 + 14 + (titles === "month" ? fs + 6 : 0) : 0),
-        rows = Math.ceil(k / c);
-      return { c, gap, w, fs, dS, tH, rows, h: rows * (w * 1.5 + tH) + (rows - 1) * gap };
-    };
-    for (let c = 1; c <= 12; c++) {
-      const L = lay(c);
-      if (L.h <= ah && (!best || L.w > best.w)) best = L;
+    for (let c = 1; c <= Math.min(12, k); c++) {
+      const rows = Math.ceil(k / c),
+        gap = gridGap(c),
+        h = w => {
+          const { fs, dS, showT } = gridMetrics(w, titles, ratings);
+          const tH = (dS ? dS + 12 : 0) + (showT ? fs * 2.5 + 14 + (titles === "month" ? fs + 6 : 0) : 0);
+          return rows * (w * 1.5 + tH) + (rows - 1) * gap;
+        },
+        w = fitWidth(c, ah, h);
+      if (w != null && (!best || w > best.w)) best = { c, w };
     }
-    return { best, lay };
+    return { best };
   }
   function gridCovers(ctx, th, bs, imgs, top, titles, ratings = false) {
     const aw = MYB_W - 2 * MYB_PAD,
       ah = MYB_BOTTOM - top,
       k = bs.length;
     if (!k) return;
-    let { best, lay } = gridLayout(k, ah, titles, ratings);
+    // each row is as tall as its cover plus its longest title (up to three lines), as in the single image
+    const plan = (c, w) => {
+      const { fs, dS, showT } = gridMetrics(w, titles, ratings),
+        rows = Math.ceil(k / c),
+        gap = gridGap(c);
+      ctx.font = `400 ${fs}px ${SERIF}`;
+      const tl = bs.map(b => (showT ? wrapLines(ctx, b.short, w, 3) : []));
+      const metas = [];
+      for (let r = 0; r < rows; r++) {
+        const most = Math.max(0, ...tl.slice(r * c, r * c + c).map(l => l.length));
+        metas.push(
+          (dS ? dS + 12 : 0) + (showT ? most * fs * 1.2 + 14 + (titles === "month" ? fs + 6 : 0) : 0)
+        );
+      }
+      return {
+        c,
+        w,
+        gap,
+        fs,
+        dS,
+        showT,
+        rows,
+        tl,
+        metas,
+        h: metas.reduce((a, m) => a + w * 1.5 + m, 0) + (rows - 1) * gap
+      };
+    };
+    let best = null;
+    for (let c = 1; c <= Math.min(12, k); c++) {
+      const w = fitWidth(c, ah, w => plan(c, w).h);
+      if (w != null && (!best || w > best.w)) best = plan(c, w);
+    }
     if (!best) {
-      best = lay(12);
-      const sc = ah / best.h;
-      best.w *= sc;
-      best.gap *= sc;
-      best.tH = 0;
-      best.dS = 0;
+      // far too many to fit with titles: covers alone, scaled to the space
+      best = plan(12, 40);
+      const sc = ah / (best.rows * 60 + (best.rows - 1) * best.gap);
+      best = { ...best, w: 40 * sc, gap: best.gap * sc, dS: 0, showT: false, metas: best.metas.map(() => 0) };
       best.h = best.rows * best.w * 1.5 + (best.rows - 1) * best.gap;
     }
-    const { c, gap, w, fs, dS, tH, rows } = best,
-      oy = top + Math.max(0, (ah - best.h) / 2);
+    const { c, w, gap, fs, dS, showT, rows, tl, metas } = best,
+      // room left over goes between the rows first (up to 56 px each), the rest above and below, as in the single image
+      slack = Math.max(0, ah - best.h),
+      extra = rows > 1 ? Math.min(56, (slack * 0.6) / (rows - 1)) : 0,
+      rowY = [top + (slack - extra * (rows - 1)) / 2];
+    for (let r = 1; r < rows; r++) rowY.push(rowY[r - 1] + w * 1.5 + metas[r - 1] + gap + extra);
     bs.forEach((b, i) => {
       const r = Math.floor(i / c),
         col = i % c,
         inRow = r === rows - 1 ? k - r * c : c,
         x = MYB_PAD + (aw - (inRow * w + (inRow - 1) * gap)) / 2 + col * (w + gap),
-        yy = oy + r * (w * 1.5 + tH + gap);
+        yy = rowY[r];
       coverTile(ctx, b, imgs.get(b.id), x, yy, w, w * 1.5);
       const dy = dS ? dS + 12 : 0; // ratings, when shown, sit between the cover and its title
       if (dS && b.rating != null) drawDiamonds(ctx, b.rating, x, yy + w * 1.5 + 12 + dS / 2, dS, th.accent);
-      if (tH - dy > 0) {
+      if (showT) {
         ctx.fillStyle = th.ink;
         ctx.font = `400 ${fs}px ${SERIF}`;
-        const tl = wrapLines(ctx, b.short, w, 2);
-        tl.forEach((l, j) => ctx.fillText(l, x, yy + dy + w * 1.5 + fs + 12 + j * fs * 1.2));
+        tl[i].forEach((l, j) => ctx.fillText(l, x, yy + dy + w * 1.5 + fs + 12 + j * fs * 1.2));
         if (titles === "month" && b.month != null) {
           ctx.fillStyle = th.sec;
           ctx.font = `400 ${Math.round(fs * 0.85)}px ${SANS}`;
-          ctx.fillText(MONTHS[b.month], x, yy + dy + w * 1.5 + fs + 12 + tl.length * fs * 1.2 + 8);
+          ctx.fillText(MONTHS[b.month], x, yy + dy + w * 1.5 + fs + 12 + tl[i].length * fs * 1.2 + 8);
         }
       }
     });
@@ -9909,8 +9955,8 @@ body.dragging .wrap {
     /* 6. The whole shelf, in reading order, 60 covers to a card */
     {
       const ro = readOrder(fin, y),
-        per = 60,
-        pages = Math.max(1, Math.ceil(ro.length / per));
+        pages = Math.max(1, Math.ceil(ro.length / 60)),
+        per = Math.ceil(ro.length / pages); // at most 60 covers an image, shared out evenly: 61 books are 31 and 30, not 60 and 1
       cards.push({
         id: "shelf",
         name: "The whole shelf",
@@ -9920,7 +9966,9 @@ body.dragging .wrap {
         pages,
         basis: [
           `Every finished book in ${y}, in reading order: by End date, or by Month read when there's no End date.`,
-          pages > 1 ? `Split over ${pages} images, ${per} covers each, so covers stay readable.` : "",
+          pages > 1
+            ? `Split evenly over ${pages} images (no more than 60 covers each), so covers stay readable.`
+            : "",
           "A book without a cover image shows a title card."
         ].filter(Boolean),
         books: p => ro.slice(p * per, p * per + per),

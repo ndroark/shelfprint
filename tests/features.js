@@ -1055,6 +1055,31 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     txM.includes("NOVEMBER 2025 · MY MONTH IN BOOKS") && txM.includes("Gut vs. rubric") && txM.some(t => /^My average matrix scores across 3 books/.test(t)) && txM.includes("My rating: 5") && txM.includes("Matrix average: 4"), show(txM));
   await ctxX.close();
 
+  console.log("\nThe whole shelf shares its books out evenly");
+  const FW = csv([["Title", "Author", "Status", "Start date", "End date"], ...Array.from({ length: 61 }, (_, i) => [`Shelf Book ${i + 1}`, "Hale, Ann", "Finished", "2025-01-01", `2025-${String(1 + (i % 12)).padStart(2, "0")}-10`])]);
+  const ctxW = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctxW.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctxW.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(FW) });
+  await p.waitForTimeout(700);
+  await p.click("#wrap-open"); await shareReady(p);
+  const subs = [];
+  for (const k of [0, 1]) {
+    await p.evaluate(() => (window.__texts = []));
+    await p.$$eval("#w-list li", ls => [...ls].find(l => /whole shelf/.test(l.textContent)).querySelector(".nm").click()); await shareReady(p);
+    if (k) { await p.evaluate(() => (window.__texts = [])); await p.click("#w-next"); await shareReady(p); }
+    subs.push((await p.evaluate(() => window.__texts.slice())).find(t => /^Books \d/.test(t)));
+  }
+  check("61 books are split 31 and 30, not 60 and 1", show(subs) === show(["Books 1–31 of 61", "Books 32–61 of 61"]), show(subs));
+  await ctxW.close();
+
   console.log("\nFilters named on images the way a person would say them");
   const HF = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Rating", "Author gender", "Publisher", "Narrator", "Series", "Series #", "Tags"];
   const FF = csv([HF,
