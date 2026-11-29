@@ -1137,13 +1137,17 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   const showSO = async () => { await p.evaluate(() => (window.__texts = [])); await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector(".nm").click(), soIdx); await shareReady(p); return p.evaluate(() => window.__texts.slice()); };
   await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").click(), soIdx); await shareReady(p);
   let so = await showSO();
-  check("Standouts shows the longest read, the longest listen (at its speed), and the oldest book", ["LONGEST READ", "S Long", "612 pages", "LONGEST LISTEN", "S Ink", "9.5 hours listened", "OLDEST BOOK", "S Harbor", "Published 1938"].every(t => so.includes(t)), show(so));
+  check("Standouts shows the longest read, the longest audiobook by its length, and the oldest book", ["LONGEST READ", "S Long", "612 pages", "LONGEST AUDIOBOOK", "S Courier", "OLDEST BOOK", "S Harbor", "Published 1938"].every(t => so.includes(t)), show(so));
   check("a tie is said, naming the other book", so.includes("Tied with S Ink"), show(so));
+  check("the longest audiobook is the longest by its own length, with the listening time at the reader's speed under it", so.includes("12 hours") && so.includes("8 hours at 1.5×") && !so.includes("9.5 hours"), show(so));
+  await p.$eval('#w-copts input[data-opt="hideSpeed"]', i => i.click()); await shareReady(p);
+  so = await showSO();
+  check("and the listening speed can be hidden", so.includes("12 hours") && !so.some(t => /1\.5×/.test(t)), show(so));
   check("nothing about ratings or speed", !so.some(t => /rated|rating|quickest|days/i.test(t)), show(so));
   await p.selectOption("#w-copts select", { label: "S Long · Ann Hale" }); await shareReady(p);
   so = await showSO();
   check("choosing a pick puts it first, and a fact it also holds is said under it instead of another book taking the spot", so.includes("MY PICK OF THE MONTH") && so.join(" ").includes("Also my longest read: 612 pages") && !so.includes("LONGEST READ") && !so.includes("S Field"), show(so));
-  check("the pick is kept for this month only", await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("wrapup:month-set")).opts.msuper).join() === "pick:2025-11"), await p.evaluate(() => localStorage.getItem("wrapup:month-set")));
+  check("the pick is kept for this month only", await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("wrapup:month-set")).opts.msuper).filter(k => k.startsWith("pick")).join() === "pick:2025-11"), await p.evaluate(() => localStorage.getItem("wrapup:month-set")));
   await ctxS.close();
 
   console.log("\nThe whole shelf shares its books out evenly");

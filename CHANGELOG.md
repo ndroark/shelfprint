@@ -12,7 +12,7 @@ Standouts, the last of the planned optional images for My Month in Books. Your s
 - **Standouts:** up to four books that stood apart this month, each with its cover, title, author, and the plain fact that sets it apart:
   - **My pick of the month,** if you choose one from the menu that appears under the list. It's kept for that month only.
   - **Longest read:** the most pages, among print and ebook books.
-  - **Longest listen:** the most listening time, at your listening speed, among audiobooks. Pages and listening time are never compared.
+  - **Longest audiobook:** the longest Audio length, the book's own length, as pages are for print. When you heard it at another speed, your listening time is shown under it ("8 hours at 1.5×"); **Hide my listening speed** in the box under the list leaves that off. Pages and hours are never compared.
   - **Oldest book:** the earliest publication year.
   - Each needs at least two books with that information. Ratings aren't used (The shelf and Gut vs. rubric show those), and neither is how fast a book was read.
 - **A book appears once.** If it also holds another spot, that's said under it ("Also my longest read: 612 pages") rather than another book taking the spot. When books tie, the first read is shown and the other is named ("Tied with Paper Harbor").
