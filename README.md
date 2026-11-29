@@ -15,7 +15,7 @@ I wanted to keep the spreadsheet experience for entering and managing books, wit
 Two pieces work together to make your own shelfprint:
 
 - **Shelfprint Tracker**, a spreadsheet template for Google Sheets, Excel, or LibreOffice Calc, where you log your books.
-- **The Shelfprint page**, a single web page that reads an export of that spreadsheet and turns it into monthly wrap-ups, a full-year dashboard, image cards for single books, share images, and **My Year in Books**, a set of year-end images you can download, copy, save, and post.
+- **The Shelfprint page**, a single web page that reads an export of that spreadsheet and turns it into monthly wrap-ups, a full-year dashboard, image cards for single books, share images, and **My Year in Books** and **My Month in Books**, sets of images about a year or a month that you can download, copy, save, and post.
 
 Plenty of sites will make a year-end recap from your reading. They decide what goes in it, using rules you can't see, from data they keep. Shelfprint works the other way around. Your log stays in your own spreadsheet. The page reads it in your browser and keeps it there. Every image in My Year in Books comes with a note on precisely what it counted and how, and you choose which images to include, which books to feature, and what order they go in.
 
@@ -48,6 +48,7 @@ No server, and no Goodreads, Kindle, or Amazon. Use whichever spreadsheet progra
   - [Share images](#share-images)
   - [Image cards for one book](#image-cards-for-one-book)
 - [My Year in Books](#my-year-in-books)
+- [My Month in Books](#my-month-in-books)
 - [Privacy and outside connections](#privacy-and-outside-connections)
 - [What's saved in your browser](#whats-saved-in-your-browser)
 - [Hosting your own copy](#hosting-your-own-copy)
@@ -308,7 +309,7 @@ Each book's cover comes from the first of these that has one:
 
 ### Share images
 
-Month views have a **Share image…** button at the top of the page. In the year view, the same single image is available as **One image** inside **Create My Year in Books**.
+Month views have a **Create My Month in Books** button at the top of the page. Choose **One image** in that dialog for the single month image; the dialog opens the way you last left it. In the year view, the same single image is available as **One image** inside **Create My Year in Books**.
 
 - **Sizes:** post (4:5), square, or story (9:16)
 - **Look:** Paper (light) or Ink (dark)
@@ -350,7 +351,7 @@ In the year view, click **Create My Year in Books** to make a set of images abou
 
 | Image | Shows | Appears when |
 |---|---|---|
-| **The year** | The year, books finished, and up to four measures (pages read, hours listened, books by new-to-me authors, and books in translation), with a row of covers | You finished at least one book that year |
+| **The year** | The year, books finished, and up to four measures (pages read, hours listened (or minutes, under an hour), books by new-to-me authors, and books in translation), with a row of covers | You finished at least one book that year |
 | **My five-star reads** / **My top reads** / **My top picks** | Every book at your highest rating, in reading order. If you've picked books yourself, exactly those instead. | Always. With no ratings or picks, it becomes **From my shelf**: books spread through the year, with no ranking. |
 | **Genre shelves** *(optional, your own)* | The best of a genre you choose, such as Romantasy or Non-fiction | You add them (see below) |
 | **Genres, sub-genres, and tags** | Top genres with bars, plus the sub-genres and tags that came up on at least two books | At least two genres, sub-genres, or tags repeat |
@@ -384,6 +385,24 @@ In the year view, click **Create My Year in Books** to make a set of images abou
 
 ---
 
+## My Month in Books
+
+In a month view, click **Create My Month in Books** to make a set of images about that month: the same size, looks, and resolution as My Year in Books, and the same ways to arrange, check, and export it.
+
+| Image | Shows | Appears when |
+|---|---|---|
+| **The shelf** | Every book you finished that month, highest rated first, each with its rating and title. The line under the month gives the number of books and your average rating, noting how many were rated when some weren't. Continues onto further images when the covers would get too small to recognize. | You finished at least one book that month |
+| **A month in numbers** | Up to four measures (pages read, hours or minutes listened, books by new-to-me authors, and books in translation; when fewer than four apply, such as in a month of only audiobooks, the average rating, pages per book, hours per audiobook, or days per book fill out the four), a chart of genres (or formats, when there's only one genre), and up to three tags that came up on at least two books, each with its number of books | At least two of those things to show, besides the number of books (the averages that fill out the four don't count) |
+
+Books count toward the month they were finished in, the same as on the page, so a book you finished this month may have been started earlier. Its pages and listening time count here in full.
+
+- **One image** in the same dialog makes the single month image, as before. The dialog remembers which you chose last.
+- **Arranging the set:** your choices of which images to include, and their order, are saved once for every month, separately from My Year in Books.
+- **Exporting:** `my-month-in-books-2026-11.zip`, containing `my-month-in-books-2026-11-01.png`, `-02.png`, and so on.
+- **Filters and manga and comics** work as they do in My Year in Books: the set covers the books the page is showing, and the line at the top of each image names the filter.
+
+---
+
 ## Privacy and outside connections
 
 Your reading log is read and kept in your browser. Shelfprint has no server, no account, no database, and no analytics, so there's nowhere for your log to be sent.
@@ -412,6 +431,7 @@ All of these live in your browser's local storage, on that device only. Nothing 
 - Your share-image handle
 - Image card choices: size, look, what to include, and whether the "Shelfprint" credit shows. Personal details are never remembered.
 - My Year in Books choices for each year: image order, images switched off, top picks, and genre shelves
+- My Month in Books choices, one set for every month: image order and images switched off, and whether a month's share dialog opens as a set or one image
 
 Your sheet is the permanent record. To keep a picked cover for good, copy its link into your sheet's Cover URL column. To keep looked-up covers, use **Copy found covers**.
 
@@ -499,7 +519,7 @@ In a newer copy, the hidden `_ChecksData` tab was probably changed. Paste it ove
 ## Known limits
 
 - The template supports about **998 books** per sheet (Reading Log rows 3–1000).
-- My Year in Books images are **4:5** only. The single share image also offers square and story sizes.
+- My Year in Books and My Month in Books images are **4:5** only. The single share image also offers square and story sizes.
 - Picks, genre shelves, picked covers, and other choices are saved **per browser**. They don't move between devices, and Safari may clear them after seven days without a visit. See [What's saved in your browser](#whats-saved-in-your-browser).
 - The Excel template needs **Excel 2019 or Microsoft 365**. A separately supplied `.ods` version is available for LibreOffice Calc; its major functions and CSV export/import workflow have been tested, but not every feature and edge case.
 - Cover lookup depends on Open Library's (and optionally Google Books') catalog. New, indie, and self-published books are the most likely to need a Cover URL.
