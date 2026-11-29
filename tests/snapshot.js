@@ -143,7 +143,7 @@ const CUSTOM = (() => {
     await clk(p, '#set-open'); await settle(p); rec('A.settings', await html(p, '#setm')); await p.evaluate(() => document.querySelector('#setm details.advanced').open = true); await settle(p, 100);
     await clk(p, '#cf-forget'); await settle(p); rec('A.settings.forget', await text(p, '#cf-msg')); await p.keyboard.press('Escape'); await settle(p);
     // month share image
-    await clk(p, '#tabs .tab', 1); await settle(p); await clk(p, '#share-open'); await shareReady(p); rec('A.share.ui', await html(p, '#share .share-opts') + await text(p, '#share-h'));
+    await clk(p, '#tabs .tab', 1); await settle(p); await clk(p, '#share-open'); await shareReady(p); await clk(p, 'input[name=smode][value=single]'); await shareReady(p); rec('A.share.ui', await html(p, '#share .share-opts') + await text(p, '#share-h'));
     for (const f of ['portrait', 'square', 'story']) for (const t of ['light', 'dark']) { await clk(p, `input[name=sfmt][value=${f}]`); await clk(p, `input[name=stheme][value=${t}]`); await shareReady(p); rec(`A.share.${f}.${t}`, await canvas(p, '#share-canvas'), 'png'); rec(`A.share.${f}.${t}.status`, await text(p, '#share-status')); }
     await clk(p, 'input[name=sfmt][value=portrait]'); await clk(p, '#s-ranks'); await clk(p, '#s-stats'); await shareReady(p); rec('A.share.ranks.nostats', await canvas(p, '#share-canvas'), 'png');
     await clk(p, '#s-titles'); await clk(p, '#s-stats'); await clk(p, '#s-credit'); await shareReady(p); rec('A.share.notitles.nocredit', await canvas(p, '#share-canvas'), 'png');
@@ -224,7 +224,7 @@ const CUSTOM = (() => {
     await p.keyboard.press('Escape'); await settle(p);
     await clk(p, '.shelf button.book', 1); await settle(p, 500); rec('B.book2', await html(p, '#bookm')); await clk(p, '#bookm-card'); await cardSnap(p, 'B.card.cover');
     await clk(p, 'input[name=clayout][value=feature]'); await cardSnap(p, 'B.card.cover.feature'); await p.keyboard.press('Escape'); await settle(p);
-    await clk(p, '#share-open'); await shareReady(p); rec('B.share', await canvas(p, '#share-canvas'), 'png'); rec('B.share.status', await text(p, '#share-status')); await p.keyboard.press('Escape'); await settle(p);
+    await clk(p, '#share-open'); await shareReady(p); await clk(p, 'input[name=smode][value=single]'); await shareReady(p); rec('B.share', await canvas(p, '#share-canvas'), 'png'); rec('B.share.status', await text(p, '#share-status')); await p.keyboard.press('Escape'); await settle(p);
     await p.evaluate(() => location.hash = '2025-year'); await settle(p, 500);
     // Gamma: blocked cover with no alternative -> blocked notice, then proxy
     await p.click('.finder-in'); await p.keyboard.type('gamma'); await settle(p); await p.keyboard.press('Enter'); await settle(p, 500); await clk(p, '#bookm-card'); await cardSnap(p, 'B.card.blocked');
@@ -271,7 +271,7 @@ const CUSTOM = (() => {
     await loadCsv(p, fs.readFileSync(OWN_CSV, 'utf8'), 'own.csv'); await settle(p, 1500);
     rec('D.year', await html(p, '#root')); await shot(p, 'D.year.shot');
     await clk(p, '#tabs .tab', 3); await settle(p, 800); rec('D.month', await html(p, '#main')); await shot(p, 'D.month.shot');
-    await clk(p, '#share-open'); await shareReady(p); rec('D.share', await canvas(p, '#share-canvas'), 'png'); await p.keyboard.press('Escape'); await settle(p);
+    await clk(p, '#share-open'); await shareReady(p); await clk(p, 'input[name=smode][value=single]'); await shareReady(p); rec('D.share', await canvas(p, '#share-canvas'), 'png'); await p.keyboard.press('Escape'); await settle(p);
     await p.evaluate(() => location.hash = 'year'); await settle(p, 1200);
     await clk(p, '#wrap-open'); await shareReady(p);
     for (let i = 0; i < 20; i++) { rec(`D.myb.${i + 1}`, await canvas(p, '#share-canvas'), 'png'); rec(`D.myb.${i + 1}.panel`, await html(p, '#w-opts')); if (await p.evaluate(() => document.querySelector('#w-next').disabled)) break; await clk(p, '#w-next'); await shareReady(p); }

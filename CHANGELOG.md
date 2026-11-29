@@ -4,6 +4,27 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.10.0 — 2026-11-29
+
+My Month in Books: a set of images for a month. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and the single month image is the same as before.
+
+### Added
+- **My Month in Books.** A month view's button is now **Create My Month in Books**, and it makes a set of images about the month, in the same sizes and looks as My Year in Books:
+  - **The shelf:** every book finished that month, highest rated first, each with its rating and title, under the month's name, the number of books, and the average rating (noting how many were rated when some weren't). A big month continues onto further images rather than shrinking covers past recognizing.
+  - **A month in numbers:** pages read, time listened, books by new-to-me authors, and books in translation (as many as there are, up to four), a genre chart (or a format chart when there's only one genre), and up to three tags that came up on at least two books. It needs at least two of these; otherwise it's listed as unavailable, with the reason.
+  - Every image has notes on what it counted, including that a book finished this month may have been started earlier.
+  - Files are named `my-month-in-books-2026-11.zip` and `my-month-in-books-2026-11-01.png`, and so on.
+  - Filters and **Include manga and comics** work as they do in My Year in Books.
+- **One image** in the same dialog makes the single month image. The month's dialog opens as a set the first time, then the way you last left it.
+- Choices of which images to include, and their order, are saved once for every month, separately from each year's.
+
+### Changed
+- **Time listened under an hour is shown in minutes** on My Year in Books and My Month in Books. Before, less than an hour of listening was left off the year image.
+
+### Fixed
+- The My Year in Books notes no longer say the page's filter isn't applied. It has been since 1.9.0; the notes now say only the filtered books are counted, once.
+- **Show "…" on the image(s)** now says "image" or "images" to match the kind of image you're making.
+
 ## 1.9.0 — 2026-11-29
 
 My Year in Books follows the page's filter and the manga and comics choice. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and without a filter every image is the same as before.

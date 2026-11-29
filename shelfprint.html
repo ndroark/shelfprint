@@ -2278,7 +2278,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.9.0"; // see CHANGELOG.md
+  const VERSION = "1.10.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2379,7 +2379,9 @@ body.dragging .wrap {
   lookupPrefix:"wrapup-look:",               // + book key = a looked-up cover ("none" = searched, no match)
   featuredPrefix:"wrapup:featured:",         // + year [+ ":" + shelf id] = top picks, as book keys
   shelvesPrefix:"wrapup:shelves:",           // + year = genre shelves
-  mybPrefix:"wrapup:wrapped:"                // + year = My Year in Books image order and images switched off
+  mybPrefix:"wrapup:wrapped:",               // + year = My Year in Books image order and images switched off
+  monthSet:"wrapup:month-set",               // My Month in Books image order and images switched off, for every month
+  monthMode:"wrapup:month-mode"              // the month's share dialog: "wrapped" (a set) or "single", as last chosen
 };
   const savedHandle = () => store.get(KEYS.handle) ?? SETTINGS.handle; // the reader's name or handle for images, or the page's default
 
@@ -2413,7 +2415,7 @@ body.dragging .wrap {
   // images
   let SHARE = null; // the month or year image being made: {books, title, kicker}
   let SHARE_BLOB = null; // the preview as a PNG, once it has been drawn
-  let MYB = null; // My Year in Books: {y, cards, order, off, cur, edit, whyOpen}
+  let MYB = null; // the open set (My Year or My Month in Books): {p, y, pop, cards, order, off, cur, edit, whyOpen}
   let MYB_SHARE_FILES = null; // its images made ready for the phone's share sheet; cleared when anything changes
   let CARD = null; // the open book card: {b, img, proxied, keepSwap, cur, cards, blobs, kindSet, layoutSet, tags, blob, over}
 
@@ -3673,7 +3675,11 @@ body.dragging .wrap {
             { class: "btn primary", type: "button", id: "wrap-open" },
             "Create My Year in Books"
           )
-        : htmlNode("button", { class: "btn primary", type: "button", id: "share-open" }, "Share image…");
+        : htmlNode(
+            "button",
+            { class: "btn primary", type: "button", id: "share-open" },
+            "Create My Month in Books"
+          );
       act.onclick = isYear
         ? () => openShare(finished, String(YEAR ?? "My year"), "MY YEAR IN BOOKS", "wrapped")
         : () => openShare(finished, label, "MY MONTH IN BOOKS");
@@ -6561,9 +6567,6 @@ body.dragging .wrap {
     const personal = !!FILTER && PERSONAL_KINDS.has(FILTER.kind); // off every time the dialog opens, never remembered
     $("#s-filter-f").hidden = !personal;
     $("#s-filter").checked = false;
-    if (personal)
-      $("#s-filter-l").innerHTML =
-        `Show “${filterText(FILTER)}” on the ${mode === "wrapped" ? "images" : "image"}`;
     /* Manga and comics: a choice only when some of the books are, and not all of them (leaving them all out would
      leave nothing). On every time the dialog opens, never remembered; it changes this image, not the page. The
      checkbox is made here rather than kept hidden in the dialog, so a reader without any sees the dialog as before. */
@@ -6577,7 +6580,7 @@ body.dragging .wrap {
       $("#s-comics").addEventListener("change", drawShare);
     }
     const r = document.querySelector(
-      `input[name="smode"][value="${mode === "wrapped" && VIEW === "year" ? "wrapped" : "single"}"]`
+      `input[name="smode"][value="${VIEW === "year" ? (mode === "wrapped" ? "wrapped" : "single") : store.get(KEYS.monthMode) || "wrapped"}"]`
     );
     if (r) r.checked = true;
     openModal($("#share"));
@@ -6585,14 +6588,17 @@ body.dragging .wrap {
   }
   function syncShareMode() {
     const w = mybMode();
-    $("#s-mode-f").hidden = VIEW !== "year";
+    $("#s-mode-f").hidden = false;
     $("#s-fmt-f").hidden = w;
     $("#s-count-f").hidden = w || VIEW !== "year";
     $("#s-single-opts").hidden = w;
     $("#w-opts").hidden = !w;
     $("#w-nav").hidden = !w;
     $("#share-zip").hidden = !w;
-    $("#share-h").textContent = VIEW === "year" ? "My Year in Books" : "Share image";
+    if (FILTER && PERSONAL_KINDS.has(FILTER.kind))
+      $("#s-filter-l").innerHTML = `Show “${filterText(FILTER)}” on the ${w ? "images" : "image"}`;
+    $("#share-h").textContent =
+      VIEW === "year" ? "My Year in Books" : w ? "My Month in Books" : "Share image";
     $("#share-dl").textContent = w ? "Download this image" : "Download PNG";
     $("#share-native").textContent = w
       ? MYB_SHARE_FILES
@@ -6919,6 +6925,11 @@ body.dragging .wrap {
   document
     .querySelectorAll('#share input[name="sres"]')
     .forEach(i => i.addEventListener("change", () => setHires(radioVal("sres") === "2"))); // saved before drawShare, below, reads it
+  document
+    .querySelectorAll('#share input[name="smode"]')
+    .forEach(i =>
+      i.addEventListener("change", () => VIEW !== "year" && store.set(KEYS.monthMode, radioVal("smode")))
+    ); // a month's dialog opens as last left
   document
     .querySelectorAll("#share input[type=radio],#share input[type=checkbox]")
     .forEach(i => i.addEventListener("change", drawShare));
@@ -9143,7 +9154,7 @@ body.dragging .wrap {
    (In the code, each image in the set is a "card": {id, name, ok, why, basis, books(), draw()}.) */
   const [MYB_W, MYB_H] = IMAGE_SIZES.portrait,
     MYB_PAD = 72; // every image in the set is a 4:5 post
-  const mybMode = () => VIEW === "year" && radioVal("smode") === "wrapped";
+  const mybMode = () => radioVal("smode") === "wrapped";
   /* The period a set of images is for, {kind: "year", y} or {kind: "month", y, m} (m is 0-11), and what it's called:
    in file names, in the share sheet, and in the key its saved choices (which images, in what order) live under. */
   const sharePeriod = () =>
@@ -9151,7 +9162,7 @@ body.dragging .wrap {
   const periodId = p => (p.kind === "year" ? String(p.y) : `${p.y}-${pad2(p.m + 1)}`);
   const setFileBase = p => `my-${p.kind}-in-books-${periodId(p)}`;
   const setTitle = p => (p.kind === "year" ? `My ${p.y} in books` : `My ${MONTHS[p.m]} ${p.y} in books`);
-  const setPrefsKey = p => KEYS.mybPrefix + p.y;
+  const setPrefsKey = p => (p.kind === "year" ? KEYS.mybPrefix + p.y : KEYS.monthSet);
   const picksKey = (y, shelf) => KEYS.featuredPrefix + y + (shelf ? ":" + shelf : ""),
     PICK_MAX = 10;
   function pickedKeys(y, shelf) {
@@ -9309,33 +9320,41 @@ body.dragging .wrap {
   }
   /* Covers in a centred grid, as large as fit (at most 260 px wide). titles: true = title under each cover,
    "month" = title and month read, false = covers only. */
-  function gridCovers(ctx, th, bs, imgs, top, titles) {
-    const aw = MYB_W - 2 * MYB_PAD,
-      ah = MYB_BOTTOM - top,
-      k = bs.length;
-    if (!k) return;
+  /* The largest grid that fits k covers in height ah, with titles (and ratings) under them; null if none fits */
+  function gridLayout(k, ah, titles, ratings) {
+    const aw = MYB_W - 2 * MYB_PAD;
     let best = null;
     const lay = c => {
       const gap = Math.min(36, (aw / c) * 0.12),
         w = Math.min(260, (aw - (c - 1) * gap) / c),
         fs = Math.round(Math.max(15, Math.min(26, w / 7))),
-        tH = titles && w >= 80 ? fs * 2.5 + 14 + (titles === "month" ? fs + 6 : 0) : 0,
+        dS = ratings && w >= 80 ? Math.round(Math.min(26, w / 8.5)) : 0,
+        tH = (dS ? dS + 12 : 0) + (titles && w >= 80 ? fs * 2.5 + 14 + (titles === "month" ? fs + 6 : 0) : 0),
         rows = Math.ceil(k / c);
-      return { c, gap, w, fs, tH, rows, h: rows * (w * 1.5 + tH) + (rows - 1) * gap };
+      return { c, gap, w, fs, dS, tH, rows, h: rows * (w * 1.5 + tH) + (rows - 1) * gap };
     };
     for (let c = 1; c <= 12; c++) {
       const L = lay(c);
       if (L.h <= ah && (!best || L.w > best.w)) best = L;
     }
+    return { best, lay };
+  }
+  function gridCovers(ctx, th, bs, imgs, top, titles, ratings = false) {
+    const aw = MYB_W - 2 * MYB_PAD,
+      ah = MYB_BOTTOM - top,
+      k = bs.length;
+    if (!k) return;
+    let { best, lay } = gridLayout(k, ah, titles, ratings);
     if (!best) {
       best = lay(12);
       const sc = ah / best.h;
       best.w *= sc;
       best.gap *= sc;
       best.tH = 0;
+      best.dS = 0;
       best.h = best.rows * best.w * 1.5 + (best.rows - 1) * best.gap;
     }
-    const { c, gap, w, fs, tH, rows } = best,
+    const { c, gap, w, fs, dS, tH, rows } = best,
       oy = top + Math.max(0, (ah - best.h) / 2);
     bs.forEach((b, i) => {
       const r = Math.floor(i / c),
@@ -9344,15 +9363,17 @@ body.dragging .wrap {
         x = MYB_PAD + (aw - (inRow * w + (inRow - 1) * gap)) / 2 + col * (w + gap),
         yy = oy + r * (w * 1.5 + tH + gap);
       coverTile(ctx, b, imgs.get(b.id), x, yy, w, w * 1.5);
-      if (tH) {
+      const dy = dS ? dS + 12 : 0; // ratings, when shown, sit between the cover and its title
+      if (dS && b.rating != null) drawDiamonds(ctx, b.rating, x, yy + w * 1.5 + 12 + dS / 2, dS, th.accent);
+      if (tH - dy > 0) {
         ctx.fillStyle = th.ink;
         ctx.font = `400 ${fs}px ${SERIF}`;
         const tl = wrapLines(ctx, b.short, w, 2);
-        tl.forEach((l, j) => ctx.fillText(l, x, yy + w * 1.5 + fs + 12 + j * fs * 1.2));
+        tl.forEach((l, j) => ctx.fillText(l, x, yy + dy + w * 1.5 + fs + 12 + j * fs * 1.2));
         if (titles === "month" && b.month != null) {
           ctx.fillStyle = th.sec;
           ctx.font = `400 ${Math.round(fs * 0.85)}px ${SANS}`;
-          ctx.fillText(MONTHS[b.month], x, yy + w * 1.5 + fs + 12 + tl.length * fs * 1.2 + 8);
+          ctx.fillText(MONTHS[b.month], x, yy + dy + w * 1.5 + fs + 12 + tl.length * fs * 1.2 + 8);
         }
       }
     });
@@ -9397,11 +9418,11 @@ body.dragging .wrap {
         "pages read",
         `Pages: Page count added up for ${plural(pr.length, "print or ebook book")}.`
       ]);
-    if (hrs >= 1)
+    if (hrs > 0)
       m.push([
-        Math.round(hrs).toLocaleString(),
-        "hours listened",
-        `Hours listened: Audio length divided by Listening speed, added up for ${plural(au.length, "audiobook")}. ${sped ? `${sped} of them have a speed other than 1×; books with no speed count at 1×.` : "No books have a Listening speed, so this is the same as their total length."}`
+        hrs >= 1 ? Math.round(hrs).toLocaleString() : String(Math.max(1, Math.round(hrs * 60))), // never a 0 for some listening
+        hrs >= 1 ? "hours listened" : "minutes listened",
+        `${hrs >= 1 ? "Hours" : "Minutes"} listened: Audio length divided by Listening speed, added up for ${plural(au.length, "audiobook")}. ${sped ? `${sped} of them have a speed other than 1×; books with no speed count at 1×.` : "No books have a Listening speed, so this is the same as their total length."}`
       ]);
     if (HAS_COLUMN.isNew && nw)
       m.push([
@@ -9419,6 +9440,7 @@ body.dragging .wrap {
   }
   /* The images a set can include, for a period and its finished books. */
   function setCards(period, books, label = "") {
+    if (period.kind === "month") return monthCards(period, books, label);
     const y = period.y,
       fin = ranked(books),
       n = fin.length,
@@ -9442,11 +9464,6 @@ body.dragging .wrap {
         why: "No finished books in this year.",
         basis: [
           `Books: every book marked Finished whose year is ${y}, from its End date, or from Year read when there's no End date.`,
-          ...(FILTER
-            ? [
-                `Only the books the page's filter shows (${filterText(FILTER).replace(/<[^>]+>/g, "")}): every image in the set is about them.`
-              ]
-            : []),
           ...m.map(x => x[2]),
           fk1.length
             ? `Covers: the first ${plural(covers.length, "book")} you picked.`
@@ -9915,6 +9932,189 @@ body.dragging .wrap {
     }
     return cards;
   }
+
+  /* The height a set image's header takes, with or without a subtitle (headings here are one line) */
+  const setHeaderBottom = sub => {
+    const c = document.createElement("canvas").getContext("2d");
+    return mybHeader(c, SHARE_THEME.light, "K", "Heading", sub ? "Sub" : "");
+  };
+  /* ---------- My Month in Books: The shelf, and A month in numbers ----------
+   The same books, figures, and drawing as My Year in Books, for one month. Figures describe the books finished in
+   the month: a book finished this month may have been started before it. */
+  function monthCards(period, books, label) {
+    const { y, m } = period,
+      fin = ranked(books),
+      n = fin.length,
+      mName = `${MONTHS[m]} ${y}`,
+      tag = label ? ` · ${label.toUpperCase()}` : "",
+      cards = [],
+      when = `Books: every book marked Finished in ${mName}, by its Month read, or the month of its End date when Month read is blank.`,
+      started =
+        "Figures describe the books finished this month; a book finished this month may have been started earlier.";
+    /* 1. The shelf: every book, rated first, with its rating and title, over more images if it needs them */
+    {
+      const rated = fin.filter(b => b.rating != null),
+        avg = mean(rated.map(b => b.rating)),
+        sub = [
+          plural(n, "book"),
+          avg != null ? `${fmt1(avg)}/5 average${rated.length < n ? ` (${rated.length} rated)` : ""}` : ""
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        ah = MYB_BOTTOM - setHeaderBottom(true),
+        MIN_W = 110; // a cover narrower than this is hard to recognize: more images instead
+      let per = n;
+      while (per > 1 && !((gridLayout(per, ah, true, true).best || {}).w >= MIN_W)) per--;
+      const pages = Math.max(1, Math.ceil(n / per));
+      per = Math.max(1, Math.ceil(n / pages)); // the same number of books on each image, give or take one
+      cards.push({
+        id: "mshelf",
+        name: "The shelf",
+        ok: n > 0,
+        why: "No finished books this month.",
+        pages,
+        basis: [
+          when,
+          "Order: highest rated first, as on the single image; books without a rating last.",
+          rated.length
+            ? `Average: the mean of the ${plural(rated.length, "rating")} recorded${rated.length < n ? `; ${n - rated.length} ${n - rated.length === 1 ? "book has" : "books have"} none and ${n - rated.length === 1 ? "isn't" : "aren't"} counted` : ""}.`
+            : "No ratings recorded, so there's no average.",
+          pages > 1 ? `Split over ${pages} images, so every cover stays recognizable.` : "",
+          "A book without a cover image shows a title card."
+        ].filter(Boolean),
+        books: p => fin.slice(p * per, p * per + per),
+        draw(ctx, th, imgs, p) {
+          const bs = fin.slice(p * per, p * per + per),
+            t = mybHeader(
+              ctx,
+              th,
+              `MY MONTH IN BOOKS${tag}`,
+              p ? `${mName}, continued` : mName,
+              pages > 1 ? `${sub} · books ${p * per + 1}–${p * per + bs.length}` : sub
+            );
+          gridCovers(ctx, th, bs, imgs, t, true, true);
+        }
+      });
+    }
+    /* 2. A month in numbers: the figures My Year in Books uses, a genre (or format) chart, and threads */
+    {
+      const met = setMetrics(fin);
+      const gs = HAS_COLUMN.genre ? countBy(fin, b => b.genre) : [],
+        noG = fin.filter(b => !b.genre).length,
+        ks = countBy(fin, b => KIND_LABEL[b.kind] || "Unrecorded"),
+        chart =
+          gs.length >= 2
+            ? {
+                label: "GENRES",
+                rows: [...gs.map(([k, v]) => [k, v.length]), ...(noG ? [["No genre recorded", noG]] : [])],
+                what: "genre"
+              }
+            : ks.filter(([k]) => k !== "Unrecorded").length >= 2
+              ? {
+                  label: "FORMATS",
+                  rows: ks.map(([k, v]) => [k === "Unrecorded" ? "No format recorded" : k, v.length]),
+                  what: "format"
+                }
+              : null,
+        threads = tagCounts(fin)
+          .filter(x => x[1].length > 1)
+          .slice(0, 3)
+          .map(x => x[0]);
+      const parts = met.length + (chart ? 1 : 0) + (threads.length ? 1 : 0);
+      const basis = [
+        when,
+        started,
+        ...met.map(x => x[2]),
+        chart
+          ? chart.what === "genre"
+            ? `Genres: the Genre column, one per book, most first${noG ? `; ${plural(noG, "book")} with no Genre ${noG === 1 ? "is" : "are"} counted as "No genre recorded."` : "."} As many as fit are shown.`
+            : "Formats: the Format column (audiobook, print, or ebook), one per book, most first. As many as fit are shown."
+          : "",
+        threads.length
+          ? `Threads: the Tags column, each tag counted once per book. Up to three that appear on at least two books, most first; ties are in alphabetical order.`
+          : ""
+      ].filter(Boolean);
+      cards.push({
+        id: "mnumbers",
+        name: "A month in numbers",
+        ok: n > 0 && parts >= 2,
+        why: "Needs at least two things to show besides the number of books: pages, time listened, new-to-me authors, books in translation, two or more genres or formats, or a tag on two or more books.",
+        basis,
+        books: () => [],
+        draw(ctx, th) {
+          let yy = mybHeader(
+            ctx,
+            th,
+            `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
+            "A month in numbers",
+            `${plural(n, "book")} finished`
+          );
+          const aw = MYB_W - 2 * MYB_PAD,
+            colW = aw / 2,
+            tiles = met.slice(0, 4);
+          tiles.forEach((x, i) => {
+            const cx = MYB_PAD + (i % 2) * colW,
+              cy = yy + 70 + Math.floor(i / 2) * 150;
+            ctx.fillStyle = th.accent;
+            ctx.font = `400 76px ${SERIF}`;
+            ctx.fillText(x[0], cx, cy);
+            ctx.fillStyle = th.sec;
+            ctx.font = `400 26px ${SANS}`;
+            ctx.fillText(fitText(ctx, x[1], colW - 30), cx, cy + 40);
+          });
+          if (tiles.length) yy += 70 + (Math.ceil(tiles.length / 2) - 1) * 150 + 40 + 40;
+          const label = (t, at) => {
+            ctx.fillStyle = th.sec;
+            ctx.font = `600 20px ${SANS}`;
+            spacedText(ctx, t, MYB_PAD, at + 20, 4);
+          };
+          const rule = () => {
+            ctx.fillStyle = th.rule;
+            ctx.fillRect(MYB_PAD, yy, aw, 2);
+            yy += 40;
+          };
+          // threads go at the bottom; the chart gets the room between
+          const thH = threads.length ? 40 + 44 + 2 * 52 : 0;
+          if (chart) {
+            if (tiles.length) rule();
+            const room = MYB_BOTTOM - yy - thH - 44,
+              fitRows = Math.max(1, Math.min(chart.rows.length, Math.floor(room / 90))),
+              rows = chart.rows.slice(0, fitRows);
+            label(chart.rows.length > rows.length ? `${chart.label} · TOP ${rows.length}` : chart.label, yy);
+            yy += 44;
+            rows.forEach(([k, c]) => {
+              const ct = String(c);
+              ctx.font = `400 26px ${SANS}`;
+              const cw = ctx.measureText(ct).width;
+              ctx.fillStyle = th.sec;
+              ctx.textAlign = "right";
+              ctx.fillText(ct, MYB_PAD + aw, yy + 34 * 0.8);
+              ctx.textAlign = "left";
+              ctx.fillStyle = th.ink;
+              ctx.font = `400 34px ${SERIF}`;
+              ctx.fillText(fitText(ctx, k, aw - cw - 24), MYB_PAD, yy + 34 * 0.8);
+              ctx.fillStyle = th.rule;
+              ctx.fillRect(MYB_PAD, yy + 34 + 8, aw, 8);
+              ctx.fillStyle = th.accent;
+              ctx.fillRect(MYB_PAD, yy + 34 + 8, (aw * c) / n, 8);
+              yy += 90;
+            });
+          }
+          if (threads.length) {
+            if (tiles.length || chart) rule();
+            label("THREADS OF THE MONTH", yy);
+            yy += 44;
+            ctx.fillStyle = th.ink;
+            ctx.font = `400 40px ${SERIF}`;
+            wrapLines(ctx, threads.join(" · "), aw, 2).forEach((l, i) =>
+              ctx.fillText(l, MYB_PAD, yy + 34 + i * 52)
+            );
+          }
+        }
+      });
+    }
+    return cards;
+  }
   function mybInit() {
     const p = sharePeriod(),
       y = p.y,
@@ -10059,12 +10259,14 @@ body.dragging .wrap {
     const o = outs[MYB.cur],
       gen = [];
     const un = ISSUES ? ISSUES.unassigned.length : 0;
-    if (un)
+    if (un && MYB.p.kind === "year")
       gen.push(
         `${plural(un, "book")} with no year ${un === 1 ? "isn't" : "aren't"} counted in any image. ${un === 1 ? "It's" : "They're"} listed under Check your sheet.`
       );
     if (FILTER)
-      gen.push("My Year in Books covers the whole year. The filter on the page isn't applied here.");
+      gen.push(
+        `Only the books the page's filter shows (${filterText(FILTER).replace(/<[^>]+>/g, "")}): every image in the set is about them.`
+      );
     const oldScroll = $("#w-basis .w-pick-list")?.scrollTop || 0;
     $("#w-basis").innerHTML = o
       ? `<details class="w-why"${MYB.whyOpen ? " open" : ""}><summary>What "${esc(o.c.name)}" is based on</summary><ul>${[...o.c.basis, ...gen].map(t => `<li>${esc(t)}</li>`).join("")}</ul></details>${o.c.picker ? pickerHTML(o.c) : ""}`
@@ -10090,7 +10292,8 @@ body.dragging .wrap {
           })
       );
     }
-    renderShelfEditor();
+    if (MYB.p.kind === "year") renderShelfEditor();
+    else $("#w-shelves").innerHTML = "";
     $("#w-pos").title = o ? `Image ${MYB.cur + 1} of ${outs.length}: ${o.c.name}` : "";
     $("#w-pos").textContent = o
       ? `Image ${MYB.cur + 1} of ${outs.length}: ${o.c.name}${o.c.pages > 1 ? ` (${o.p + 1} of ${o.c.pages})` : ""}`
