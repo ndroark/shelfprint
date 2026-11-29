@@ -946,7 +946,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   tm = await showImage(1);
   check("A month in numbers gives pages, and time listened at the listening speed (12 hours at 1.5× is 8)",
     tm.includes("NOVEMBER 2025 · MY MONTH IN BOOKS") && tm.includes("1,140") && tm.includes("pages read") && tm.includes("8") && tm.includes("hours listened") && tm.includes("books by new-to-me authors"), show(tm));
-  check("with a genre chart and the tags on two or more books", tm.includes("GENRES") && tm.includes("found family · grief · winter"), show(tm));
+  const th = tm.slice(tm.indexOf("THREADS OF THE MONTH"));
+  check("with a genre chart, and the tags on two or more books, each with its number of books", tm.includes("GENRES") && show(th.slice(1, 7)) === show(["found family", "3", "grief", "2", "winter", "2"]), show(th));
   check("its notes say a book finished this month may have been started earlier", /may have been started earlier/.test(await p.$eval("#w-basis", e => e.textContent)), await p.$eval("#w-basis", e => e.textContent));
   let [dlM] = await Promise.all([p.waitForEvent("download"), p.click("#share-dl")]);
   check("an image is saved as my-month-in-books-2025-11-02.png", dlM.suggestedFilename() === "my-month-in-books-2025-11-02.png", dlM.suggestedFilename());

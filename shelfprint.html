@@ -6313,8 +6313,8 @@ body.dragging .wrap {
   // Paper and Ink for the month or year image and My Year in Books. (Book cards have their own, CARD_THEME.)
   // prettier-ignore
   const SHARE_THEME={
-  light:{bg:"#f6f4ef",ink:"#0b0b0b",sec:"#52514e",accent:"#8a3b1f",rule:"#d9d6cc"},
-  dark: {bg:"#141413",ink:"#f0efec",sec:"#c3c2b7",accent:"#e39a76",rule:"#33322f"}
+  light:{bg:"#f6f4ef",ink:"#0b0b0b",sec:"#52514e",accent:"#8a3b1f",rule:"#d9d6cc",chip:"#e8e4da"},
+  dark: {bg:"#141413",ink:"#f0efec",sec:"#c3c2b7",accent:"#e39a76",rule:"#33322f",chip:"#2a2926"}
 };
   function loadCors(src) {
     return new Promise((res, rej) => {
@@ -10019,7 +10019,7 @@ body.dragging .wrap {
         threads = tagCounts(fin)
           .filter(x => x[1].length > 1)
           .slice(0, 3)
-          .map(x => x[0]);
+          .map(([k, v]) => [k, v.length]);
       const parts = met.length + (chart ? 1 : 0) + (threads.length ? 1 : 0);
       const basis = [
         when,
@@ -10031,7 +10031,7 @@ body.dragging .wrap {
             : "Formats: the Format column (audiobook, print, or ebook), one per book, most first. As many as fit are shown."
           : "",
         threads.length
-          ? `Threads: the Tags column, each tag counted once per book. Up to three that appear on at least two books, most first; ties are in alphabetical order.`
+          ? `Threads: the Tags column, each tag counted once per book. Up to three that appear on at least two books, most first, each with its number of books; ties are in alphabetical order.`
           : ""
       ].filter(Boolean);
       cards.push({
@@ -10051,7 +10051,55 @@ body.dragging .wrap {
           );
           const aw = MYB_W - 2 * MYB_PAD,
             colW = aw / 2,
-            tiles = met.slice(0, 4);
+            tiles = met.slice(0, 4),
+            tileRows = Math.ceil(tiles.length / 2);
+          const label = (t, at) => {
+            ctx.fillStyle = th.sec;
+            ctx.font = `600 20px ${SANS}`;
+            spacedText(ctx, t, MYB_PAD, at + 20, 4);
+          };
+          /* Threads as pills, each tag with its number of books, wrapped onto more lines when they don't fit on one */
+          const PH = 80,
+            PG = 18,
+            pillName = `400 40px ${SERIF}`,
+            pillCount = `400 36px ${SERIF}`;
+          const pills = threads.map(([k, c]) => {
+            ctx.font = pillCount;
+            const cw = ctx.measureText(String(c)).width;
+            ctx.font = pillName;
+            const name = fitText(ctx, k, aw - 2 * 30 - 16 - cw);
+            return {
+              name,
+              c: String(c),
+              cw,
+              nw: ctx.measureText(name).width,
+              w: 30 + ctx.measureText(name).width + 16 + cw + 30
+            };
+          });
+          const pillLines = [];
+          pills.forEach(pl => {
+            const last = pillLines[pillLines.length - 1];
+            if (last && last.w + PG + pl.w <= aw) {
+              last.items.push(pl);
+              last.w += PG + pl.w;
+            } else pillLines.push({ items: [pl], w: pl.w });
+          });
+          // the sections, then the room left over shared out between them, so nothing is left in a heap at the bottom
+          const top = yy,
+            GAP = 40,
+            tilesH = tileRows ? 70 + (tileRows - 1) * 150 + 40 : 0,
+            threadsH = pillLines.length ? 44 + pillLines.length * PH + (pillLines.length - 1) * PG : 0,
+            nSecs = (tilesH ? 1 : 0) + (chart ? 1 : 0) + (threadsH ? 1 : 0),
+            seps = Math.max(0, nSecs - 1),
+            fixed = tilesH + threadsH + seps * (2 * GAP + 2) + (chart ? 44 : 0),
+            fitRows = chart
+              ? Math.max(1, Math.min(chart.rows.length, Math.floor((MYB_BOTTOM - top - fixed) / 90)))
+              : 0,
+            used = fixed + (chart ? fitRows * 90 - 40 : 0),
+            extra = seps ? Math.min(50, Math.max(0, (MYB_BOTTOM - 24 - top - used) / (2 * seps + 1))) : 0,
+            rest = Math.max(0, MYB_BOTTOM - 24 - top - used - (2 * seps + 1) * extra), // a short card sits in the middle
+            gap = GAP + extra;
+          yy = top + extra / 2 + rest / 2;
           tiles.forEach((x, i) => {
             const cx = MYB_PAD + (i % 2) * colW,
               cy = yy + 70 + Math.floor(i / 2) * 150;
@@ -10062,27 +10110,21 @@ body.dragging .wrap {
             ctx.font = `400 26px ${SANS}`;
             ctx.fillText(fitText(ctx, x[1], colW - 30), cx, cy + 40);
           });
-          if (tiles.length) yy += 70 + (Math.ceil(tiles.length / 2) - 1) * 150 + 40 + 40;
-          const label = (t, at) => {
-            ctx.fillStyle = th.sec;
-            ctx.font = `600 20px ${SANS}`;
-            spacedText(ctx, t, MYB_PAD, at + 20, 4);
-          };
+          yy += tilesH;
+          let first = !tilesH;
           const rule = () => {
+            if (first) return (first = false);
+            yy += gap;
             ctx.fillStyle = th.rule;
             ctx.fillRect(MYB_PAD, yy, aw, 2);
-            yy += 40;
+            yy += 2 + gap;
           };
-          // threads go at the bottom; the chart gets the room between
-          const thH = threads.length ? 40 + 44 + 2 * 52 : 0;
           if (chart) {
-            if (tiles.length) rule();
-            const room = MYB_BOTTOM - yy - thH - 44,
-              fitRows = Math.max(1, Math.min(chart.rows.length, Math.floor(room / 90))),
-              rows = chart.rows.slice(0, fitRows);
+            rule();
+            const rows = chart.rows.slice(0, fitRows);
             label(chart.rows.length > rows.length ? `${chart.label} · TOP ${rows.length}` : chart.label, yy);
             yy += 44;
-            rows.forEach(([k, c]) => {
+            rows.forEach(([k, c], i) => {
               const ct = String(c);
               ctx.font = `400 26px ${SANS}`;
               const cw = ctx.measureText(ct).width;
@@ -10097,18 +10139,30 @@ body.dragging .wrap {
               ctx.fillRect(MYB_PAD, yy + 34 + 8, aw, 8);
               ctx.fillStyle = th.accent;
               ctx.fillRect(MYB_PAD, yy + 34 + 8, (aw * c) / n, 8);
-              yy += 90;
+              yy += i < rows.length - 1 ? 90 : 50;
             });
           }
-          if (threads.length) {
-            if (tiles.length || chart) rule();
+          if (pillLines.length) {
+            rule();
             label("THREADS OF THE MONTH", yy);
             yy += 44;
-            ctx.fillStyle = th.ink;
-            ctx.font = `400 40px ${SERIF}`;
-            wrapLines(ctx, threads.join(" · "), aw, 2).forEach((l, i) =>
-              ctx.fillText(l, MYB_PAD, yy + 34 + i * 52)
-            );
+            pillLines.forEach((ln, li) => {
+              let x = MYB_PAD;
+              const py = yy + li * (PH + PG);
+              ln.items.forEach(pl => {
+                ctx.fillStyle = th.chip;
+                ctx.beginPath();
+                ctx.roundRect(x, py, pl.w, PH, PH / 2);
+                ctx.fill();
+                ctx.fillStyle = th.ink;
+                ctx.font = pillName;
+                ctx.fillText(pl.name, x + 30, py + PH / 2 + 14);
+                ctx.fillStyle = th.accent;
+                ctx.font = pillCount;
+                ctx.fillText(pl.c, x + 30 + pl.nw + 16, py + PH / 2 + 13);
+                x += pl.w + PG;
+              });
+            });
           }
         }
       });
