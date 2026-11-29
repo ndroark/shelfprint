@@ -4,6 +4,23 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.7.0 — 2026-11-28
+
+An earlier book in the series, beside this one on a book card. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and no card changes unless you choose a book.
+
+### Added
+- **Earlier book in the series** in the image card dialog, for a book whose Series appears on finished books by the same author elsewhere in your log, from any year. Choose one, and a Cover feature card shows its cover, smaller, to the left of this book's, with its place in the series and "Previously read" beneath it ("#2 · Previously read," or "Vol. 2" for manga and comics; just "Previously read" when it has no Series #) and an arrow between. **Show its rating** adds the rating you gave it, when there is one; it starts off.
+  - **Which books:** finished books with the same Series and author, as written in your sheet (capitals, accents, and extra spaces don't matter), other than this book. A volume you've read more than once is listed once. DNF books and books still being read aren't offered.
+  - **In what order:** when this book has a Series number, books numbered lower come first, nearest first, and the nearest is marked "(the one before)"; books without a number follow, and higher numbers aren't offered. Without a Series number on this book, nothing is marked "the one before": the page never guesses a reading order from titles or dates.
+  - It's shown in Cover feature only; in Standard and Long-form the choice is greyed out and says so. Nothing is shown until you choose a book, and the choice isn't saved.
+  - Both covers come from the same places as any other image, with the same settings and fallbacks. With two covers on the card, **Use an image from this device for this book's cover or the earlier book's cover** says which one you're replacing; either image is for that card only.
+
+### Changed
+- **A card that can't be saved now shows what's wrong and how to fix it.**
+  - The preview outlines what's missing where it would go: "Your text doesn't fit here (40 words)," or "Not enough room for the cover." The outline only ever appears on a card that can't be saved, so it never reaches a saved image.
+  - A box above the Download button says what's wrong in a sentence and offers up to three one-click changes, such as **Switch to Standard**, **Switch to Long-form**, **Don't show the earlier book**, **Use a Small top line**, **Leave the tags off**, **Use Story 9:16**, or **Leave the text off**. Each change is tried first and offered only if, on its own, it makes the card fit. Choosing one sets the same control you could set yourself, so it's as easy to undo. When your words are part of the problem, **Or edit the text for this card** opens the editor. When no single change works, the box says what to try.
+- **Present as** is hidden when Text to share is None, since there are no words to present.
+
 ## 1.6.0 — 2026-11-28
 
 A headline style for a book card's top line. Your sheet and the `SETTINGS` block are unchanged, and cards for finished books start out as they did.
