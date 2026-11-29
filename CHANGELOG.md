@@ -4,6 +4,18 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.9.0 — 2026-11-29
+
+My Year in Books follows the page's filter and the manga and comics choice. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and without a filter every image is the same as before.
+
+### Changed
+- **My Year in Books covers the books the page is showing.** With a filter on, every image in the set (its counts, charts, top reads, shelves, and the whole shelf) is about the filtered books. Before, the set always covered the whole year, whatever the filter.
+  - The line at the top of each image names the filter, such as "MY 2026 IN BOOKS · GENRE FANTASY," so the set never passes for the whole year. A long one is set smaller, then shortened, to fit.
+  - A filter that may name a person (Recommended by, How I found it, Source) shows as "Selected books," and the status says why, unless you tick **Show "…" on the images**, as with the single image.
+  - The "What it's based on" notes for the year image say the set is filtered.
+- **Include manga and comics** now appears for My Year in Books too, when some of the books are. Untick it to leave them out of every image in the set; the status says how many are left out. It's ticked again the next time you open the dialog, as before.
+- In the share dialog, the manga and comics and filter-name checkboxes now sit above the single image's options, since they apply to both kinds of image.
+
 ## 1.8.0 — 2026-11-29
 
 Progress on a book card for a book you're reading. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and no card changes unless you type a number.

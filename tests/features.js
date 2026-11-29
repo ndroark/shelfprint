@@ -185,7 +185,10 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   box = await comicsBox(p);
   check("the year's one image offers it too", box && box.text === "Include 9 manga and comics" && box.shown, show(box));
   await p.$eval('input[name=smode][value=wrapped]', i => i.click()); await shareReady(p);
-  check("My Year in Books (a set of images) doesn't show it", !(await comicsBox(p)).shown, show(await comicsBox(p)));
+  check("My Year in Books (a set of images) offers it too", (await comicsBox(p)).shown, show(await comicsBox(p)));
+  await p.$eval("#s-comics", i => i.click()); await shareReady(p);
+  check("and unticked, the set leaves them out and says so", /^9 manga and comics are left out of these images/.test(await shareStatus(p)), await shareStatus(p));
+  await p.$eval("#s-comics", i => i.click()); await shareReady(p);
   await closeShare(p);
   await p.context().close();
   // the image with manga left off is the image of a log that never had them: its stats line counts only what's shown
@@ -857,6 +860,48 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("the proxy fetches only the earlier book's cover", asked8.some(u => u.startsWith("https://images.weserv.nl/") && /moth1/.test(decodeURIComponent(u))) && !asked8.some(u => u.startsWith("https://images.weserv.nl/") && /moth2/.test(decodeURIComponent(u))), show(asked8.filter(u => /weserv/.test(u))));
   check("then the notice goes and the status says how the cover was fetched", !(await notice8()) && /earlier book’s cover through images\.weserv\.nl/.test(await p.$eval("#card-status", e => e.textContent)), await p.$eval("#card-status", e => e.textContent));
   await p.context().close();
+
+  console.log("\nMy Year in Books follows the page's filter");
+  const H9 = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Rating", "Recommended by"];
+  const FY = csv([H9,
+    ["Fen One", "Hale, Ann", "Finished", `${yr}-01-01`, `${yr}-01-05`, "Fantasy", 4, ""],
+    ["Fen Two", "Hale, Ann", "Finished", `${yr}-02-01`, `${yr}-02-05`, "Fantasy", 5, "Josh"],
+    ["Fen Three", "Hale, Ann", "Finished", `${yr}-03-01`, `${yr}-03-05`, "Fantasy", 3, ""],
+    ["Dread One", "Roe, Sam", "Finished", `${yr}-04-01`, `${yr}-04-05`, "Horror", 4, ""]]);
+  const ctx9 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx9.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctx9.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(FY) });
+  await p.waitForTimeout(700);
+  const t9 = () => p.evaluate(() => window.__texts.slice());
+  const c9 = () => p.evaluate(() => (window.__texts = []));
+  await c9(); await p.click("#wrap-open"); await shareReady(p);
+  check("without a filter, the year's set is about all 4 books", (await t9()).includes("I finished 4 books") && (await t9()).includes("MY YEAR IN BOOKS"), show((await t9()).slice(0, 4)));
+  await closeShare(p);
+  await p.evaluate(() => [...document.querySelectorAll("svg .hit.click")].find(h => /Filter: Fantasy/.test(h.getAttribute("aria-label") || "")).dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await p.waitForTimeout(400);
+  await c9(); await p.click("#wrap-open"); await shareReady(p);
+  let tt9 = await t9();
+  check("filtered to Fantasy, it's about those 3 books, and the images say which books", tt9.includes("I finished 3 books") && tt9.some(t => /^MY YEAR IN BOOKS · .*FANTASY/.test(t)), show(tt9.slice(0, 4)));
+  await closeShare(p);
+  await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+  await p.waitForTimeout(300);
+  await p.click(".finder-in"); await p.keyboard.type("Fen Two"); await p.waitForTimeout(300); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+  await p.click('#bookm [data-f="rec"]'); await p.waitForTimeout(400);
+  await c9(); await p.click("#wrap-open"); await shareReady(p);
+  tt9 = await t9();
+  check("filtered by who recommended them, the images say “Selected books,” not the name", tt9.includes("I finished 1 book") && tt9.some(t => /^MY YEAR IN BOOKS · SELECTED BOOKS$/.test(t)) && !tt9.some(t => /JOSH/i.test(t)), show(tt9.slice(0, 4)));
+  check("and the status explains why", /isn't named on the images, because it may name a person/.test(await shareStatus(p)), await shareStatus(p));
+  await c9(); await p.$eval("#s-filter", i => i.click()); await shareReady(p);
+  check("ticking Show … on the images names it", (await t9()).some(t => /^MY YEAR IN BOOKS · .*JOSH/.test(t)), show((await t9()).slice(0, 4)));
+  await ctx9.close();
 
   console.log("\nThe sample books");
   p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
