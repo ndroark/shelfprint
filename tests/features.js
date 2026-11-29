@@ -420,6 +420,112 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("a 40-character line fits too", !(await p.$eval("#card-dl", b => b.disabled)), await p.$eval("#card-status", e => e.textContent));
   await ctxP.close();
 
+  console.log("\nBook cards for books in progress: top lines, labels, and details");
+  const H2 = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Rating", "Series", "Series #", "Form", "Format", "Narrator", "Publication year", "Original language", "Language read", "Freeform thoughts"];
+  const r2 = (t, status, start, end, o = {}) => [t, "Hale, Ann", status, start, end, "Fiction", o.rating ?? "", o.series ?? "", o.n ?? "", o.form ?? "Prose", o.format ?? "Print", o.narr ?? "", o.pub ?? "", o.orig ?? "", o.read ?? "", o.thoughts ?? ""];
+  const PROG = csv([H2,
+    r2("Plain Start", "Reading", `${yr}-11-24`, ""),
+    r2("Ear Series", "Reading", `${yr}-11-02`, "", { format: "Audiobook", series: "Cat Saga", n: 2, narr: "Ali Bell", pub: 2018, orig: "Chinese", read: "English", rating: 4 }),
+    r2("Manga Three", "Reading", `${yr}-11-10`, "", { form: "Manga", series: "Moon Courier", n: 3, orig: "English", read: "english" }),
+    r2("Has Thoughts", "Reading", `${yr}-11-12`, "", { thoughts: "Three chapters in and already invested." }),
+    r2("Finished Words", "Finished", `${yr}-07-01`, `${yr}-07-05`, { rating: 5, thoughts: "Loved the ending." }),
+    r2("Finished Dated", "Finished", `${yr}-08-01`, `${yr}-08-20`, { rating: 5 })]);
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx2.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+    localStorage.setItem("wrapup:card-prefs", JSON.stringify({ inc: { rating: true } })); // a reader who shows ratings
+  });
+  p = await ctx2.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(PROG) });
+  await p.waitForTimeout(700);
+  const presets = p => p.$$eval("#c-open option", os => os.map(o => o.textContent));
+  const pick = async (sel, v) => { await p.selectOption(sel, v); await cardReady(p); };
+  const fresh = async () => { await p.evaluate(() => (window.__texts = [])); };
+  const visible = sel => p.$eval(sel, e => !e.closest("[hidden]"));
+  const disabled = sel => p.$eval(sel, e => e.disabled);
+
+  await openAnyCard(p, "Plain Start");
+  check("a book being read offers top-line choices, starting with the one from Status",
+    show(await presets(p)) === show(["Currently reading (from Status)", "Just started", "My next read", "Reading update", "Picking this back up"]), show(await presets(p)));
+  await pick("#c-open", "start");
+  check("“Just started” takes the start day", (await topLine(p)) === "Just started · November 24", await topLine(p));
+  await pick("#c-open", "update");
+  check("“Reading update” says when it started", (await topLine(p)) === "Reading update · Started November 24", await topLine(p));
+  await pick("#c-open", "next");
+  check("“My next read” has no start date, which would contradict it", (await topLine(p)) === "My next read" && (await disabled("#c-open-date")), await topLine(p));
+  await pick("#c-open", "back");
+  check("nor does “Picking this back up”", (await topLine(p)) === "Picking this back up", await topLine(p));
+  await pick("#c-open", "auto");
+  await p.$eval("#c-open-date", i => i.click()); await cardReady(p);
+  check("“Show the date” off leaves just the status", (await topLine(p)) === "Currently reading", await topLine(p));
+  await p.$eval("#c-open-date", i => i.click()); await cardReady(p);
+  await pick("#c-open", "start");
+  await p.fill("#c-topline", "Day one!");
+  check("typing a top line makes the image unsaveable at once, until it's redrawn", await disabled("#card-dl"), "download still enabled");
+  await p.waitForTimeout(400); await cardReady(p);
+  check("and it's saveable again once redrawn", !(await disabled("#card-dl")), "still disabled");
+  check("a typed line replaces the chosen one", (await p.evaluate(() => window.__texts)).includes("DAY ONE!"), "");
+  await p.fill("#c-topline", ""); await p.waitForTimeout(400); await cardReady(p);
+  await fresh(); await p.$eval("input[name=csize][value=square]", i => i.click()); await cardReady(p);
+  check("clearing it brings back the chosen one", (await p.evaluate(() => window.__texts)).includes("JUST STARTED · NOVEMBER 24"), show((await p.evaluate(() => window.__texts)).slice(0, 3)));
+  await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
+  check("unticking “Reading status and date” greys out the choices", (await disabled("#c-open")) && (await disabled("#c-open-date")), "");
+  await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
+  check("the Include option is named “Reading status and date”", /Reading status and date/.test(await p.$eval("#c-inc", e => e.textContent)), "");
+
+  await openAnyCard(p, "Ear Series");
+  check("an audiobook in a series gets listening wording and “Continuing the series”",
+    show(await presets(p)) === show(["Currently listening (from Status)", "Just started", "My next listen", "Listening update", "Picking this back up", "Continuing the series"]), show(await presets(p)));
+  check("the choice starts over on the next card", (await p.$eval("#c-open", s => s.value)) === "auto" && (await p.$eval("#c-open-date", i => i.checked)), "");
+  const incOn = k => p.$eval("#c-inc-" + k, i => i.checked).catch(() => null);
+  check("rating starts off for a book being read, even for a reader who shows ratings", (await incOn("rating")) === false, String(await incOn("rating")));
+  check("series, narrator, publication year, and original language are offered, all off",
+    (await incOn("series")) === false && (await incOn("narrator")) === false && (await incOn("pubYear")) === false && (await incOn("origLang")) === false, "");
+  for (const k of ["series", "narrator", "pubYear", "origLang", "rating"]) { await p.$eval("#c-inc-" + k, i => i.click()); await cardReady(p); }
+  const tx = await p.evaluate(() => window.__texts.join(" | "));
+  check("they show as “Cat Saga · #2”, “Narrated by Ali Bell”, “Published 2018”, “Originally written in Chinese”",
+    /Cat Saga · #2/.test(tx) && /Narrated by Ali Bell/.test(tx) && /Published 2018/.test(tx) && /Originally written in Chinese/.test(tx), tx.slice(-300));
+  check("ticking rating on a book being read isn't remembered", await p.evaluate(() => JSON.parse(localStorage.getItem("wrapup:card-prefs")).inc.rating === true), "");
+  await openAnyCard(p, "Finished Dated");
+  check("so a finished book still starts with rating on", (await incOn("rating")) === true, String(await incOn("rating")));
+  check("a finished book's card has no top-line choices or date checkbox", !(await visible("#c-open")) && !(await visible("#c-open-date")), "");
+  check("and its top line is unchanged", (await topLine(p)) === `I read this in August ${yr}`, await topLine(p));
+  await openAnyCard(p, "Manga Three");
+  check("a manga volume is “Vol. 3”", /Moon Courier · Vol\. 3/.test(await p.$eval("#c-inc", e => e.textContent)), await p.$eval("#c-inc", e => e.textContent));
+  check("original language isn't offered when it's the language read in", !(await p.$("#c-inc-origLang")), "");
+
+  await openAnyCard(p, "Plain Start");
+  check("no label choice when the card has no words", !(await visible("#c-label")), "");
+  await p.$eval("input[name=cwords][value=excerpt]", i => i.click()); await cardReady(p);
+  await p.fill("#c-excerpt", "Anyone else reading this series?"); await p.waitForTimeout(500); await cardReady(p);
+  check("with words, a label can be chosen, starting at No label", (await visible("#c-label")) && (await p.$eval("#c-label", s => s.value)) === "", "");
+  await fresh(); await pick("#c-label", "Read with me");
+  check("the label is drawn above the words", (await p.evaluate(() => window.__texts)).includes("READ WITH ME"), show(await p.evaluate(() => window.__texts)));
+  await pick("#c-label", "own");
+  await p.fill("#c-label-own", "Buddy read"); await p.waitForTimeout(400); await cardReady(p);
+  check("“Your own…” takes a typed label", (await p.evaluate(() => window.__texts)).includes("BUDDY READ"), "");
+  for (const lay of ["feature", "long", "standard"]) {
+    await fresh(); await p.$eval(`input[name=clayout][value=${lay}]`, i => i.click()); await cardReady(p);
+    check(`and shows in ${lay}, where the card can still be saved`, (await p.evaluate(() => window.__texts)).includes("BUDDY READ") && !(await disabled("#card-dl")), await p.$eval("#card-status", e => e.textContent));
+  }
+  await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
+  await fresh(); await p.$eval("input[name=clayout][value=standard]", i => i.click()); await cardReady(p);
+  check("words about a book being read never get “My review” as a top line", !(await p.evaluate(() => window.__texts)).includes("MY REVIEW"), "");
+  await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
+  await openAnyCard(p, "Has Thoughts");
+  check("the label starts over on the next card", (await p.$eval("#c-label", s => s.value)) === "", "");
+  await openAnyCard(p, "Finished Words");
+  check("a finished book with words has no label choice", !(await visible("#c-label")), "");
+  await fresh(); await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
+  check("and still gets “My review” when its date is off", (await p.evaluate(() => window.__texts)).includes("MY REVIEW"), show(await p.evaluate(() => window.__texts)));
+  await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
+  await ctx2.close();
+
   console.log("\nThe sample books");
   p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await p.route(/^https?:\/\//, r => r.abort());

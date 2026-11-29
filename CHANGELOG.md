@@ -4,6 +4,22 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.5.0 — 2026-11-28
+
+Book cards for sharing a book you're reading. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and cards for finished books look as they did.
+
+### Added
+- **Top line choices for a book in progress.** Besides the line from Status, a card can say **Just started** (with the day you started), **My next read**, **Reading update**, **Picking this back up**, or, for a book in a series, **Continuing the series**. An audiobook gets **My next listen** and **Listening update**. Nothing is chosen for you: the card starts with the line from Status every time. "My next read" and "Picking this back up" leave the start date off, since it would contradict them. A line you type still replaces any of these, and clearing it brings the choice back. The choice isn't saved and starts over on the next card.
+- **Show the date**, for a book in progress with a start date or a dated DNF, turns the date off and keeps the status.
+- **Label above the text**, for a book in progress whose card has words: **Why I'm reading it**, **What I'm hoping for**, **Reading project**, **First impressions**, **Read with me**, or your own. It's drawn in small capitals just above your words, in every layout, and isn't saved.
+- **New Include options:** **Series** ("Cat Saga · #2", or "Vol. 3" for manga and comics), **Narrator**, **Publication year**, and **Original language** (offered only when it differs from the language you read it in). Each is offered only when the sheet has it, and all start off.
+
+### Changed
+- **When I read it** is now **Reading status and date**, and is offered for every book in progress and every DNF, dated or not. An undated DNF's top line is "DNF."
+- For a book in progress, **rating and matrix scores start off** on every card, and turning them on there isn't remembered. Finished books keep your usual choice.
+- Words on a card for a book in progress no longer get "My review" as a top line.
+- **While you type** in the card dialog (or your handle in the share dialog), Download, Copy, and Share are greyed out until the image catches up, so they never save an image from before your last keystroke.
+
 ## 1.4.0 — 2026-11-28
 
 Book cards for books you haven't finished. Your sheet, saved choices, and the `SETTINGS` block are unchanged.

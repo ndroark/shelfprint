@@ -2124,7 +2124,10 @@ body.dragging .wrap {
           <p class="hint" id="c-res-note" hidden></p>
         </div>
         <div class="card-panel"><p class="card-sect">Content</p>
-          <label class="c-field" for="c-topline">Top line <span class="muted">(this card only)</span></label>
+          <div id="c-open-f" hidden><label class="c-field" for="c-open">Top line</label>
+            <select id="c-open" class="handle-in"></select></div>
+          <label class="check" id="c-open-date-f" hidden><input type="checkbox" id="c-open-date" checked>Show the date</label>
+          <label class="c-field" for="c-topline"><span id="c-topline-l">Top line</span> <span class="muted">(this card only)</span></label>
           <input id="c-topline" class="handle-in" type="text" maxlength="40" placeholder="Optional, e.g. Halfway through">
           <div id="c-words-f"><fieldset><legend>Text to share</legend><div class="seg">
             <label id="c-asis-l"><input type="radio" name="cwords" value="full">As written</label><label><input type="radio" name="cwords" value="excerpt"><span id="c-edit-l">Edit for card</span></label><label><input type="radio" name="cwords" value="none">None</label></div></fieldset>
@@ -2135,6 +2138,9 @@ body.dragging .wrap {
             <fieldset><legend>Present as</legend><div class="seg">
               <label><input type="radio" name="ckind" value="review">Review</label><label><input type="radio" name="ckind" value="quote">Quotation</label><label><input type="radio" name="ckind" value="mixed">Mixed</label></div></fieldset>
             <p class="hint" id="c-kind-why"></p>
+            <div id="c-label-f" hidden><label class="c-field" for="c-label">Label above the text <span class="muted">(this card only)</span></label>
+              <select id="c-label" class="handle-in"></select>
+              <input id="c-label-own" class="handle-in" type="text" maxlength="30" placeholder="Your label" aria-label="Your label" hidden style="margin-top:6px"></div>
             <div id="c-attr-f" hidden><label class="c-field">Quotation author <input id="c-attr-who" class="handle-in" type="text" spellcheck="false"></label>
               <label class="c-field">Source work <input id="c-attr-from" class="handle-in" type="text" spellcheck="false"></label></div>
           </div>
@@ -2234,7 +2240,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.4.0"; // see CHANGELOG.md
+  const VERSION = "1.5.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -6883,6 +6889,8 @@ body.dragging .wrap {
     let ht;
     h.addEventListener("input", () => {
       store.set(KEYS.handle, h.value);
+      SHARE_BLOB = null;
+      setShareBusy(true); // out of date until the redraw, like the card dialog
       clearTimeout(ht);
       ht = setTimeout(drawShare, 250);
     });
@@ -6938,9 +6946,11 @@ body.dragging .wrap {
   }
   // prettier-ignore
   const CARD_INC=[   // [key, label, available for this book?]   defaults: see cardPrefs()
-  ["art",b=>["Art by",artBy(b)],b=>!!artBy(b)],["rating","Rating",b=>b.rating!=null],["sub",b=>["Sub-genres",cardSubs(b).join(", ")],b=>cardSubs(b).length>0],["genre",b=>["Genre",b.genre],b=>!!b.genre],["date","When I read it",b=>cardKicker(b)!=null,"no date in your sheet"],
+  ["art",b=>["Art by",artBy(b)],b=>!!artBy(b)],["rating","Rating",b=>b.rating!=null],["sub",b=>["Sub-genres",cardSubs(b).join(", ")],b=>cardSubs(b).length>0],["genre",b=>["Genre",b.genre],b=>!!b.genre],["date","Reading status and date",b=>cardKicker(b)!=null,"no date in your sheet"],["series",b=>["Series",cardSeries(b)],b=>!!b.series],
   ["isNew",b=>newAuthorLabel(b),b=>b.isNew],["reread","Reread",b=>b.reread],["matrix","Matrix scores",b=>b.hasMatrix],
-  ["length","Format and length",b=>!!(b.format||b.pages||b.audio)],["tags","Tags",b=>b.tags.length>0]];
+  ["length","Format and length",b=>!!(b.format||b.pages||b.audio)],["narrator",b=>["Narrator",b.narrator],b=>!!b.narrator],
+  ["pubYear",b=>["Publication year",b.pubYear],b=>b.pubYear!=null],["origLang",b=>["Original language",b.origLang],b=>cardOrigLang(b)],
+  ["tags","Tags",b=>b.tags.length>0]];
   // Sub-genres without any that just repeat the Genre, so a card never says "Fiction · Fiction"
   const cardSubs = b => subsOf(b).filter(x => x.toLowerCase() !== String(b.genre || "").toLowerCase());
   /* Genre and Sub-genres follow each book, not the last card: sub-genres when it has them, otherwise genre */
@@ -6986,12 +6996,21 @@ body.dragging .wrap {
   }
   /* Include options added later, with their defaults. They're kept out of cardPrefs() so a reader's saved choices
    stay as they were until they tick or untick one: "Art by" appears only on manga and comics cards. */
-  const CARD_INC_LATER = { art: true };
+  const CARD_INC_LATER = { art: true, series: false, narrator: false, pubYear: false, origLang: false };
+  /* A book still being read starts with these off, whatever was chosen for the last card, and choosing them on its card
+   isn't remembered: a score on an unfinished book is the reader's to show on purpose. */
+  const CARD_IN_PROGRESS_OFF = ["rating", "matrix"];
   function saveCardPrefs() {
     const inc = {};
     CARD_INC.forEach(([k]) => {
       const el = $("#c-inc-" + k);
-      if (el && !el.disabled && !CARD_PER_BOOK[k]) inc[k] = el.checked;
+      if (
+        el &&
+        !el.disabled &&
+        !CARD_PER_BOOK[k] &&
+        !(inProgress(CARD?.b) && CARD_IN_PROGRESS_OFF.includes(k))
+      )
+        inc[k] = el.checked;
     });
     const old = cardPrefs();
     store.set(
@@ -7028,17 +7047,53 @@ body.dragging .wrap {
   // "November 24", with the year when it isn't this year
   const cardDay = d =>
     `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== new Date().getFullYear() ? ", " + d.getFullYear() : ""}`;
-  /* The line at the top of a book card, from Status and the dates: where the book stands, and when. Null when the
-   sheet says neither. A book in progress names its start date, when there is one, since it has no end date. */
-  function cardKicker(b) {
-    const when = cardKickerDate(b),
-      started = b.start ? ` · Started ${cardDay(b.start)}` : "";
-    if (b.status === "Reading")
-      return (b.kind === "audio" ? "Currently listening" : "Currently reading") + started;
-    if (b.status === "Paused") return "Temporarily set aside" + started;
-    if (!when) return null;
-    return b.status === "DNF" ? `DNF · ${when}` : `I read this in ${when}`;
+  const inProgress = b => !!b && (b.status === "Reading" || b.status === "Paused");
+  /* Top lines a reader can pick for a book still being read: [key, heading, date]. The first is the one Status gives.
+   None is chosen for the reader: "Just started" is never said just because Status is Reading. A date is "started"
+   ("Started November 24"), "day" ("November 24"), or "" for a heading that a start date would contradict. */
+  function cardOpeners(b) {
+    const ear = b.kind === "audio";
+    return [
+      [
+        "auto",
+        b.status === "Paused" ? "Temporarily set aside" : ear ? "Currently listening" : "Currently reading",
+        "started"
+      ],
+      ["start", "Just started", "day"],
+      ["next", ear ? "My next listen" : "My next read", ""],
+      ["update", ear ? "Listening update" : "Reading update", "started"],
+      ["back", "Picking this back up", ""],
+      ...(b.series ? [["series", "Continuing the series", "started"]] : [])
+    ];
   }
+  /* The line at the top of a book card, from Status and the dates, as a heading and a date kept apart: where the book
+   stands, and when. Null when the sheet says neither. A book in progress names its start date, when there is one,
+   since it has no end date; an undated DNF still says "DNF". */
+  function cardKicker(b, opener = "auto", withDate = true) {
+    if (inProgress(b)) {
+      const o = cardOpeners(b).find(x => x[0] === opener) || cardOpeners(b)[0],
+        day = withDate && b.start && o[2] ? cardDay(b.start) : "";
+      return { head: o[1], date: day ? (o[2] === "started" ? `Started ${day}` : day) : "" };
+    }
+    const when = cardKickerDate(b);
+    if (b.status === "DNF") return { head: "DNF", date: withDate && when ? when : "" };
+    return when ? { head: `I read this in ${when}`, date: "" } : null;
+  }
+  const kickerText = k => (k ? k.head + (k.date ? ` · ${k.date}` : "") : "");
+  // where a book stands in its series, as the sheet records it: "Vol." for manga and comics, as the page counts them
+  const cardSeries = b =>
+    b.seriesNum != null ? `${b.series} · ${b.comics ? "Vol. " : "#"}${b.seriesNum}` : b.series;
+  // the original language is worth a mention only when it isn't the language the book was read in
+  const cardOrigLang = b =>
+    !!b.origLang && (!b.langRead || b.origLang.trim().toLowerCase() !== b.langRead.trim().toLowerCase());
+  // Labels a reader can put above their words on a card for a book still being read (never chosen for them)
+  const CARD_LABELS = [
+    "Why I’m reading it",
+    "What I’m hoping for",
+    "Reading project",
+    "First impressions",
+    "Read with me"
+  ];
   /* The text's kind starts from its quotation marks: all of it in quotation marks is a quotation; a quoted passage
    inside other words is mixed; otherwise a review. The reader can change it either way. */
   function textKind(t) {
@@ -7403,6 +7458,18 @@ body.dragging .wrap {
       ctx.fillStyle = th.muted;
       spacedText(ctx, t, PAD, topY + 24);
     }
+    // The reader's label above their words ("First impressions"), in small spaced capitals in the accent colour
+    const LABEL_H = 52;
+    function noteLabel(frame, text, x, y, centered = false) {
+      const { ctx, th } = frame,
+        t = text.toUpperCase();
+      ctx.font = `600 22px ${SANS}`;
+      ctx.fillStyle = th.accent;
+      ctx.textAlign = "left";
+      // centered over centered words (Cover feature); the spacing after the last letter isn't counted
+      if (centered) x = (WIDTH - (withLetterSpacing(ctx, 4, () => ctx.measureText(t).width) - 4)) / 2;
+      spacedText(ctx, t, x, y + 22, 4);
+    }
     // the book beside its cover: title, author, rating, facts. Returns the cover and the bottom of the text.
     function drawTop(frame, opts, top) {
       const { ctx, th } = frame,
@@ -7557,7 +7624,7 @@ body.dragging .wrap {
           authorLines.length * 40 +
           (opts.rating != null ? 62 : 0) +
           (factLines.length ? 18 + factLines.length * 40 : 0) +
-          (note ? 36 + height(note.L, note.s, 1.25) : 0) +
+          (note ? 36 + height(note.L, note.s, 1.25) + (opts.label ? LABEL_H : 0) : 0) +
           (isQuote ? 70 : 0) +
           (attr ? 14 + attr.length * ATTR_LINE_H : 0);
         const img = opts.img,
@@ -7610,6 +7677,10 @@ body.dragging .wrap {
         ctx.textAlign = "left";
         if (note) {
           y += 36;
+          if (opts.label) {
+            noteLabel(frame, opts.label, PAD + 40, y, true);
+            y += LABEL_H;
+          }
           if (isQuote) {
             ctx.textAlign = "center";
             ctx.font = `400 150px ${SERIF}`;
@@ -7644,36 +7715,41 @@ body.dragging .wrap {
           used = Math.max(used, e);
           return e;
         };
-        if (opts.text && h > 0) {
+        const lab = opts.label ? LABEL_H : 0; // room for the reader's label, just above their words
+        if (opts.text && h - lab > 0) {
           const mode = modeOf(opts),
             wd = runs(opts.text, mode);
           if (opts.kind === "quote") {
             const ind = 84,
               attr = quoteCredit(ctx, opts, w - ind),
               ah = attr ? 14 + attr.length * ATTR_LINE_H : 0;
-            const f = fit(ctx, wd, w - ind, h - ah - 20, 44, 34, 1.42);
+            const f = fit(ctx, wd, w - ind, h - lab - ah - 20, 44, 34, 1.42);
             if (!f) why.add("text");
             else {
               size = f.s;
+              if (lab) noteLabel(frame, opts.label, PAD, wt);
               ctx.font = `400 170px ${SERIF}`;
               ctx.fillStyle = th.accent;
-              ctx.fillText("“", PAD - 10, wt + 112);
-              const yy = draw(ctx, f.L, PAD + ind, wt + 8, f.s, 1.42, th.ink);
+              ctx.fillText("“", PAD - 10, wt + lab + 112);
+              const yy = draw(ctx, f.L, PAD + ind, wt + lab + 8, f.s, 1.42, th.ink);
               if (attr) used = Math.max(used, drawAttr(ctx, attr, PAD + ind, yy + 14, th.sec));
             }
           } else if (mode === "review" && !/\n/.test(opts.text) && opts.text.split(/\s+/).length <= 30) {
-            const f = fit(ctx, wd, w, h, 68, 50, 1.22);
+            const f = fit(ctx, wd, w, h - lab, 68, 50, 1.22);
             if (!f) why.add("text");
             else {
               size = f.s;
-              draw(ctx, f.L, PAD, wt + (h - height(f.L, f.s, 1.22)) / 2, f.s, 1.22, th.ink);
+              const ty = wt + lab + (h - lab - height(f.L, f.s, 1.22)) / 2;
+              if (lab) noteLabel(frame, opts.label, PAD, ty - lab);
+              draw(ctx, f.L, PAD, ty, f.s, 1.22, th.ink);
             }
           } else {
-            const f = fit(ctx, wd, w, h, 46, 34, 1.45);
+            const f = fit(ctx, wd, w, h - lab, 46, 34, 1.45);
             if (!f) why.add("text");
             else {
               size = f.s;
-              draw(ctx, f.L, PAD, wt, f.s, 1.45, th.ink);
+              if (lab) noteLabel(frame, opts.label, PAD, wt);
+              draw(ctx, f.L, PAD, wt + lab, f.s, 1.45, th.ink);
             }
           }
         } else if (opts.text) why.add("text");
@@ -7746,7 +7822,8 @@ body.dragging .wrap {
         lh = 1.46;
       // where text can go on each card
       const top = drawTop(frame, opts, topY + 76),
-        first = footY - 68 - (Math.max(top.coverBox.y + top.coverBox.h, top.y) + 64);
+        first =
+          footY - 68 - (Math.max(top.coverBox.y + top.coverBox.h, top.y) + 64) - (opts.label ? LABEL_H : 0);
       ctx.font = `600 24px ${SANS}`;
       const ck = withLetterSpacing(ctx, 5, () =>
         wrap(ctx, `${b.short.toUpperCase()}  ·  CONTINUED`, WIDTH - 2 * PAD - 40)
@@ -7955,6 +8032,10 @@ body.dragging .wrap {
           kicker(frame, opts.kicker);
           const t = drawTop(frame, opts, topY + 76);
           y = Math.max(t.coverBox.y + t.coverBox.h, t.y) + 64;
+          if (opts.label) {
+            noteLabel(frame, opts.label, PAD, y);
+            y += LABEL_H;
+          }
           if (opts.kind === "quote") {
             ctx.font = `400 170px ${SERIF}`;
             ctx.fillStyle = th.accent;
@@ -7987,6 +8068,11 @@ body.dragging .wrap {
     return { render: (cv, opts) => (opts.layout === "long" ? renderLong(opts) : renderCard(cv, opts)) };
   })();
 
+  // the label chosen for the reader's words, or the one they typed
+  function cardLabel() {
+    const v = $("#c-label").value;
+    return v === "own" ? $("#c-label-own").value.trim() : v;
+  }
   function cardText() {
     if (!CARD) return "";
     const w = radioVal("cwords");
@@ -8018,6 +8104,23 @@ body.dragging .wrap {
     $("#c-credit").checked = p.credit;
     $("#c-handle").value = savedHandle();
     $("#c-topline").value = ""; // never saved, and never carried to the next card
+    // what this card says about a book still being read: chosen for each card, never saved
+    const going = inProgress(b);
+    $("#c-open-f").hidden = !going;
+    $("#c-open").innerHTML = going
+      ? cardOpeners(b)
+          .map(([k, h]) => `<option value="${k}">${esc(h)}${k === "auto" ? " (from Status)" : ""}</option>`)
+          .join("")
+      : "";
+    $("#c-open").value = going ? "auto" : "";
+    $("#c-open-date").checked = true;
+    $("#c-open-date-f").hidden = !((going && b.start) || (b.status === "DNF" && cardKickerDate(b)));
+    $("#c-topline-l").textContent = going ? "Or type your own" : "Top line";
+    $("#c-label").innerHTML = [["", "No label"], ...CARD_LABELS.map(l => [l, l]), ["own", "Your own…"]]
+      .map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`)
+      .join("");
+    $("#c-label").value = "";
+    $("#c-label-own").value = "";
     const has = !!b.thoughts.trim();
     $("#c-words-f").hidden = false;
     $("#c-asis-l").hidden = !has;
@@ -8036,7 +8139,11 @@ body.dragging .wrap {
       .map(([k, lab, av, why]) => {
         const ok = av(b),
           l = typeof lab === "function" ? lab(b) : lab,
-          on = CARD_PER_BOOK[k] ? CARD_PER_BOOK[k](b) : (p.inc[k] ?? CARD_INC_LATER[k]);
+          on = CARD_PER_BOOK[k]
+            ? CARD_PER_BOOK[k](b)
+            : inProgress(b) && CARD_IN_PROGRESS_OFF.includes(k)
+              ? false
+              : (p.inc[k] ?? CARD_INC_LATER[k]);
         const text = Array.isArray(l) ? `${esc(l[0])}: <span class="val">${esc(l[1])}</span>` : esc(l);
         return (
           `<label class="check${ok ? "" : " off"}"><input type="checkbox" id="c-inc-${k}"${ok && on ? " checked" : ""}${ok ? "" : " disabled"}>${text}${ok ? "" : ` <span class="val">(${why})</span>`}</label>` +
@@ -8132,21 +8239,45 @@ body.dragging .wrap {
         ? "Standard, because there’s writing to show."
         : "Cover feature, because there’s no text on this card.";
   }
+  /* The top-line choices follow "Reading status and date": greyed out when it's off. "Show the date" is greyed out for
+   a heading that takes no date. The label is offered when a book still being read has words on its card. */
+  function syncCardOpener() {
+    if (!CARD) return;
+    const b = CARD.b,
+      on = !!$("#c-inc-date")?.checked,
+      o = cardOpeners(b).find(x => x[0] === $("#c-open").value);
+    $("#c-open").disabled = !on;
+    const d = $("#c-open-date");
+    d.disabled = !on || (inProgress(b) && !!o && !o[2]);
+    d.closest("label").classList.toggle("off", d.disabled);
+    $("#c-label-f").hidden = !(inProgress(b) && cardText());
+    $("#c-label-own").hidden = $("#c-label").value !== "own";
+  }
   // bring every control in the card dialog in line with the text and the choices made so far
   function syncCard() {
     syncCardKind();
     syncCardLayout();
     syncCardStandardOnly();
     syncCardRevert();
+    syncCardOpener();
     const n = $("#c-res-note");
     n.hidden = imageScale() < 2;
     n.textContent = n.hidden ? "" : DOUBLE_NOTE;
   }
   const CARD_BUTTONS = ["#card-dl", "#card-copy", "#card-native", "#card-zip"];
   const setCardBusy = on => CARD_BUTTONS.forEach(s => ($(s).disabled = on));
+  /* Typing waits a moment before the card is redrawn. Until then the image on screen is out of date, so it can't be
+   saved, copied, or shared: the buttons come back when the redraw is done. */
+  function cardStale() {
+    if (!CARD) return;
+    CARD.blob = null;
+    CARD.blobs = null;
+    setCardBusy(true);
+  }
   const LONG_WHY = "Long-form, because the text doesn’t fit on one card.";
   async function drawCard() {
     if (!CARD) return;
+    syncCardOpener();
     const b = CARD.b,
       token = (drawCard.token = (drawCard.token || 0) + 1);
     setCardBusy(true);
@@ -8168,12 +8299,16 @@ body.dragging .wrap {
     };
     const facts = [
       [inc("genre") && b.genre, inc("sub") && cardSubs(b).join(", ")].filter(Boolean).join(" · "),
+      inc("series") && cardSeries(b),
       inc("isNew") && newAuthorLabel(b),
       inc("reread") && "Reread",
       inc("length") &&
         [b.format, b.audio ? `${fmt1(b.audio)} hours` : b.pages ? `${b.pages.toLocaleString()} pages` : ""]
           .filter(Boolean)
           .join(", "),
+      inc("narrator") && `Narrated by ${b.narrator}`,
+      inc("pubYear") && `Published ${b.pubYear}`,
+      inc("origLang") && `Originally written in ${b.origLang}`,
       ...CARD_PERSONAL.filter(([k]) => $("#c-p-" + k)?.checked).map(([k, lab]) =>
         k === "rec" ? `Recommended by ${b[k]}` : `${lab}: ${b[k]}`
       )
@@ -8181,10 +8316,12 @@ body.dragging .wrap {
     const t = cardText(),
       kind = radioVal("ckind"),
       text = kind === "quote" ? unquote(t) : t;
-    const auto = cardKicker(b),
+    const parts = inc("date") ? cardKicker(b, $("#c-open").value || "auto", $("#c-open-date").checked) : null,
+      auto = kickerText(parts),
       own = $("#c-topline").value.trim(), // typed for this card: replaces the line, whatever Include says
-      kicker = own || (inc("date") && auto ? auto : t && kind !== "quote" ? "My review" : "");
-    $("#c-topline").placeholder = inc("date") && auto ? auto : "Optional, e.g. Halfway through";
+      // "My review" only for a finished book: words about a book still being read aren't a review
+      kicker = own || auto || (t && kind !== "quote" && !inProgress(b) ? "My review" : "");
+    $("#c-topline").placeholder = auto || "Optional, e.g. Halfway through";
     const opts = {
       b,
       img,
@@ -8192,6 +8329,8 @@ body.dragging .wrap {
       look: radioVal("clook"),
       layout: radioVal("clayout"),
       kicker,
+      kickerParts: own ? { head: own, date: "" } : parts, // the heading and date apart, for layouts that set them apart
+      label: inProgress(b) && t ? cardLabel() : "",
       facts,
       byline: [b.author, ...(inc("art") ? [`Art by ${artBy(b)}`] : [])], // the author, and the artist when chosen
       rating: inc("rating") ? b.rating : null,
@@ -8372,6 +8511,7 @@ body.dragging .wrap {
     $("#c-excerpt").addEventListener("input", () => {
       CARD_EXCERPTS.set(bookKey(CARD.b), $("#c-excerpt").value);
       syncCardRevert();
+      cardStale();
       clearTimeout(et);
       et = setTimeout(() => {
         syncCardKind();
@@ -8406,20 +8546,26 @@ body.dragging .wrap {
     let at;
     ["#c-attr-who", "#c-attr-from"].forEach(s =>
       $(s).addEventListener("input", () => {
+        cardStale();
         clearTimeout(at);
         at = setTimeout(drawCard, 250);
       })
     );
     let tt;
-    $("#c-topline").addEventListener("input", () => {
-      clearTimeout(tt);
-      tt = setTimeout(drawCard, 250);
-    });
+    ["#c-topline", "#c-label-own"].forEach(s =>
+      $(s).addEventListener("input", () => {
+        cardStale();
+        clearTimeout(tt);
+        tt = setTimeout(drawCard, 250);
+      })
+    );
+    ["#c-open", "#c-open-date", "#c-label"].forEach(s => $(s).addEventListener("change", drawCard));
     let ht;
     $("#c-handle").addEventListener("input", () => {
       store.set(KEYS.handle, $("#c-handle").value);
       const sh = $("#s-handle");
       if (sh) sh.value = $("#c-handle").value;
+      cardStale();
       clearTimeout(ht);
       ht = setTimeout(drawCard, 250);
     });
