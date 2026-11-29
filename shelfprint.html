@@ -7840,16 +7840,23 @@ body.dragging .wrap {
         const boxH = Math.max(why.has("feature") ? MIN_FEATURE_COVER : 1, Math.min(story ? 980 : 760, room));
         let coverBox, y0;
         if (opts.prev) {
-          /* An earlier book in the series: its cover smaller, to the left, with "Previously read" (and its rating, if
-           chosen) beneath, then an arrow to this book's cover. Both are bottom-aligned with the captions in view. */
+          /* An earlier book in the series: its cover smaller, to the left, with its place in the series (when the sheet
+           has a Series #) and "Previously read" beneath, and its rating if chosen, then an arrow to this book's cover.
+           Both are bottom-aligned with the captions in view. The caption takes two lines if one would reach the
+           cover beside it. */
           const pv = opts.prev,
             pimg = pv.img,
             piw = pimg ? pimg.naturalWidth || pimg.width : 2,
             pih = pimg ? pimg.naturalHeight || pimg.height : 3,
             ratio = 0.62,
             gap = 96,
-            capH = 40 + (pv.rating != null ? 46 : 0);
-          const H = Math.min(boxH, (cw - gap) / ((ratio * piw) / pih + iw / ih)),
+            capOne = pv.place ? `${pv.place} · Previously read` : "Previously read";
+          const H0 = Math.min(boxH, (cw - gap) / ((ratio * piw) / pih + iw / ih));
+          ctx.font = `400 24px ${SANS}`;
+          const two = !!pv.place && ctx.measureText(capOne).width > (piw * H0 * ratio) / pih + 2 * gap - 24,
+            capL = two ? [pv.place, "Previously read"] : [capOne],
+            capH = 40 + (capL.length - 1) * 30 + (pv.rating != null ? 46 : 0);
+          const H = H0,
             hp = H * ratio,
             wp = (piw * hp) / pih,
             wc = (iw * H) / ih;
@@ -7867,7 +7874,7 @@ body.dragging .wrap {
           const cx = pBox.x + pBox.w / 2;
           ctx.font = `400 24px ${SANS}`;
           ctx.fillStyle = th.sec;
-          ctx.fillText("Previously read", cx, pBox.y + pBox.h + 18 + 26);
+          capL.forEach((l, k) => ctx.fillText(l, cx, pBox.y + pBox.h + 18 + 26 + k * 30));
           ctx.textAlign = "left";
           if (pv.rating != null) {
             const ds = 24,
@@ -7875,7 +7882,7 @@ body.dragging .wrap {
               lab = `${fmtR(pv.rating)}/5`,
               tw = ctx.measureText(lab).width,
               dx = cx - (dw + 10 + tw) / 2,
-              dy = pBox.y + pBox.h + 18 + 40;
+              dy = pBox.y + pBox.h + 18 + 40 + (capL.length - 1) * 30;
             diamonds(ctx, pv.rating, dx, dy + 20, ds, th.accent);
             ctx.fillStyle = th.sec;
             ctx.fillText(lab, dx + dw + 10, dy + 30);
@@ -8711,7 +8718,12 @@ body.dragging .wrap {
         progress: inProgress(b) ? cardProgress() : null,
         prev:
           pv && lay === "feature" && !ov.noPrev
-            ? { b: pv, img: pvImg, rating: $("#c-prev-rating").checked ? pv.rating : null }
+            ? {
+                b: pv,
+                img: pvImg,
+                place: seriesPlace(pv),
+                rating: $("#c-prev-rating").checked ? pv.rating : null
+              }
             : null,
         facts,
         byline: [b.author, ...(inc("art") ? [`Art by ${artBy(b)}`] : [])], // the author, and the artist when chosen
