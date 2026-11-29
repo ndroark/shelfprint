@@ -2113,8 +2113,10 @@ body.dragging .wrap {
       </div>
       <div class="card-opts">
         <div class="card-panel"><p class="card-sect">Layout</p>
-          <div class="seg" id="c-layout"><label><input type="radio" name="clayout" value="standard">Standard</label><label><input type="radio" name="clayout" value="feature">Cover feature</label><label id="c-layout-announce" hidden><input type="radio" name="clayout" value="announce">Announcement</label><label><input type="radio" name="clayout" value="long">Long-form</label></div>
+          <div class="seg" id="c-layout"><label><input type="radio" name="clayout" value="standard">Standard</label><label><input type="radio" name="clayout" value="feature">Cover feature</label><label><input type="radio" name="clayout" value="long">Long-form</label></div>
           <p class="hint" id="c-layout-why"></p>
+          <fieldset><legend>Top line style</legend><div class="seg">
+            <label><input type="radio" name="cstyle" value="small">Small</label><label><input type="radio" name="cstyle" value="headline">Headline</label></div></fieldset>
           <fieldset><legend>Size</legend><div class="seg">
             <label><input type="radio" name="csize" value="portrait">Post 4:5</label><label><input type="radio" name="csize" value="square">Square</label><label><input type="radio" name="csize" value="story">Story 9:16</label></div></fieldset>
           <fieldset><legend>Look</legend><div class="seg">
@@ -6980,6 +6982,7 @@ body.dragging .wrap {
       look: "light",
       credit: true,
       hires: false,
+      topStyle: { done: "small", going: "headline" }, // remembered apart: finished books, and books still being read
       inc: {
         rating: true,
         genre: true,
@@ -6992,7 +6995,12 @@ body.dragging .wrap {
       }
     };
     const s = store.json(KEYS.cardPrefs, {});
-    return { ...d, ...s, inc: { ...d.inc, ...(s.inc || {}) } };
+    return {
+      ...d,
+      ...s,
+      inc: { ...d.inc, ...(s.inc || {}) },
+      topStyle: { ...d.topStyle, ...(s.topStyle || {}) }
+    };
   }
   /* Include options added later, with their defaults. They're kept out of cardPrefs() so a reader's saved choices
    stay as they were until they tick or untick one: "Art by" appears only on manga and comics cards. */
@@ -7020,6 +7028,7 @@ body.dragging .wrap {
         look: radioVal("clook"),
         credit: $("#c-credit").checked,
         hires: old.hires,
+        topStyle: old.topStyle,
         inc: { ...old.inc, ...inc }
       })
     );
@@ -7470,13 +7479,16 @@ body.dragging .wrap {
       if (centered) x = (WIDTH - (withLetterSpacing(ctx, 4, () => ctx.measureText(t).width) - 4)) / 2;
       spacedText(ctx, t, x, y + 22, 4);
     }
-    /* Announcement: the top line as a headline in the serif, at most two lines, with its date in smaller type beneath.
+    /* Headline style: the top line large, in the serif, at most two lines, with its date in smaller type beneath.
      Returns the bottom of the block. Square gets a smaller headline, to leave the book its room. */
     function headline(frame, parts, y, centered, size) {
       const { ctx, th } = frame,
         cw = WIDTH - 2 * PAD,
         x = centered ? WIDTH / 2 : PAD,
-        f = titleLines(ctx, parts.head, cw, size === "square" ? 64 : 88, 40, 2),
+        big = size === "square" ? 64 : 88,
+        // one line if it fits at a size close to full, so a long line doesn't leave a word alone on the second
+        one = titleLines(ctx, parts.head, cw, big, Math.round(big * 0.7), 1),
+        f = one.L.length === 1 ? one : titleLines(ctx, parts.head, cw, big, 40, 2),
         lh = f.s * 1.08;
       ctx.textAlign = centered ? "center" : "left";
       ctx.fillStyle = th.ink;
@@ -7492,8 +7504,33 @@ body.dragging .wrap {
       ctx.textAlign = "left";
       return y;
     }
-    // the cover beside the book in an Announcement with words: a little larger than Standard's, for each size
-    const ANNOUNCE_COVER = { square: [200, 300], portrait: [310, 465], story: [360, 540] };
+    // With a headline, the cover beside the book is a little larger than with a small top line, for each size
+    const HEADLINE_COVER = { square: [200, 300], portrait: [310, 465], story: [360, 540] };
+    // the top line as a headline, when that style is chosen and there's a top line to show
+    const headParts = opts =>
+      opts.headline && opts.kickerParts && opts.kickerParts.head ? opts.kickerParts : null;
+    /* The top of every single card and the first Long-form card: the small top line, or the headline (centered in
+     Cover feature). Returns where the book starts. A headline moves with a block that's centered (dy). */
+    function cardTop(frame, opts) {
+      const hp = headParts(opts);
+      if (!hp) {
+        kicker(frame, opts.kicker);
+        return frame.topY + 76;
+      }
+      return headline(frame, hp, frame.topY + (opts.dy || 0), opts.layout === "feature", opts.size) + 48;
+    }
+    // the book beside its cover, larger with a headline; and with a headline, a thin rule between the book and the words
+    function bookBlock(frame, opts, top, withRule) {
+      const hp = headParts(opts),
+        t = hp ? drawTop(frame, opts, top, ...HEADLINE_COVER[opts.size]) : drawTop(frame, opts, top),
+        bottom = Math.max(t.coverBox.y + t.coverBox.h, t.y);
+      if (hp && withRule) {
+        frame.ctx.fillStyle = frame.th.rule;
+        frame.ctx.fillRect(PAD, bottom + 44, WIDTH - 2 * PAD, 2);
+        return { ...t, wt: bottom + 90 };
+      }
+      return { ...t, wt: bottom + 64 };
+    }
     // the book beside its cover: title, author, rating, facts. Returns the cover and the bottom of the text.
     function drawTop(frame, opts, top, cw = 300, ch = 450) {
       const { ctx, th } = frame,
@@ -7558,7 +7595,7 @@ body.dragging .wrap {
           band -= cr.rows.length * 46 + (cr.rows.length - 1) * 10;
           ctx.font = `400 26px ${SANS}`;
           cr.rows.forEach((row, ri) => {
-            // centered under centered text (an Announcement without words), otherwise from the left margin
+            // centered under centered text (Cover feature), otherwise from the left margin
             const last = row[row.length - 1],
               off = centered && last ? (WIDTH - 2 * PAD - (last[1] + last[2])) / 2 : 0;
             row.forEach(([t, x, w]) => {
@@ -7618,10 +7655,8 @@ body.dragging .wrap {
       const frame = openFrame(cv, opts),
         { ctx, th, topY, footY, story } = frame,
         b = opts.b,
-        announce = opts.layout === "announce",
-        // an Announcement without words is laid out like Cover feature, with words like Standard
-        feature = opts.layout === "feature" || (announce && !opts.text);
-      if (!announce) kicker(frame, opts.kicker);
+        feature = opts.layout === "feature",
+        hp = headParts(opts);
       const why = new Set();
       let used = 0,
         bandTop = 0,
@@ -7629,21 +7664,16 @@ body.dragging .wrap {
         smallCover = false,
         lostTags = [];
       const facts = opts.facts,
-        hp = announce && opts.kickerParts && opts.kickerParts.head ? opts.kickerParts : null,
-        top = announce
-          ? hp
-            ? headline(frame, hp, topY + (opts.dy || 0), feature, opts.size) + 48
-            : topY
-          : topY + 76;
+        top = cardTop(frame, opts);
       if (feature) {
         let bottom = footY - 56;
         const cw = WIDTH - 2 * PAD;
-        if (announce) {
-          // tags (and matrix scores) fit in an Announcement, in a band above the footer as in Standard
+        if (opts.tags.length) {
+          // tags fit in Cover feature, centered in a band above the footer
           const bd = drawBand(frame, opts, undefined, true);
           lostTags = bd.lost;
           if (lostTags.length) why.add("tags");
-          if (opts.tags.length || opts.matrix) bottom = Math.min(bottom, bd.top - 28);
+          bottom = Math.min(bottom, bd.top - 28);
         }
         const titleFit = titleLines(ctx, b.title, cw, 62, 40, 3),
           tlh = titleFit.s * 1.06,
@@ -7735,21 +7765,12 @@ body.dragging .wrap {
           if (attr) drawAttr(ctx, attr, PAD + 40, y + 14, th.sec, cw - 80);
         }
       } else {
-        const top2 = top + (announce ? 0 : opts.dy || 0), // an Announcement's headline has moved with it already
-          { coverBox, y } = announce
-            ? drawTop(frame, opts, top2, ...ANNOUNCE_COVER[opts.size])
-            : drawTop(frame, opts, top2);
+        const top2 = top + (hp ? 0 : opts.dy || 0), // a headline has moved with the block already
+          { coverBox, y, wt } = bookBlock(frame, opts, top2, !!opts.text);
         const bd = drawBand(frame, opts);
         lostTags = bd.lost;
         if (lostTags.length) why.add("tags");
-        // an Announcement sets the reader's words apart from the book with a thin rule
-        const ruleY = announce && opts.text ? Math.max(coverBox.y + coverBox.h, y) + 44 : 0;
-        if (ruleY) {
-          ctx.fillStyle = th.rule;
-          ctx.fillRect(PAD, ruleY, WIDTH - 2 * PAD, 2);
-        }
-        const wt = ruleY ? ruleY + 46 : Math.max(coverBox.y + coverBox.h, y) + 64,
-          wb = bd.top - 28,
+        const wb = bd.top - 28,
           w = WIDTH - 2 * PAD,
           h = wb - wt;
         used = Math.max(coverBox.y + coverBox.h, y);
@@ -7809,7 +7830,7 @@ body.dragging .wrap {
     }
     // Standard: when a card has room to spare (a short note, or the tall story size), center the block vertically
     function renderCard(cv, opts) {
-      if (!(opts.layout === "standard" || (opts.layout === "announce" && opts.text))) return render(cv, opts);
+      if (opts.layout !== "standard") return render(cv, opts);
       const r = render(document.createElement("canvas"), opts),
         slack = r.bandTop - r.used;
       if (r.over || slack < 80) return render(cv, opts);
@@ -7871,9 +7892,8 @@ body.dragging .wrap {
         words0 = runs(opts.text, mode),
         lh = 1.46;
       // where text can go on each card
-      const top = drawTop(frame, opts, topY + 76),
-        first =
-          footY - 68 - (Math.max(top.coverBox.y + top.coverBox.h, top.y) + 64) - (opts.label ? LABEL_H : 0);
+      const top = bookBlock(frame, opts, cardTop(frame, opts), true),
+        first = footY - 68 - top.wt - (opts.label ? LABEL_H : 0);
       ctx.font = `600 24px ${SANS}`;
       const ck = withLetterSpacing(ctx, 5, () =>
         wrap(ctx, `${b.short.toUpperCase()}  ·  CONTINUED`, WIDTH - 2 * PAD - 40)
@@ -8079,9 +8099,7 @@ body.dragging .wrap {
         const ws = words.slice(pg.a, pg.b).map((w, i) => (i ? w : { ...w, para: false }));
         let y;
         if (k === 0) {
-          kicker(frame, opts.kicker);
-          const t = drawTop(frame, opts, topY + 76);
-          y = Math.max(t.coverBox.y + t.coverBox.h, t.y) + 64;
+          y = bookBlock(frame, opts, cardTop(frame, opts), true).wt;
           if (opts.label) {
             noteLabel(frame, opts.label, PAD, y);
             y += LABEL_H;
@@ -8156,7 +8174,7 @@ body.dragging .wrap {
     $("#c-topline").value = ""; // never saved, and never carried to the next card
     // what this card says about a book still being read: chosen for each card, never saved
     const going = inProgress(b);
-    $("#c-layout-announce").hidden = !going;
+    setRadio("cstyle", p.topStyle[going ? "going" : "done"]);
     $("#c-open-f").hidden = !going;
     $("#c-open").innerHTML = going
       ? cardOpeners(b)
@@ -8247,9 +8265,9 @@ body.dragging .wrap {
         (textKind(t) === "review" ? " (there aren’t any)" : "") +
         "; change it here.";
   }
-  /* Cover feature has no room for the matrix or tags: those options are greyed out there, not removed, and they keep
-   their setting for when the card goes back to Standard or Long-form. */
-  const CARD_STANDARD_ONLY = ["matrix", "tags"];
+  /* Cover feature has no room for the matrix: that option is greyed out there, not removed, and keeps its setting for
+   when the card goes back to Standard or Long-form. (Tags fit, centered above the footer.) */
+  const CARD_STANDARD_ONLY = ["matrix"];
   function syncCardStandardOnly() {
     const feat = radioVal("clayout") === "feature";
     CARD_STANDARD_ONLY.forEach(k => {
@@ -8283,16 +8301,12 @@ body.dragging .wrap {
   function syncCardLayout() {
     const t = cardText(),
       n = t ? t.split(/\s+/).length : 0;
-    const going = inProgress(CARD.b);
-    // a book still being read: Announcement; otherwise any words: Standard (a line or two is set large); none: Cover feature
-    if (!CARD.layoutSet) setRadio("clayout", going ? "announce" : n ? "standard" : "feature");
+    if (!CARD.layoutSet) setRadio("clayout", n ? "standard" : "feature"); // any words: Standard (a line or two is set large); none: Cover feature
     $("#c-layout-why").textContent = CARD.layoutSet
       ? ""
-      : going
-        ? "Announcement, because you haven’t finished this book. Its top line is set large."
-        : n
-          ? "Standard, because there’s writing to show."
-          : "Cover feature, because there’s no text on this card.";
+      : n
+        ? "Standard, because there’s writing to show."
+        : "Cover feature, because there’s no text on this card.";
   }
   /* The top-line choices follow "Reading status and date": greyed out when it's off. "Show the date" is greyed out for
    a heading that takes no date. The label is offered when a book still being read has words on its card. */
@@ -8386,6 +8400,7 @@ body.dragging .wrap {
       kicker,
       kickerParts: own ? { head: own, date: "" } : parts, // the heading and date apart, for layouts that set them apart
       label: inProgress(b) && t ? cardLabel() : "",
+      headline: radioVal("cstyle") === "headline",
       facts,
       byline: [b.author, ...(inc("art") ? [`Art by ${artBy(b)}`] : [])], // the author, and the artist when chosen
       rating: inc("rating") ? b.rating : null,
@@ -8400,13 +8415,7 @@ body.dragging .wrap {
     };
     let res = BookCard.render($("#card-canvas"), opts);
     // text too long for one Standard card: switch to Long-form, unless the reader picked the layout
-    if (
-      !res.multi &&
-      (opts.layout === "standard" || opts.layout === "announce") &&
-      !CARD.layoutSet &&
-      text &&
-      res.why.includes("text")
-    ) {
+    if (!res.multi && opts.layout === "standard" && !CARD.layoutSet && text && res.why.includes("text")) {
       const long = BookCard.render($("#card-canvas"), { ...opts, layout: "long" });
       if (!long.over) {
         setRadio("clayout", "long");
@@ -8494,9 +8503,8 @@ body.dragging .wrap {
       );
     if (res.why.includes("feature"))
       notes.push(
-        radioVal("clayout") === "announce"
-          ? "This Announcement doesn’t have room for all of this at this size. Try Post 4:5 or Story 9:16, turn off some details or tags, or shorten the top line."
-          : "Cover feature doesn’t have room for all of this at this size. Try Post 4:5 or Story 9:16, turn off some details, shorten the text, or choose Standard."
+        "Cover feature doesn’t have room for all of this at this size. Try Post 4:5 or Story 9:16, turn off some details or tags, shorten the text, choose Standard" +
+          (radioVal("cstyle") === "headline" ? ", or choose a Small top line." : ".")
       );
     if (res.why.includes("tags"))
       notes.push(
@@ -8571,6 +8579,11 @@ body.dragging .wrap {
         }
         if (i.name === "csize" || i.name === "clook") saveCardPrefs();
         if (i.name === "cres") setHires(radioVal("cres") === "2");
+        if (i.name === "cstyle") {
+          const p = cardPrefs();
+          p.topStyle[inProgress(CARD.b) ? "going" : "done"] = radioVal("cstyle");
+          store.set(KEYS.cardPrefs, JSON.stringify(p));
+        }
         syncCard();
         drawCard();
       })

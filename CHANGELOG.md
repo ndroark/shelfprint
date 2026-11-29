@@ -6,14 +6,17 @@ Shelfprint uses [semantic versioning](https://semver.org): the middle number goe
 
 ## 1.6.0 — 2026-11-28
 
-An Announcement layout for book cards about a book you're reading. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and cards for finished books look as they did.
+A headline style for a book card's top line. Your sheet and the `SETTINGS` block are unchanged, and cards for finished books start out as they did.
 
 ### Added
-- **Announcement**, a layout offered for books you're still reading, and the one their cards start with. The top line (from Status, the one you picked, or the one you typed) is set as a large headline in the serif, with its date in smaller type beneath instead of joined to it.
-  - **Without words**, it's centered: the headline, then a large cover, the title, author, and details, like Cover feature.
-  - **With words**, the cover (about a third of the width) sits beside the title, author, and details, and your words, with their label, go below a thin rule, like Standard.
-  - It's laid out for each size: a smaller headline and cover in Square, and the safe areas kept in Story. Tags (and matrix scores, if you turn them on) fit in both versions, centered when the rest is.
-  - Words that don't fit move to Long-form, as they do from Standard.
+- **Top line style: Small or Headline**, in the image card dialog, for every book and every layout. **Small** is the line in small capitals, as before. **Headline** sets it large, in the serif, with its date in smaller type beneath instead of joined to it ("Just started" over "November 24"). A long headline stays on one line if it can at a slightly smaller size, and otherwise takes two.
+  - In **Cover feature** the headline is centered over the cover.
+  - In **Standard** and on the first **Long-form** card, a headline gives the cover a little more room beside the title and details (about a third of the width), and sets your words, with their label, below a thin rule.
+  - Square gets a smaller headline and cover, and Story keeps its safe areas.
+- Cards for **books you're still reading start with Headline**; cards for **finished books start with Small**. Each choice is remembered in this browser separately, so changing one doesn't change the other.
+
+### Changed
+- **Tags fit in Cover feature**, centered above the footer. Before, the Tags option was greyed out there. If you had Tags ticked, a Cover feature card now shows them and its cover is a little smaller; untick Tags to leave them off. Matrix scores still don't fit in Cover feature.
 
 ### Fixed
 - When words didn't fit on one card and didn't fit on 10 Long-form cards either, the card switched to Long-form anyway and showed an empty preview. It now stays in its layout and says the text doesn't fit on one card or on 10 Long-form cards.

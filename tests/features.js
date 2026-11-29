@@ -398,8 +398,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   }
   await openAnyCard(p, "Reading Now");
   await p.evaluate(() => (window.__texts = []));
-  await p.$eval("input[name=clayout][value=feature]", i => i.click()); await cardReady(p);
-  check("it's drawn on the card, in capitals (Cover feature)", (await drawn(p)).includes("CURRENTLY READING · STARTED NOVEMBER 24"), show((await drawn(p)).slice(0, 4)));
+  await p.$eval("input[name=cstyle][value=small]", i => i.click()); await cardReady(p);
+  check("with a Small top line, it's drawn in capitals (Cover feature)", (await drawn(p)).includes("CURRENTLY READING · STARTED NOVEMBER 24"), show((await drawn(p)).slice(0, 4)));
   await p.evaluate(() => (window.__texts = []));
   await p.$eval("input[name=clayout][value=standard]", i => i.click()); await cardReady(p);
   check("Standard shows it too", (await drawn(p)).includes("CURRENTLY READING · STARTED NOVEMBER 24"), show((await drawn(p)).slice(0, 4)));
@@ -529,7 +529,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.$eval("#c-inc-date", i => i.click()); await cardReady(p);
   await ctx2.close();
 
-  console.log("\nBook cards: the Announcement layout");
+  console.log("\nBook cards: Small or Headline top line");
   const H3 = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Tags", "Freeform thoughts"];
   const ANN = csv([H3,
     ["Fresh Start", "Hale, Ann", "Reading", `${yr}-11-24`, "", "Fiction", "BL, slow-burn, romance", ""],
@@ -548,45 +548,56 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(ANN) });
   await p.waitForTimeout(700);
   const layoutNow = () => p.$eval("input[name=clayout]:checked", i => i.value);
+  const styleNow = () => p.$eval("input[name=cstyle]:checked", i => i.value);
   const texts = () => p.evaluate(() => window.__texts.slice());
   const clear = () => p.evaluate(() => (window.__texts = []));
   const saveable = async () => !(await p.$eval("#card-dl", b => b.disabled));
+  const status = () => p.$eval("#card-status", e => e.textContent);
+
   await openAnyCard(p, "Done Too");
-  check("a finished book isn't offered Announcement", !(await p.$eval("#c-layout-announce", e => !e.hidden)), "");
-  await openAnyCard(p, "Fresh Start");
-  check("a book being read starts as an Announcement", (await layoutNow()) === "announce", await layoutNow());
-  check("and the dialog says why", /^Announcement, because you haven’t finished this book/.test(await p.$eval("#c-layout-why", e => e.textContent)), "");
-  await clear(); await p.selectOption("#c-open", "start"); await cardReady(p);
+  check("a finished book starts with a Small top line, as before", (await styleNow()) === "small" && (await texts()).includes(`I READ THIS IN AUGUST ${yr}`), await styleNow());
+  check("there are three layouts", show(await p.$$eval("input[name=clayout]", is => is.map(i => i.value))) === show(["standard", "feature", "long"]), "");
+  await clear(); await p.$eval("input[name=cstyle][value=headline]", i => i.click()); await cardReady(p);
   let tt = await texts();
-  check("its top line is a headline, with the date apart and not in capitals", tt.includes("Just started") && tt.includes("November 24") && !tt.some(t => /JUST STARTED/.test(t)), show(tt.slice(0, 4)));
+  check("a finished book can have a Headline too", tt.includes(`I read this in August ${yr}`) && (await saveable()), show(tt.slice(0, 3)));
+  await openAnyCard(p, "Fresh Start");
+  check("a book being read starts with a Headline, in Cover feature when there are no words", (await styleNow()) === "headline" && (await layoutNow()) === "feature", (await styleNow()) + " / " + (await layoutNow()));
+  await clear(); await p.selectOption("#c-open", "start"); await cardReady(p);
+  tt = await texts();
+  check("the headline and its date are drawn apart, not in capitals", tt.includes("Just started") && tt.includes("November 24") && !tt.some(t => /JUST STARTED/.test(t)), show(tt.slice(0, 4)));
+  check("tags can be chosen in Cover feature now; matrix scores still can't", !(await p.$eval("#c-inc-tags", i => i.disabled)), "");
   await p.$eval("#c-inc-tags", i => i.click()); await cardReady(p);
   for (const sz of ["square", "story", "portrait"]) {
     await clear(); await p.$eval(`input[name=csize][value=${sz}]`, i => i.click()); await cardReady(p);
     tt = await texts();
-    check(`without words, with tags, it fits at ${sz}`, (await saveable()) && tt.includes("slow-burn"), await p.$eval("#card-status", e => e.textContent));
+    check(`a headline, a cover, and tags fit at ${sz}`, (await saveable()) && tt.includes("slow-burn"), await status());
   }
-  await p.$eval("input[name=csize][value=portrait]", i => i.click()); await cardReady(p);
   await p.fill("#c-topline", "Finally picking this back up, slowly now"); await p.waitForTimeout(400); await cardReady(p);
-  for (const sz of ["portrait", "square", "story"]) {
+  for (const sz of ["square", "story", "portrait"]) {
     await p.$eval(`input[name=csize][value=${sz}]`, i => i.click()); await cardReady(p);
-    check(`a 40-character headline fits at ${sz}`, await saveable(), await p.$eval("#card-status", e => e.textContent));
+    check(`a 40-character headline fits at ${sz}`, await saveable(), await status());
   }
   await p.fill("#c-topline", ""); await p.waitForTimeout(400); await cardReady(p);
-  await p.$eval("input[name=csize][value=portrait]", i => i.click()); await cardReady(p);
   await p.$eval("input[name=cwords][value=excerpt]", i => i.click()); await cardReady(p);
   await p.fill("#c-excerpt", "Anyone else reading this series? I'd love company."); await p.waitForTimeout(500); await cardReady(p);
   await clear(); await p.selectOption("#c-label", "Read with me"); await cardReady(p);
   tt = await texts();
-  check("with words, it's still an Announcement, with the label and the words under the book", (await layoutNow()) === "announce" && tt.includes("READ WITH ME") && (await saveable()), show(tt));
+  check("with words it's Standard, with the headline, the label, and the words", (await layoutNow()) === "standard" && tt.includes("Just started") && tt.includes("READ WITH ME") && (await saveable()), show(tt));
   await p.$eval("input[name=csize][value=square]", i => i.click()); await cardReady(p);
   await p.fill("#c-excerpt", "I went into the first volume curious about the genre and came away genuinely invested in the characters, and now I can't stop."); await p.waitForTimeout(500); await cardReady(p);
-  const stat = await p.$eval("#card-status", e => e.textContent);
-  check("words that don't fit in Square, even as Long-form, keep the Announcement and say so", (await layoutNow()) === "announce" && /doesn’t fit/.test(stat) && !(await saveable()), (await layoutNow()) + " / " + stat);
-  await openAnyCard(p, "Long Note");
-  check("a long note moves to Long-form, as Standard does", (await layoutNow()) === "long" && (await saveable()), await layoutNow());
+  check("words that don't fit beside a headline in Square move to Long-form", (await layoutNow()) === "long" && (await saveable()), (await layoutNow()) + " / " + (await status()));
+  await p.$eval("input[name=csize][value=portrait]", i => i.click()); await cardReady(p);
+  await p.fill("#c-excerpt", "Anyone else reading this series? I'd love company."); await p.waitForTimeout(500); await cardReady(p);
+  await clear(); await p.$eval("input[name=cstyle][value=small]", i => i.click()); await cardReady(p);
+  check("a Small top line in Standard is the familiar capitals", (await texts()).some(t => /^JUST STARTED/.test(t)), show((await texts()).slice(0, 3)));
+  await openAnyCard(p, "Done Too");
+  check("the two choices are remembered apart: a finished book keeps Headline", (await styleNow()) === "headline", await styleNow());
   await openAnyCard(p, "Fresh Start");
-  await clear(); await p.$eval("input[name=clayout][value=standard]", i => i.click()); await cardReady(p);
-  check("choosing Standard keeps the small capitals top line", (await texts()).some(t => /^CURRENTLY READING/.test(t)), show((await texts()).slice(0, 3)));
+  check("and a book being read keeps Small", (await styleNow()) === "small", await styleNow());
+  await p.$eval("input[name=cstyle][value=headline]", i => i.click()); await cardReady(p);
+  await clear(); await openAnyCard(p, "Long Note");
+  tt = await texts();
+  check("a long note moves to Long-form, with the headline on its first card", (await layoutNow()) === "long" && tt.includes("Currently reading") && (await saveable()), (await layoutNow()) + " / " + show(tt.slice(0, 3)));
   await ctx3.close();
 
   console.log("\nThe sample books");
