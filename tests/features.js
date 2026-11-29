@@ -1112,10 +1112,10 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await ctxPr.close();
 
   console.log("\nMy Month in Books: Standouts");
-  const HS = ["Title", "Author", "Status", "Genre", "Format", "Page count", "Audio length", "Listening speed", "Publication year", "Start date", "End date"];
+  const HS = ["Title", "Author", "Status", "Genre", "Format", "Page count", "Audio length", "Listening speed", "Publication year", "Start date", "End date", "Series", "Series #"];
   const SR = [
-    ["S Long", "Hale, Ann", "Finished", "Fantasy", "Print", 612, "", "", 2024, "2025-11-01", "2025-11-03"],
-    ["S Courier", "Sato, Ren", "Finished", "Fantasy", "Audiobook", "", 12, 1.5, 2019, "2025-11-02", "2025-11-09"],
+    ["S Long", "Hale, Ann", "Finished", "Fantasy", "Print", 612, "", "", 2024, "2025-11-01", "2025-11-03", "Roads", 2],
+    ["S Courier", "Sato, Ren", "Finished", "Fantasy", "Audiobook", "", 12, 1.5, 2019, "2025-11-02", "2025-11-09", "Moon", 7],
     ["S Field", "Okoro, Bea", "Finished", "Fantasy", "Ebook", 250, "", "", 2025, "2025-11-05", "2025-11-15"],
     ["S Harbor", "Lind, Mo", "Finished", "Fantasy", "Print", 410, "", "", 1938, "2025-11-10", "2025-11-20"],
     ["S Ink", "Roe, Sam", "Finished", "Fantasy", "Audiobook", "", 9.5, "", 1938, "2025-11-21", "2025-11-25"]];
@@ -1139,6 +1139,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   let so = await showSO();
   check("Standouts shows the longest read, the longest audiobook by its length, and the oldest book", ["LONGEST READ", "S Long", "612 pages", "LONGEST AUDIOBOOK", "S Courier", "OLDEST BOOK", "S Harbor", "Published 1938"].every(t => so.includes(t)), show(so));
   check("a tie is said, naming the other book", so.includes("Tied with S Ink"), show(so));
+  check("the newest book is shown when it differs from the oldest", so.includes("NEWEST BOOK") && so.includes("Published 2025"), show(so));
+  check("furthest into a series, held by a book already shown, is said under it", so.join(" ").includes("Also furthest into a series: book 7 of Moon") && !so.includes("FURTHEST INTO A SERIES"), show(so));
   check("the longest audiobook is the longest by its own length, with the listening time at the reader's speed under it", so.includes("12 hours") && so.includes("8 hours at 1.5×") && !so.includes("9.5 hours"), show(so));
   await p.$eval('#w-copts input[data-opt="hideSpeed"]', i => i.click()); await shareReady(p);
   so = await showSO();
@@ -1146,7 +1148,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("nothing about ratings or speed", !so.some(t => /rated|rating|quickest|days/i.test(t)), show(so));
   await p.selectOption("#w-copts select", { label: "S Long · Ann Hale" }); await shareReady(p);
   so = await showSO();
-  check("choosing a pick puts it first, and a fact it also holds is said under it instead of another book taking the spot", so.includes("MY PICK OF THE MONTH") && so.join(" ").includes("Also my longest read: 612 pages") && !so.includes("LONGEST READ") && !so.includes("S Field"), show(so));
+  check("choosing a pick puts it first, and a fact it also holds is said under it instead of another book taking the spot", so.includes("MY PICK OF THE MONTH") && so.join(" ").includes("Also my longest read: 612 pages") && !so.includes("LONGEST READ"), show(so));
   check("the pick is kept for this month only", await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("wrapup:month-set")).opts.msuper).filter(k => k.startsWith("pick")).join() === "pick:2025-11"), await p.evaluate(() => localStorage.getItem("wrapup:month-set")));
   await ctxS.close();
 

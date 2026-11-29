@@ -9,14 +9,16 @@ Shelfprint uses [semantic versioning](https://semver.org): the middle number goe
 Standouts, the last of the planned optional images for My Month in Books. Your sheet and the `SETTINGS` block are unchanged, and saved choices carry over.
 
 ### Added
-- **Standouts:** up to four books that stood apart this month, each with its cover, title, author, and the plain fact that sets it apart:
+- **Standouts:** up to six books that stood apart this month, each with its cover, title, author, and the plain fact that sets it apart:
   - **My pick of the month,** if you choose one from the menu that appears under the list. It's kept for that month only.
   - **Longest read:** the most pages, among print and ebook books.
   - **Longest audiobook:** the longest Audio length, the book's own length, as pages are for print. When you heard it at another speed, your listening time is shown under it ("8 hours at 1.5×"); **Hide my listening speed** in the box under the list leaves that off. Pages and hours are never compared.
-  - **Oldest book:** the earliest publication year.
+  - **Oldest book** and **newest book:** the earliest and latest publication years (newest only when the years differ).
+  - **Furthest into a series:** the highest Series #, as "Book 7 of The Expanse" or "Vol. 12 of …" for manga and comics.
   - Each needs at least two books with that information. Ratings aren't used (The shelf and Gut vs. rubric show those), and neither is how fast a book was read.
 - **A book appears once.** If it also holds another spot, that's said under it ("Also my longest read: 612 pages") rather than another book taking the spot. When books tie, the first read is shown and the other is named ("Tied with Paper Harbor").
 - It needs at least two standouts; with only one, the box under the list suggests choosing a pick.
+- Two standouts stack with large covers; three to six sit two across. The title, author, and fact sit centered beside each cover.
 
 ### Changed
 - The box under the list for an image's own choices can now hold more than one image's choices at a time, and menus as well as checkboxes.
