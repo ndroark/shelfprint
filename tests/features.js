@@ -667,6 +667,64 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     show(await prevOpts()) === show(["Don’t show one", "Dog Saga A"]), show(await prevOpts()));
   await ctx4.close();
 
+  console.log("\nBook cards: progress typed for one card");
+  const H5 = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Format", "Freeform thoughts"];
+  const PRG = csv([H5,
+    ["Halfway Book", "Hale, Ann", "Reading", `${yr}-11-20`, "", "Fiction", "Audiobook", ""],
+    ["Second Book", "Hale, Ann", "Paused", `${yr}-10-20`, "", "Fiction", "Print", ""],
+    ["Finished One", "Hale, Ann", "Finished", `${yr}-08-01`, `${yr}-08-20`, "Fiction", "Print", ""]]);
+  const ctx5 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx5.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctx5.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(PRG) });
+  await p.waitForTimeout(700);
+  const t5 = () => p.evaluate(() => window.__texts.slice());
+  const c5 = () => p.evaluate(() => (window.__texts = []));
+  const ok5 = async () => !(await p.$eval("#card-dl", b => b.disabled));
+  const setPct = async v => { await c5(); await p.fill("#c-progress", v); await p.waitForTimeout(400); await cardReady(p); };
+  const hint5 = () => p.$eval("#c-progress-why", e => e.textContent);
+  await openAnyCard(p, "Finished One");
+  check("a finished book has no progress box", !(await p.$eval("#c-progress", e => !e.closest("[hidden]"))), "");
+  await openAnyCard(p, "Halfway Book");
+  check("a book being read has one, empty, and nothing is drawn", (await p.$eval("#c-progress", e => !e.closest("[hidden]") && e.value === "")) && !(await t5()).some(t => /% through/.test(t)), "");
+  await c5(); await p.fill("#c-progress", "42");
+  check("typing in it makes the image unsaveable until it's redrawn", !(await ok5()), "");
+  await p.waitForTimeout(400); await cardReady(p);
+  check("42 is drawn as “42% through” (Cover feature)", (await t5()).includes("42% through") && (await ok5()), show(await t5()));
+  await setPct("0");
+  check("0 is drawn as “0% through”", (await t5()).includes("0% through"), "");
+  await setPct("100");
+  check("100 is drawn, and the top line still comes from Status", (await t5()).includes("100% through") && (await topLine(p)) === "Currently listening · Started November 20", await topLine(p));
+  for (const bad of ["150", "4.5", "-3"]) {
+    await setPct(bad);
+    check(`“${bad}” isn't drawn, and the box says why`, !(await t5()).some(t => /% through/.test(t)) && /whole number from 0 to 100/.test(await hint5()), show(await t5()));
+  }
+  await setPct("");
+  check("emptying the box leaves progress off, with no hint", !(await t5()).some(t => /% through/.test(t)) && (await hint5()) === "", "");
+  await setPct("65");
+  await p.$eval("input[name=cwords][value=excerpt]", i => i.click()); await cardReady(p);
+  await c5(); await p.fill("#c-excerpt", "Slow middle, strong finish so far."); await p.waitForTimeout(400); await cardReady(p);
+  check("it's drawn in Standard, beside the cover", (await layoutNow()) === "standard" && (await t5()).includes("65% through") && (await ok5()), await status());
+  for (const lay of ["long", "feature"]) {
+    await c5(); await p.$eval(`input[name=clayout][value=${lay}]`, i => i.click()); await cardReady(p);
+    check(`and in ${lay}`, (await t5()).includes("65% through") && (await ok5()), await status());
+  }
+  await p.$eval("input[name=clayout][value=standard]", i => i.click()); await cardReady(p);
+  for (const sz of ["square", "story", "portrait"]) {
+    await p.$eval(`input[name=csize][value=${sz}]`, i => i.click()); await cardReady(p);
+    check(`Standard with progress fits at ${sz}`, await ok5(), await status());
+  }
+  await openAnyCard(p, "Second Book");
+  check("progress starts empty on the next card", (await p.$eval("#c-progress", e => e.value)) === "", "");
+  await ctx5.close();
+
   console.log("\nThe sample books");
   p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await p.route(/^https?:\/\//, r => r.abort());

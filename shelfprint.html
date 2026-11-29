@@ -2131,6 +2131,9 @@ body.dragging .wrap {
           <label class="check" id="c-open-date-f" hidden><input type="checkbox" id="c-open-date" checked>Show the date</label>
           <label class="c-field" for="c-topline"><span id="c-topline-l">Top line</span> <span class="muted">(this card only)</span></label>
           <input id="c-topline" class="handle-in" type="text" maxlength="40" placeholder="Optional, e.g. Halfway through">
+          <div id="c-progress-f" hidden><label class="c-field" for="c-progress">Progress <span class="muted">(this card only)</span></label>
+            <input id="c-progress" class="handle-in" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="Optional, 0 to 100" style="width:12em"> <span class="muted">%</span>
+            <p class="hint" id="c-progress-why"></p></div>
           <div id="c-words-f"><fieldset><legend>Text to share</legend><div class="seg">
             <label id="c-asis-l"><input type="radio" name="cwords" value="full">As written</label><label><input type="radio" name="cwords" value="excerpt"><span id="c-edit-l">Edit for card</span></label><label><input type="radio" name="cwords" value="none">None</label></div></fieldset>
             <div id="c-excerpt-f" hidden><textarea id="c-excerpt" class="handle-in" rows="5" aria-label="Text to share, edited for this card"></textarea>
@@ -2246,7 +2249,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.7.0"; // see CHANGELOG.md
+  const VERSION = "1.8.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -7576,6 +7579,29 @@ body.dragging .wrap {
       }
       return { ...t, wt: bottom + 64 };
     }
+    /* Progress the reader typed for this card: "42% through" over a thin bar, from x (or centered on it) at y.
+     Returns the bottom. PROGRESS_H is its height, with the space above it. */
+    const PROGRESS_H = 30 + 40 + 22;
+    function progress(frame, pct, x, y, w, centered) {
+      const { ctx, th } = frame,
+        bw = Math.min(w, 360),
+        bx = centered ? x - bw / 2 : x;
+      ctx.font = `400 28px ${SANS}`;
+      ctx.fillStyle = th.sec;
+      ctx.textAlign = centered ? "center" : "left";
+      y += 30 + 40;
+      ctx.fillText(`${pct}% through`, x, y - 8);
+      ctx.textAlign = "left";
+      ctx.fillStyle = th.track;
+      roundRectPath(ctx, bx, y + 8, bw, 8, 4);
+      ctx.fill();
+      if (pct > 0) {
+        ctx.fillStyle = th.accent;
+        roundRectPath(ctx, bx, y + 8, Math.max(8, (bw * pct) / 100), 8, 4);
+        ctx.fill();
+      }
+      return y + 22;
+    }
     // the book beside its cover: title, author, rating, facts. Returns the cover and the bottom of the text.
     function drawTop(frame, opts, top, cw = 300, ch = 450) {
       const { ctx, th } = frame,
@@ -7617,6 +7643,7 @@ body.dragging .wrap {
           })
         );
       }
+      if (opts.progress != null) y = progress(frame, opts.progress, rx, y, rw, false);
       return { coverBox, y };
     }
     // matrix and tags: a band above the footer. bandBody() measures it; drawBand() draws it and returns where it starts.
@@ -7741,6 +7768,7 @@ body.dragging .wrap {
           authorLines.length * 40 +
           (opts.rating != null ? 62 : 0) +
           (factLines.length ? 18 + factLines.length * 40 : 0) +
+          (opts.progress != null ? PROGRESS_H : 0) +
           (note ? 36 + height(note.L, note.s, 1.25) + (opts.label ? LABEL_H : 0) : 0) +
           (isQuote ? 70 : 0) +
           (attr ? 14 + attr.length * ATTR_LINE_H : 0);
@@ -7834,6 +7862,7 @@ body.dragging .wrap {
             ctx.fillText(l, WIDTH / 2, y - 8);
           });
         }
+        if (opts.progress != null) y = progress(frame, opts.progress, WIDTH / 2, y, cw, true);
         ctx.textAlign = "left";
         if (note) {
           y += 36;
@@ -8224,6 +8253,14 @@ body.dragging .wrap {
     return { render: (cv, opts) => (opts.layout === "long" ? renderLong(opts) : renderCard(cv, opts)) };
   })();
 
+  /* Progress typed for this card: a whole number from 0 to 100, or null when the box is empty or holds anything else.
+   Nothing is worked out from dates, pages, or listening time, and 100 changes nothing in the sheet or the card's status. */
+  function cardProgress() {
+    const v = $("#c-progress").value.trim();
+    if (!v || !/^\d{1,3}$/.test(v)) return null;
+    const n = +v;
+    return n <= 100 ? n : null;
+  }
   // the label chosen for the reader's words, or the one they typed
   function cardLabel() {
     const v = $("#c-label").value;
@@ -8260,10 +8297,12 @@ body.dragging .wrap {
     $("#c-credit").checked = p.credit;
     $("#c-handle").value = savedHandle();
     $("#c-topline").value = ""; // never saved, and never carried to the next card
+    $("#c-progress").value = ""; // the same: progress is typed for one card, and starts empty (not shown)
     // what this card says about a book still being read: chosen for each card, never saved
     const going = inProgress(b);
     setRadio("cstyle", p.topStyle[going ? "going" : "done"]);
     $("#c-open-f").hidden = !going;
+    $("#c-progress-f").hidden = !going;
     $("#c-open").innerHTML = going
       ? cardOpeners(b)
           .map(([k, h]) => `<option value="${k}">${esc(h)}${k === "auto" ? " (from Status)" : ""}</option>`)
@@ -8422,6 +8461,11 @@ body.dragging .wrap {
     d.closest("label").classList.toggle("off", d.disabled);
     $("#c-label-f").hidden = !(inProgress(b) && cardText());
     $("#c-label-own").hidden = $("#c-label").value !== "own";
+    const pr = $("#c-progress").value.trim();
+    $("#c-progress-why").textContent =
+      pr && cardProgress() == null
+        ? "Enter a whole number from 0 to 100, or leave it empty to leave progress off."
+        : "";
     // the earlier book shows beside this one in Cover feature only
     const pv = cardPrev(),
       feat = radioVal("clayout") === "feature";
@@ -8514,6 +8558,7 @@ body.dragging .wrap {
       kickerParts: own ? { head: own, date: "" } : parts, // the heading and date apart, for layouts that set them apart
       label: inProgress(b) && t ? cardLabel() : "",
       headline: radioVal("cstyle") === "headline",
+      progress: inProgress(b) ? cardProgress() : null,
       prev: pv ? { b: pv, img: pvImg, rating: $("#c-prev-rating").checked ? pv.rating : null } : null,
       facts,
       byline: [b.author, ...(inc("art") ? [`Art by ${artBy(b)}`] : [])], // the author, and the artist when chosen
@@ -8747,7 +8792,7 @@ body.dragging .wrap {
       })
     );
     let tt;
-    ["#c-topline", "#c-label-own"].forEach(s =>
+    ["#c-topline", "#c-label-own", "#c-progress"].forEach(s =>
       $(s).addEventListener("input", () => {
         cardStale();
         clearTimeout(tt);
