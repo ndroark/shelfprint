@@ -2347,7 +2347,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.15.1"; // see CHANGELOG.md
+  const VERSION = "1.15.2"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -5696,6 +5696,14 @@ body.dragging .wrap {
   function hideModal(m, swapping) {
     if (m.hidden) return;
     m.hidden = true;
+    if (m.id === "cardm" && CARD) {
+      // the card's pages and saved images aren't needed once the dialog is closed (it redraws when opened again)
+      drawCard.token = (drawCard.token || 0) + 1;
+      releaseCards(CARD.cards);
+      CARD.cards = CARD.blobs = CARD.blob = null;
+      const th = $("#card-thumbs");
+      if (th) th.innerHTML = "";
+    }
     if (m.id === "bookm") {
       const el = NAV && navItems(NAV)[NAV.i];
       if (el) lastFocus = el;
@@ -7635,7 +7643,7 @@ body.dragging .wrap {
         story = opts.size === "story";
       const topY = PAD + (story ? 110 : 0),
         footY = cardH - PAD - 60 - (story ? 150 : 0); // a story keeps clear of the app's own buttons at top and bottom
-      const ctx = sizeCanvas(cv, WIDTH, cardH);
+      const ctx = sizeCanvas(cv, WIDTH, cardH, opts.scale || imageScale()); // opts.scale: 1 for renders only measured
       ctx.textBaseline = "alphabetic";
       ctx.textAlign = "left";
       const frame = { ctx, th, cardH, topY, footY, story, marks: [], covers: [], gaps: [] };
@@ -8194,7 +8202,7 @@ body.dragging .wrap {
     // Standard: when a card has room to spare (a short note, or the tall story size), center the block vertically
     function renderCard(cv, opts) {
       if (opts.layout !== "standard") return render(cv, opts);
-      const r = render(document.createElement("canvas"), opts),
+      const r = render(document.createElement("canvas"), { ...opts, scale: 1 }), // measured only
         slack = r.bandTop - r.used;
       if (r.over || slack < 80) return render(cv, opts);
       return render(cv, { ...opts, dy: Math.round(slack / 2), size2: r.size || null });
@@ -8523,6 +8531,7 @@ body.dragging .wrap {
     if (!b) return;
     const p = cardPrefs();
     if (CARD?.url) URL.revokeObjectURL(CARD.url);
+    if (CARD) releaseCards(CARD.cards);
     CARD = {
       b,
       img: null,
@@ -8795,9 +8804,11 @@ body.dragging .wrap {
     const works = [];
     for (const c of cands) {
       if (works.length === 3) break;
-      const r = BookCard.render(CARD_FIX_TRY, build(c.ov));
+      // tried at Standard: whether a change fixes the card doesn't depend on resolution, and it's a quarter of the work
+      const r = BookCard.render(CARD_FIX_TRY, { ...build(c.ov), scale: 1 });
       if (!r.over) works.push(c);
     }
+    CARD_FIX_TRY.width = CARD_FIX_TRY.height = 0; // let its memory go until it's needed again
     works.forEach(c => {
       const bt = htmlNode("button", { class: "btn small", type: "button" }, esc(c.label));
       bt.onclick = c.apply;
@@ -8923,6 +8934,7 @@ body.dragging .wrap {
     }
     const multi = !!res.multi,
       n = multi ? res.canvases.length : 1;
+    if (CARD.cards && CARD.cards !== res.canvases) releaseCards(CARD.cards);
     if (multi) {
       CARD.cards = res.canvases;
       CARD.cur = Math.min(CARD.cur || 0, Math.max(0, n - 1));
@@ -8948,7 +8960,7 @@ body.dragging .wrap {
         const bt = htmlNode(
           "button",
           { type: "button", class: i === CARD.cur ? "on" : "", "aria-label": `Show card ${i + 1} of ${n}` },
-          `<img alt="" src="${c.toDataURL("image/png")}">${i + 1} / ${n}`
+          `<img alt="" src="${cardThumb(c)}">${i + 1} / ${n}`
         );
         bt.onclick = () => {
           CARD.cur = i;
@@ -9048,19 +9060,61 @@ body.dragging .wrap {
     st.textContent = notes.join(" ");
     if (res.over) return;
     setCardBusy(false);
-    if (multi) {
-      Promise.all(res.canvases.map(c => new Promise(r => c.toBlob(r, "image/png")))).then(bs => {
-        if (token === drawCard.token) {
-          CARD.blobs = bs;
-          CARD.blob = bs[CARD.cur];
+    if (multi && n > 1) {
+      // the whole set is saved, shared, or zipped only once every card is ready: until then those wait
+      $("#card-zip").disabled = $("#card-native").disabled = true;
+      const pending = notes.join(" ");
+      st.textContent = (pending ? pending + " " : "") + `Getting ${n} cards ready to save together…`;
+      (async () => {
+        const bs = [];
+        try {
+          for (const c of res.canvases) {
+            if (token !== drawCard.token) return; // a newer card is on its way: this set is no longer wanted
+            bs.push(await canvasToBlob(c));
+          }
+        } catch (e) {
+          if (token === drawCard.token)
+            st.textContent = `${pending ? pending + " " : ""}Couldn’t get the set ready: ${e.message}. Download each card on its own, or change something to try again.`;
+          return;
         }
-      });
+        if (token !== drawCard.token) return;
+        CARD.blobs = bs;
+        CARD.blob = bs[CARD.cur];
+        st.textContent = pending;
+        $("#card-zip").disabled = $("#card-native").disabled = false;
+      })();
+    } else if (multi) {
+      canvasToBlob(res.canvases[0])
+        .then(bl => {
+          if (token === drawCard.token) ((CARD.blobs = [bl]), (CARD.blob = bl));
+        })
+        .catch(() => {});
     } else
       $("#card-canvas").toBlob(bl => {
         if (token === drawCard.token) CARD.blob = bl;
       }, "image/png");
   }
   // a set's preview shows one card at a time
+  /* A page's thumbnail, drawn small (160 px wide) for the row under the preview: a full-size PNG of every page just
+   to show it 64 px wide took as long as saving the set, and as much memory. */
+  const THUMB = document.createElement("canvas");
+  function cardThumb(src, width = 160) {
+    THUMB.width = width;
+    THUMB.height = Math.max(1, Math.round((width * src.height) / src.width));
+    const ctx = THUMB.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(src, 0, 0, THUMB.width, THUMB.height);
+    const url = THUMB.toDataURL("image/png");
+    THUMB.width = THUMB.height = 0;
+    return url;
+  }
+  // a card set's pages, once they're no longer shown or saved: their memory goes back
+  function releaseCards(cards) {
+    (cards || []).forEach(c => {
+      if (c && c !== $("#card-canvas")) c.width = c.height = 0;
+    });
+  }
   function showCardPage(i) {
     const src = CARD.cards?.[i];
     if (!src) return;
@@ -11640,6 +11694,7 @@ body.dragging .wrap {
         drawMybImage(sizeCanvas(cv, MYB_W, MYB_H, sn.scale), o, sn.th, imgs, i + 1, total, sn.footer)
       );
       files.push(pngFile(await canvasToBlob(cv), `${sn.fileBase}-${pad2(i + 1)}.png`));
+      cv.width = cv.height = 0; // its memory goes back before the next image is drawn
     }
     return files;
   }
@@ -11671,15 +11726,15 @@ body.dragging .wrap {
       central = [];
     let off = 0;
     for (const f of files) {
-      const data = new Uint8Array(await f.arrayBuffer()),
+      // read once to work out its checksum; the ZIP itself is made from the file as it is, not from that copy
+      const crc = crc32(new Uint8Array(await f.arrayBuffer())),
         name = new TextEncoder().encode(f.name),
-        crc = crc32(data),
-        n = data.length;
+        n = f.size;
       // prettier-ignore
       const local=zipHeader(30,[[0,0x04034b50,4],[4,20,2],[6,0,2],[8,0,2],[10,0,2],[12,0x21,2],[14,crc,4],[18,n,4],[22,n,4],[26,name.length,2],[28,0,2]]);
       // prettier-ignore
       const entry=zipHeader(46,[[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0,2],[10,0,2],[12,0,2],[14,0x21,2],[16,crc,4],[20,n,4],[24,n,4],[28,name.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]]);
-      parts.push(local, name, data);
+      parts.push(local, name, f);
       central.push(entry, name);
       off += 30 + name.length + n;
     }

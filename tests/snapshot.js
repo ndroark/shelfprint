@@ -83,9 +83,15 @@ const CUSTOM = (() => {
   const cardSnap = async (p, name) => {
     await cardReady(p);
     rec(name + '.status', await text(p, '#card-status'));
-    const thumbs = await p.evaluate(() => [...document.querySelectorAll('#card-thumbs img')].map(i => i.src));
-    if (thumbs.length) thumbs.forEach((s, i) => rec(`${name}.${i + 1}`, Buffer.from(s.split(',')[1], 'base64'), 'png'));
-    else rec(name, await canvas(p, '#card-canvas'), 'png');
+    // a set: each card at full size, shown in turn (the thumbnails are small), then back to the card that was showing
+    const nThumbs = await p.evaluate(() => document.querySelectorAll('#card-thumbs button').length);
+    if (nThumbs) {
+      const was = await p.evaluate(() => [...document.querySelectorAll('#card-thumbs button')].findIndex(b => b.classList.contains('on')));
+      for (let i = 0; i < nThumbs; i++) { await clk(p, '#card-thumbs button', i); await settle(p, 50); rec(`${name}.${i + 1}`, await canvas(p, '#card-canvas'), 'png'); }
+      await clk(p, '#card-thumbs button', Math.max(0, was)); await settle(p, 50);
+      // and the set ready to save, when it can be
+      await p.waitForFunction(() => !document.querySelector('#card-zip').disabled, null, { timeout: 8000 }).catch(() => {});
+    } else rec(name, await canvas(p, '#card-canvas'), 'png');
     rec(name + '.ui', await html(p, '#cardm .card-opts') + await html(p, '#card-blocked') + await p.evaluate(() => [...document.querySelectorAll('#cardm button')].map(b => `${b.id}|${b.textContent}|${b.hidden}|${b.disabled}`).join('\n')));
   };
 

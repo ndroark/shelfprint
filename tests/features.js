@@ -1165,7 +1165,6 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("a spot three books share is left out, and a series standout needs book 3 or later", so.includes("LONGEST READ") && so.includes("OLDEST BOOK") && !so.includes("NEWEST BOOK") && !so.some(t => /SERIES|Book 2 of/.test(t)), show(so));
   await ctxS.close();
 
-  console.log("\nExports keep the choices they started with");
   // PNG sizes inside a stored ZIP, read from each file's header
   const zipPngSizes = buf => {
     const out = [];
@@ -1177,6 +1176,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     }
     return out;
   };
+  console.log("\nExports keep the choices they started with");
   const HE = ["Title", "Author", "Status", "Genre", "Rating", "Format", "Page count", "Start date", "End date", "Tags", "Cover URL"];
   const FE = csv([HE, ...Array.from({ length: 6 }, (_, i) => [`E Book ${i + 1}`, "Hale, Ann", "Finished", i % 2 ? "Fantasy" : "Literary", 4, "Print", 200 + i, "2025-11-01", `2025-11-${String(i + 2).padStart(2, "0")}`, "found family, grief", `https://slow.example/cover-${i}.jpg`])]);
   const ctxE = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
@@ -1235,6 +1235,44 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.click("#bookm-card"); await cardReady(p);
   check("a book card opened later in the visit is Double too", (await resChoice(p, "cres")) === "2" && (await canvasSize(p, "#card-canvas")).startsWith("2160×"), await canvasSize(p, "#card-canvas"));
   await ctxB.close();
+
+  console.log("\nLong-form card sets: small thumbnails, and saving only once every card is ready");
+  const para = k => `Paragraph ${k}. ` + "The river kept its own counsel, and the town learned to listen to it in the long evenings after the floods. ".repeat(6);
+  const FL = csv([["Title", "Author", "Status", "Start date", "End date", "Rating", "Freeform thoughts"],
+    ["Long Review", "Hale, Ann", "Finished", "2025-03-01", "2025-03-09", 4, [1, 2, 3, 4, 5, 6].map(para).join("\n\n")]]);
+  const ctxL = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  p = await ctxL.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(FL) });
+  await p.waitForTimeout(700);
+  await openBookCard(p, "Long Review");
+  await p.$eval("input[name=clayout][value=long]", i => i.click()); await cardReady(p);
+  const setReady = () => p.waitForFunction(() => !document.querySelector("#card-zip").disabled, null, { timeout: 60000 });
+  await setReady();
+  const thumbs = await p.$$eval("#card-thumbs img", is => is.map(i => i.naturalWidth));
+  check("a Long-form set shows a thumbnail for each card, drawn small (160 px wide)", thumbs.length >= 3 && thumbs.every(w => w === 160), show(thumbs));
+  // a change, then ZIP at once: it waits for the whole set instead of doing nothing
+  await p.$eval("input[name=cres][value='2']", i => i.click());
+  await p.waitForTimeout(50);
+  check("right after a change, Download all (ZIP) waits until every card is ready", await p.$eval("#card-zip", b => b.disabled), "enabled too early");
+  await setReady();
+  const lz = p.waitForEvent("download", { timeout: 60000 });
+  await p.click("#card-zip");
+  const lsz = zipPngSizes(require("fs").readFileSync(await (await lz).path()));
+  check("then the ZIP has every card, at Double", lsz.length === thumbs.length && lsz.every(x => x === "2160×2700"), show(lsz));
+  // a PNG that can't be made: said, and nothing half-made is offered; the next change tries again
+  await p.evaluate(() => { window.__toBlob = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (cb) { cb(null); }; });
+  await p.$eval("input[name=clook][value=dark]", i => i.click());
+  await p.waitForFunction(() => /Couldn’t get the set ready/.test(document.querySelector("#card-status").textContent), null, { timeout: 30000 });
+  check("when a card's PNG can't be made, the dialog says so and the set can't be zipped or shared", (await p.$eval("#card-zip", b => b.disabled)) && (await p.$eval("#card-native", b => b.disabled)), await p.$eval("#card-status", e => e.textContent));
+  await p.evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.__toBlob; });
+  await p.$eval("input[name=clook][value=light]", i => i.click()); await cardReady(p);
+  await setReady();
+  check("and once PNGs can be made again, the next change gets the set ready", !(await p.$eval("#card-zip", b => b.disabled)) && !/Couldn’t/.test(await p.$eval("#card-status", e => e.textContent)), await p.$eval("#card-status", e => e.textContent));
+  await p.$eval("input[name=cres][value='1']", i => i.click()); await cardReady(p);
+  await ctxL.close();
 
   console.log("\nThe whole shelf shares its books out evenly");
   const FW = csv([["Title", "Author", "Status", "Start date", "End date"], ...Array.from({ length: 61 }, (_, i) => [`Shelf Book ${i + 1}`, "Hale, Ann", "Finished", "2025-01-01", `2025-${String(1 + (i % 12)).padStart(2, "0")}-10`])]);
