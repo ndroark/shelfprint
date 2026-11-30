@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.15.1 — 2026-11-29
+
+Exports that match what you chose. Your sheet, saved choices, and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **A set of images is made with the choices you had when you started it.** Download all (ZIP) and Share all in My Year in Books and My Month in Books now capture everything when they start: which images and pages, Paper or Ink, resolution, your handle and the credit, headings, each image's own choices, notes, and the file names. Before, changing the resolution while a ZIP was being made could mix Standard and Double images in it, and the handle or a heading could change partway through.
+  - A redraw of the preview no longer turns the ZIP button back on while a ZIP is being made, so the same ZIP can't be started twice.
+  - Share all: if something changes while the images are being made, they aren't offered for sharing; the button goes back to Share all… so they can be made again as things are now.
+- **Choices hold for the visit when the browser won't save them.** When browser storage is full or blocked, choosing Double (or any other remembered choice) used to be silently ignored, so images stayed Standard. Now the choice is kept in memory and used for the rest of the visit; it just isn't remembered next time. Changing the credit or a book card's choices no longer puts an older resolution back.
+
 ## 1.15.0 — 2026-11-29
 
 Standouts, the last of the planned optional images for My Month in Books. Your sheet and the `SETTINGS` block are unchanged, and saved choices carry over.

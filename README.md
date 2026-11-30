@@ -432,7 +432,7 @@ Turning a setting off stops those requests.
 
 ## What's saved in your browser
 
-All of these live in your browser's local storage, on that device only. Nothing syncs between devices, and clearing your browser's site data removes them.
+All of these live in your browser's local storage, on that device only. Nothing syncs between devices, and clearing your browser's site data removes them. If the browser won't save them (its storage is full, or blocked), choices you make still apply until you close the page; they just aren't remembered next time.
 
 - The last CSV you loaded, its file name, and when it was saved
 - Your Settings choices

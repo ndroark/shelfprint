@@ -2347,7 +2347,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.15.0"; // see CHANGELOG.md
+  const VERSION = "1.15.1"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2403,8 +2403,13 @@ body.dragging .wrap {
     TOUCH ? `Tap a ${noun} for details, again to ${act}.` : `Click a ${noun} to ${act}.`;
   const TAP_WORD = TOUCH ? "Tap" : "Click";
   /* ================= browser storage ================= */
+  /* Saved choices. When the browser won't save one (storage full or blocked), it's kept in memory instead, so it
+   still holds for the rest of the visit: choosing Double, say, works even when it can't be remembered next time.
+   Only small values are kept that way; the saved copy of a whole log isn't held twice. */
+  const UNSAVED = new Map();
   const store = {
     get(k) {
+      if (UNSAVED.has(k)) return UNSAVED.get(k);
       try {
         return localStorage.getItem(k);
       } catch (e) {
@@ -2414,9 +2419,13 @@ body.dragging .wrap {
     set(k, v) {
       try {
         localStorage.setItem(k, v);
-      } catch (e) {}
+        UNSAVED.delete(k);
+      } catch (e) {
+        if (String(v).length <= 65536) UNSAVED.set(k, String(v));
+      }
     },
     del(k) {
+      UNSAVED.delete(k);
       try {
         localStorage.removeItem(k);
       } catch (e) {}
@@ -6762,10 +6771,12 @@ body.dragging .wrap {
    and nothing can be downloaded or copied while the preview is half drawn. */
   // the reader's handle and the credit choice, as the dialog has them now
   const shareFooter = () => ({ handle: $("#s-handle").value.trim(), credit: $("#s-credit").checked });
+  // set exports under way: a redraw mustn't turn their buttons back on, or start a second one
+  const EXPORTING = { zip: false, share: false };
   function setShareBusy(on) {
     ["#share-dl", "#share-copy", "#share-native"].forEach(id => {
       const b = $(id);
-      if (b) b.disabled = on;
+      if (b) b.disabled = on || (id === "#share-native" && EXPORTING.share);
     });
   }
   async function drawSingle() {
@@ -7012,26 +7023,33 @@ body.dragging .wrap {
     };
     if (mybMode()) {
       if (!MYB_SHARE_FILES) {
+        if (EXPORTING.share) return;
+        EXPORTING.share = true;
         btn.disabled = true;
         try {
-          const files = await mybFiles(mybProgress);
-          if (navigator.canShare && !navigator.canShare({ files })) {
+          const sn = exportSnapshot(),
+            files = await mybFiles(mybProgress, sn);
+          // made for choices that have changed since: not offered as the set to share
+          if (snapKey(sn) !== snapKey(exportSnapshot())) {
+            btn.textContent = "Share all…"; // the status line already describes the images as they are now
+          } else if (navigator.canShare && !navigator.canShare({ files })) {
             st.textContent = `This browser can't share ${files.length} images at once. Use Download this image for each one, or Download all (ZIP).`;
-            btn.disabled = false;
-            return;
+          } else {
+            MYB_SHARE_FILES = files;
+            MYB_SHARE_FILES.title = setTitle(sn.p);
+            btn.textContent = `Share ${plural(files.length, "image")}`;
+            st.textContent = `${plural(files.length, "image")} ready. Tap Share ${plural(files.length, "image")} to open your share sheet.`;
           }
-          MYB_SHARE_FILES = files;
-          btn.textContent = `Share ${plural(files.length, "image")}`;
-          st.textContent = `${plural(files.length, "image")} ready. Tap Share ${plural(files.length, "image")} to open your share sheet.`;
         } catch (e) {
           st.textContent = "Couldn't make the images: " + e.message;
         }
+        EXPORTING.share = false;
         btn.disabled = false;
         btn.focus();
         return;
       }
       try {
-        await navigator.share({ files: MYB_SHARE_FILES, title: setTitle(MYB.p) });
+        await navigator.share({ files: MYB_SHARE_FILES, title: MYB_SHARE_FILES.title || setTitle(MYB.p) });
       } catch (e) {
         failed(e);
       }
@@ -10627,7 +10645,7 @@ body.dragging .wrap {
             "BIPOC authors: books with Bipoc author? ticked. An unticked box isn't read as a no. Shown only because you switched it on."
         }
       ];
-      const opts = () => MYB?.cardOpts?.mprofile || {};
+      const opts = () => setState()?.cardOpts?.mprofile || {};
       // the sections this image shows now: each the month supports, opt-ins only when on, and Format only when My month
       // in numbers isn't already charting formats
       const avail = () =>
@@ -10635,7 +10653,12 @@ body.dragging .wrap {
           x =>
             x.can &&
             (!x.optIn || opts()[x.key]) &&
-            !(x.key === "format" && numbersChart === "format" && MYB && !MYB.off.has("mnumbers"))
+            !(
+              x.key === "format" &&
+              numbersChart === "format" &&
+              setState() &&
+              !setState().off.has("mnumbers")
+            )
         );
       // room for three charts: one the reader switched on comes first, then publication decades, original languages,
       // and format; BIPOC authors is one line and always fits. Shown in their usual order.
@@ -10849,11 +10872,11 @@ body.dragging .wrap {
           fact: b => lenText(b.audio),
           // the listening time at the reader's speed, on a line of its own, unless they hide it
           sub: b =>
-            b.speed && b.speed !== 1 && !MYB?.cardOpts?.msuper?.hideSpeed
+            b.speed && b.speed !== 1 && !setState()?.cardOpts?.msuper?.hideSpeed
               ? `${lenText(b.listenHrs)} at ${fmtSpeed(b.speed)}×`
               : "",
           basis: `Longest audiobook: the longest Audio length among ${plural(heard.length, "audiobook")}, whatever speed it was heard at. ${
-            MYB?.cardOpts?.msuper?.hideSpeed
+            setState()?.cardOpts?.msuper?.hideSpeed
               ? "Listening speed is hidden, as you chose."
               : "When it was heard at another speed, the listening time (Audio length divided by Listening speed) is shown under it."
           }`
@@ -10890,7 +10913,7 @@ body.dragging .wrap {
         }
       ];
       const pickOf = () => {
-        const k = MYB?.cardOpts?.msuper?.[PICK];
+        const k = setState()?.cardOpts?.msuper?.[PICK];
         return k ? fin.find(b => bookKey(b) === k) || null : null;
       };
       // the slots as shown: the pick first, then the others in order, each with the first of its tied books not
@@ -11051,7 +11074,7 @@ body.dragging .wrap {
     /* 7. Notes from my reading life (optional): the reader's own words, typed in the panel, kept for the session only */
     {
       const pid = periodId(period),
-        note = () => SET_NOTES.get(pid) || "",
+        note = () => setNotes().get(pid) || "",
         DEF = "Notes from my reading life";
       cards.push({
         id: "mnotes",
@@ -11093,12 +11116,17 @@ body.dragging .wrap {
     }
     return cards;
   }
+  /* What a set's images read while they're drawn: the choices as they are now, or, while an export is drawing one of
+   its images, the choices captured when that export started (EXPORT_SNAP is set only for that moment). */
+  let EXPORT_SNAP = null;
+  const setState = () => EXPORT_SNAP || MYB;
+  const setNotes = () => (EXPORT_SNAP ? EXPORT_SNAP.notes : SET_NOTES);
   /* An image's heading: the reader's own, if they've typed one for it, or its usual one */
   const setHeading = (id, def, p = 0) => {
-    const t = (MYB?.heads?.[id] || "").trim() || def;
+    const t = (setState()?.heads?.[id] || "").trim() || def;
     return p ? `${t}, continued` : t;
   };
-  const ownHeading = id => !!(MYB?.heads?.[id] || "").trim();
+  const ownHeading = id => !!(setState()?.heads?.[id] || "").trim();
   function mybInit() {
     const p = sharePeriod(),
       y = p.y,
@@ -11159,9 +11187,9 @@ body.dragging .wrap {
     await Promise.all(bs.map(async b => m.set(b.id, await exportImage(b))));
     return m;
   }
-  function drawMybImage(ctx, o, th, imgs, idx, total) {
+  function drawMybImage(ctx, o, th, imgs, idx, total, footer = shareFooter()) {
     o.c.draw(ctx, th, imgs, o.p);
-    mybFooter(ctx, th, shareFooter(), idx, total);
+    mybFooter(ctx, th, footer, idx, total);
   }
   async function drawMyb() {
     const token = (drawShare.token = (drawShare.token || 0) + 1);
@@ -11182,7 +11210,7 @@ body.dragging .wrap {
       $("#share-zip").disabled = true;
       return;
     }
-    $("#share-zip").disabled = false;
+    $("#share-zip").disabled = EXPORTING.zip;
     MYB.cur = Math.max(0, Math.min(MYB.cur, outs.length - 1));
     const o = outs[MYB.cur],
       bs = o.c.books(o.p);
@@ -11560,23 +11588,58 @@ body.dragging .wrap {
     MYB.cur++;
     drawMyb();
   };
-  async function mybFiles(progress) {
-    const outs = mybOutputs(),
-      th = SHARE_THEME[radioVal("stheme")],
-      files = [];
-    for (let i = 0; i < outs.length; i++) {
-      progress?.(i + 1, outs.length);
-      const o = outs[i],
+  /* Everything a set export uses, captured when it starts, so changing the dialog while it runs can't mix two sets
+   of choices: the images and their pages, theme, resolution, handle and credit, headings, each image's own choices,
+   notes, and the file names. */
+  function exportSnapshot() {
+    return {
+      p: MYB.p,
+      outs: mybOutputs(),
+      th: SHARE_THEME[radioVal("stheme")],
+      scale: imageScale(),
+      footer: shareFooter(),
+      heads: { ...MYB.heads },
+      cardOpts: JSON.parse(JSON.stringify(MYB.cardOpts)),
+      off: new Set(MYB.off),
+      notes: new Map(SET_NOTES),
+      fileBase: setFileBase(MYB.p),
+      pop: MYB.pop
+    };
+  }
+  // what a snapshot would make, as text: two snapshots that read the same make the same images
+  const snapKey = sn =>
+    JSON.stringify([
+      sn.outs.map(o => [o.c.id, o.p]),
+      sn.th.bg,
+      sn.scale,
+      sn.footer,
+      sn.heads,
+      sn.cardOpts,
+      [...sn.notes],
+      sn.fileBase,
+      sn.pop
+    ]);
+  // runs fn with the snapshot's choices in force; fn must not wait on anything
+  const inSnapshot = (sn, fn) => {
+    EXPORT_SNAP = sn;
+    try {
+      return fn();
+    } finally {
+      EXPORT_SNAP = null;
+    }
+  };
+  async function mybFiles(progress, sn = exportSnapshot()) {
+    const files = [],
+      total = sn.outs.length;
+    for (let i = 0; i < total; i++) {
+      progress?.(i + 1, total);
+      const o = sn.outs[i],
+        imgs = await coverImages(inSnapshot(sn, () => o.c.books(o.p))),
         cv = document.createElement("canvas");
-      drawMybImage(
-        sizeCanvas(cv, MYB_W, MYB_H),
-        o,
-        th,
-        await coverImages(o.c.books(o.p)),
-        i + 1,
-        outs.length
+      inSnapshot(sn, () =>
+        drawMybImage(sizeCanvas(cv, MYB_W, MYB_H, sn.scale), o, sn.th, imgs, i + 1, total, sn.footer)
       );
-      files.push(pngFile(await canvasToBlob(cv), `${setFileBase(MYB.p)}-${pad2(i + 1)}.png`));
+      files.push(pngFile(await canvasToBlob(cv), `${sn.fileBase}-${pad2(i + 1)}.png`));
     }
     return files;
   }
@@ -11629,19 +11692,23 @@ body.dragging .wrap {
     $("#share-status").textContent = `Making image ${i} of ${n}…`;
   };
   $("#share-zip").onclick = async () => {
+    if (EXPORTING.zip) return;
     const st = $("#share-status"),
       btn = $("#share-zip");
+    EXPORTING.zip = true;
     btn.disabled = true;
     try {
-      const files = await mybFiles(mybProgress);
+      const sn = exportSnapshot(),
+        zn = `${sn.fileBase}.zip`;
+      const files = await mybFiles(mybProgress, sn);
       st.textContent = `Packing ${plural(files.length, "image")} into a ZIP…`;
-      const zn = `${setFileBase(MYB.p)}.zip`;
       downloadBlob(await makeZip(files), zn);
-      st.textContent = `Downloaded ${plural(files.length, "image")} as ${zn}.`;
+      st.textContent = `Downloaded ${plural(files.length, "image")} as ${zn}${snapKey(sn) === snapKey(exportSnapshot()) ? "" : ", made with the choices you had when you started it"}.`;
     } catch (e) {
       st.textContent = "Couldn't make the ZIP: " + e.message;
     }
-    btn.disabled = false;
+    EXPORTING.zip = false;
+    btn.disabled = !mybOutputs().length;
   };
 
   /* ================= loading and starting up ================= */
