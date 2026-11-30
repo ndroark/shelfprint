@@ -65,7 +65,12 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   };
   const tiles = p => p.$$eval(".tiles .tile", ts => ts.map(t => ({ v: t.querySelector(".v").textContent, l: t.querySelector(".l").textContent, n: t.querySelector(".n").innerText.replace(/\n/g, " | ") })));
   const tile = async (p, label) => (await tiles(p)).find(t => t.l === label);
-  const month = async (p, m) => { await p.evaluate(m => (location.hash = m), m); await p.waitForTimeout(400); };
+  // go to a month or the year, and wait until the page has redrawn (Firefox can take longer than Chromium)
+  const month = async (p, m) => {
+    const was = await p.evaluate(m => { const f = document.querySelector("#main > *"); if (f) f.dataset.was = "1"; const same = location.hash.slice(1) === m; location.hash = m; return !same && !!f; }, m);
+    if (was) await p.waitForFunction(() => document.querySelector("#main > *") && !document.querySelector("#main [data-was]"), null, { timeout: 5000 }).catch(() => {});
+    await p.waitForTimeout(300);
+  };
   const cards = p => p.$$eval("#main .card h3", hs => hs.map(h => h.textContent));
   const show = t => JSON.stringify(t);
   const filterNote = p => p.$$eval(".filterbar", bars => bars.map(b => b.innerText).find(t => /Clear filter/.test(t)) || "");
@@ -134,7 +139,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("skipped volumes are shown as gaps, not a range", gaps.some(s => /^Gap Saga · Ren Sato vols\. 1, 3, 5–6 /.test(s)), show(gaps));
   check("a prose series with a gap is listed the same way", gaps.some(s => /^Roads · Ann Hale books 1, 3 /.test(s)), show(gaps));
   const formCard = await p.$$eval("#main .card", cs => cs.filter(c => c.querySelector("h3")?.textContent === "Form").map(c => c.innerText.replace(/\s+/g, " "))[0]);
-  check("a book with no Form is “not recorded”, not counted as prose", /Prose 2\b/.test(formCard) && /1 not recorded\./.test(formCard), formCard);
+  check("a book with no Form is “not recorded”, not counted as prose", /Prose\s*2(?!\d)/.test(formCard) && /1 not recorded\./.test(formCard), formCard);
   t = await tile(p, "manga and comics");
   check("an unrecognized Form (a zine) isn't counted as manga or comics", t.v === "12" && !/zine/i.test(t.n) && (await tiles(p))[0].v === "16", show(t));
   await p.context().close();

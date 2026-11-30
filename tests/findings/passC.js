@@ -283,9 +283,12 @@ module.exports = async ({ browser, HTML, bug, works }) => {
       check("C-7", `the month image with “${h}”: the credit stays inside the margin and the thread line isn't cut`, credit.l >= 68 && thread && !/…$/.test(thread.t), `credit at x ${Math.round(credit.l)}; thread line ${JSON.stringify(thread && thread.t)}`);
     }
     await click(p, "input[name=smode][value=wrapped]"); await ready(p);
+    // Set footers don't fit the handle. Whether 40 capitals fit depends on the system's sans-serif font (they fit in
+    // Inter, not in GitHub's Ubuntu fonts), so this uses 40 of the widest letter, which runs off in any font.
+    await p.fill("#s-handle", "@" + "W".repeat(39)); await p.waitForTimeout(400); await ready(p);
     const ops = (await logOf(p, "#share-canvas")).ops.filter(o => o.k === "text" && Math.abs(o.y - 1278) < 1);
     const credit = ops.find(o => o.t === "Shelfprint");
-    check("baseline", "My Month in Books with the same handle: the credit stays inside the margin", credit.l >= 72, `credit at x ${Math.round(credit.l)}, handle from x ${Math.round(Math.min(...ops.map(o => o.l)))}`);
+    check("C-7", "My Month in Books with a 40-character handle: the credit and handle stay inside the margin", credit.l >= 72 && Math.min(...ops.map(o => o.l)) >= 72, `credit at x ${Math.round(credit.l)}, handle from x ${Math.round(Math.min(...ops.map(o => o.l)))}`);
     await p.context().close();
   }
 
