@@ -26,10 +26,34 @@ npx playwright install chromium
 
 **`node format.js`** formats the page's script and stylesheet with Prettier, and leaves the HTML markup and the `SETTINGS` block alone. Run it before you commit.
 
+## The review's findings
+
+**`node findings.js`** checks each finding from the stage 4 review (Passes A to D), labeled with its ID, along with what those passes found working. The checks are in `findings/`, one file per pass.
+
+At the top of `findings.js`, `KNOWN` lists the findings that aren't fixed yet. Their checks should still show the problem, and print `known` without failing the run. A pull request that fixes a finding takes its ID off the list. After that, the run fails if the problem comes back. While an ID is still on the list, the run also fails if one of its checks stops showing the problem. Either the finding is fixed and comes off the list, or the check needs updating.
+
+It takes longer than `features.js`, and runs in Chromium only.
+
 ## The guide page
 
 **`node guide.js`** rebuilds `guide/index.html`, the guide at shelfprint.org/guide, from `README.md`. Run it whenever the README changes, and commit both files. **`node guide.js --check`** changes nothing and fails if the two are out of step.
 
+## Other browsers
+
+`features.js` can run in WebKit (the engine behind Safari) or Firefox instead of Chromium:
+
+```
+npx playwright install webkit firefox
+SHELFPRINT_BROWSER=webkit node features.js
+SHELFPRINT_BROWSER=firefox node features.js
+```
+
+On Windows, in PowerShell, set the browser first with `$env:SHELFPRINT_BROWSER="webkit"`. `compare.js` stays in Chromium: it compares two versions of the page in the same browser, so one browser is enough.
+
+## On GitHub
+
+`.github/workflows/tests.yml` runs these for every pull request and every change to `main`: the guide check, the formatting check, `findings.js`, and `features.js` in Chromium, WebKit, and Firefox. Until the checks have passed in WebKit and Firefox, a failure there is shown on the pull request without blocking it. For a pull request it also runs `compare.js` against the branch it would merge into. It lists the differences in the run's summary and attaches the old and new files, but it doesn't fail the run, because a change that's meant to alter the page will differ.
+
 ## What these don't cover
 
-They run in Chromium only. Safari, Firefox, and sharing from a real phone need checking by hand.
+Safari on an iPhone isn't the same as WebKit on Linux, and nothing here shares from a real phone. Those need checking by hand.
