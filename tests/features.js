@@ -1165,6 +1165,77 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("a spot three books share is left out, and a series standout needs book 3 or later", so.includes("LONGEST READ") && so.includes("OLDEST BOOK") && !so.includes("NEWEST BOOK") && !so.some(t => /SERIES|Book 2 of/.test(t)), show(so));
   await ctxS.close();
 
+  console.log("\nExports keep the choices they started with");
+  // PNG sizes inside a stored ZIP, read from each file's header
+  const zipPngSizes = buf => {
+    const out = [];
+    for (let i = 0; i + 30 < buf.length; ) {
+      if (buf.readUInt32LE(i) !== 0x04034b50) break;
+      const n = buf.readUInt32LE(i + 18), nl = buf.readUInt16LE(i + 26), xl = buf.readUInt16LE(i + 28), d = i + 30 + nl + xl;
+      out.push(`${buf.readUInt32BE(d + 16)}×${buf.readUInt32BE(d + 20)}`);
+      i = d + n;
+    }
+    return out;
+  };
+  const HE = ["Title", "Author", "Status", "Genre", "Rating", "Format", "Page count", "Start date", "End date", "Tags", "Cover URL"];
+  const FE = csv([HE, ...Array.from({ length: 6 }, (_, i) => [`E Book ${i + 1}`, "Hale, Ann", "Finished", i % 2 ? "Fantasy" : "Literary", 4, "Print", 200 + i, "2025-11-01", `2025-11-${String(i + 2).padStart(2, "0")}`, "found family, grief", `https://slow.example/cover-${i}.jpg`])]);
+  const ctxE = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  p = await ctxE.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  // covers answer slowly (then fail), so an export is still running when the dialog changes
+  await p.route(/^https?:\/\//, async r => { if (/slow\.example/.test(r.request().url())) await new Promise(res => setTimeout(res, 700)); r.abort(); });
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(FE) });
+  await p.waitForTimeout(700);
+  await month(p, "2025-nov");
+  await p.click("#share-open");
+  await p.waitForFunction(() => !document.querySelector("#share-dl").disabled, null, { timeout: 30000 }); await p.waitForTimeout(200);
+  const zipDone = p.waitForEvent("download", { timeout: 60000 });
+  // the change comes in the same moment the ZIP starts, before any image is drawn
+  await p.evaluate(() => { document.querySelector("#share-zip").click(); document.querySelector("input[name=sres][value='2']").click(); });
+  await p.fill("#s-handle", "@changed");
+  const zd = await zipDone;
+  const sizes = zipPngSizes(require("fs").readFileSync(await zd.path()));
+  check("changing resolution and handle while a ZIP is made leaves it as it started: every image Standard", sizes.length === 2 && sizes.every(x => x === "1080×1350"), show(sizes));
+  check("and the ZIP button wasn't turned back on while it ran, nor left off after", !(await p.$eval("#share-zip", b => b.disabled)), "");
+  const zip2 = p.waitForEvent("download", { timeout: 60000 });
+  await p.click("#share-zip");
+  const sizes2 = zipPngSizes(require("fs").readFileSync(await (await zip2).path()));
+  check("the next ZIP uses the new choice: every image Double", sizes2.length === 2 && sizes2.every(x => x === "2160×2700"), show(sizes2));
+  // Share all, made while the choice changes, isn't offered as the set
+  await p.evaluate(() => { const b = document.querySelector("#share-native"); b.hidden = false; });
+  // the change comes in the same moment the images start being made
+  await p.evaluate(() => { document.querySelector("#share-native").click(); document.querySelector("input[name=sres][value='1']").click(); });
+  await p.waitForTimeout(3000); await shareReady(p);
+  check("Share all made while the resolution changed isn't offered as the set: the button asks to make them again", (await p.$eval("#share-native", b => b.textContent)) === "Share all…" && !/ready/.test(await shareStatus(p)), (await shareStatus(p)) + " / " + (await p.$eval("#share-native", b => b.textContent)));
+  await p.$eval("#share-native", b => b.click());
+  await p.waitForFunction(() => /ready/.test(document.querySelector("#share-status").textContent), null, { timeout: 60000 });
+  check("tapped again, it makes them as they are now", /^2 images ready/.test(await shareStatus(p)) && (await p.$eval("#share-native", b => b.textContent)) === "Share 2 images", await shareStatus(p));
+  await ctxE.close();
+
+  console.log("\nChoices hold for the visit when the browser won't save them");
+  const ctxB = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctxB.addInitScript(() => {
+    Storage.prototype.setItem = function () { throw new DOMException("full", "QuotaExceededError"); };
+  });
+  p = await ctxB.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(MIXED) });
+  await p.waitForTimeout(700);
+  await month(p, "2025-jan");
+  await openMonthShare(p);
+  await p.$eval("input[name=sres][value='2']", i => i.click()); await shareReady(p);
+  check("with storage refusing every save, choosing Double still makes a Double image", (await canvasSize(p, "#share-canvas")) === "2160×2700" && (await resChoice(p, "sres")) === "2", await canvasSize(p, "#share-canvas"));
+  await p.$eval("#s-credit", i => i.click()); await shareReady(p);
+  check("and changing the credit doesn't undo it", (await canvasSize(p, "#share-canvas")) === "2160×2700", await canvasSize(p, "#share-canvas"));
+  await closeShare(p);
+  await p.evaluate(() => document.querySelector("button.book").click()); await p.waitForTimeout(300);
+  await p.click("#bookm-card"); await cardReady(p);
+  check("a book card opened later in the visit is Double too", (await resChoice(p, "cres")) === "2" && (await canvasSize(p, "#card-canvas")).startsWith("2160×"), await canvasSize(p, "#card-canvas"));
+  await ctxB.close();
+
   console.log("\nThe whole shelf shares its books out evenly");
   const FW = csv([["Title", "Author", "Status", "Start date", "End date"], ...Array.from({ length: 61 }, (_, i) => [`Shelf Book ${i + 1}`, "Hale, Ann", "Finished", "2025-01-01", `2025-${String(1 + (i % 12)).padStart(2, "0")}-10`])]);
   const ctxW = await browser.newContext({ viewport: { width: 1280, height: 900 } });
