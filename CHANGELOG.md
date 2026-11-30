@@ -4,6 +4,20 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.15.2 — 2026-11-29
+
+Lighter image-making, especially for Long-form cards at Double. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and every image is the same as before.
+
+### Fixed
+- **Download all (ZIP) and Share for a Long-form set wait until every card is ready.** Before, they came on before the set's PNGs were made, so a quick click could do nothing, or share only one card. While the set is being got ready, the dialog says so.
+- **A card that can't be made into a PNG is said, not skipped.** The set can't be zipped or shared until a change makes it work, instead of an incomplete set going out.
+
+### Changed
+- **Long-form thumbnails are drawn small.** Each thumbnail used to be a full-size PNG of its card, made just to show it 64 px wide; for a nine-card Story set at Double, that was about 47 MB of image data for the row of thumbnails alone. Now it's about 0.6 MB.
+- **A set's PNGs are made one at a time,** and a newer change stops an older set partway, instead of all of them at once.
+- **Memory goes back sooner:** each image in My Year in Books or My Month in Books is let go once it's a PNG; a card set's pages are let go when it's redrawn, when another book's card opens, or when the dialog closes; and a ZIP is made from the PNGs as they are, without a second copy of each.
+- **Checks that are only measured run at Standard size,** whatever the resolution: the suggested fixes for a card that can't be saved, and the measuring behind centering a Standard card. The results are the same; at Double it's a quarter of the work.
+
 ## 1.15.1 — 2026-11-29
 
 Exports that match what you chose. Your sheet, saved choices, and the `SETTINGS` block are unchanged.
