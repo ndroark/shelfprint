@@ -73,6 +73,13 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   };
   const cards = p => p.$$eval("#main .card h3", hs => hs.map(h => h.textContent));
   const show = t => JSON.stringify(t);
+  // Clear filter steps back in the browser's history to undo the filter; Firefox can finish that step after the next
+  // action has started, and so undo it. Wait for the step (or a moment, when there was none).
+  const clearFilter = p => p.evaluate(() => new Promise(done => {
+    addEventListener("popstate", () => setTimeout(done, 50), { once: true });
+    setTimeout(done, 1500);
+    [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click();
+  }));
   const filterNote = p => p.$$eval(".filterbar", bars => bars.map(b => b.innerText).find(t => /Clear filter/.test(t)) || "");
 
   console.log("Manga and comics: a log with prose, manga, a graphic novel, manhwa, comics, and a webtoon");
@@ -93,7 +100,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.evaluate(() => [...document.querySelectorAll("svg .hit.click")].find(h => /Filter: Manga/.test(h.getAttribute("aria-label") || "")).dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await p.waitForTimeout(400);
   check("clicking Manga in the Form chart filters the page", /form Manga/.test(await filterNote(p)) && (await tiles(p))[0].v === "4", (await filterNote(p)) + show((await tiles(p))[0]));
-  await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+  await clearFilter(p);
 
   await month(p, "2025-jan");
   t = await tile(p, "manga");
@@ -918,7 +925,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   let tt9 = await t9();
   check("filtered to Fantasy, it's about those 3 books, and the images say which books", tt9.includes("I finished 3 books") && tt9.some(t => /^MY YEAR IN BOOKS · .*FANTASY/.test(t)), show(tt9.slice(0, 4)));
   await closeShare(p);
-  await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+  await clearFilter(p);
   await p.waitForTimeout(300);
   await p.click(".finder-in"); await p.keyboard.type("Fen Two"); await p.waitForTimeout(300); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
   await p.click('#bookm [data-f="rec"]'); await p.waitForTimeout(400);
@@ -1362,7 +1369,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     const k = (await p.evaluate(() => window.__texts.slice())).find(t => /^MY YEAR IN BOOKS/.test(t));
     check(`filtered by ${f}, the images say “${want}”`, k === `MY YEAR IN BOOKS · ${want}`, k);
     await closeShare(p);
-    await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+    await clearFilter(p);
     await p.waitForTimeout(300);
   }
   // every Author gender in the template's list, and two typed in, as the single image's stats line writes them (in their own capitals)
@@ -1375,7 +1382,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     check(`Author gender “${v}” is named “${want}”`, line.startsWith(`${want}  ·`), line);
     await p.$eval("input[name=smode][value=wrapped]", i => i.click()); await shareReady(p);
     await closeShare(p);
-    await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+    await clearFilter(p);
     await p.waitForTimeout(300);
   }
   await ctxF.close();
