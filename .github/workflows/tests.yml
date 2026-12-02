@@ -1,0 +1,108 @@
+# Runs the checks in tests/ for every pull request and every change to main.
+# Nothing here is needed to use Shelfprint. See tests/README.md.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chromium:
+    name: Checks (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: tests
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: The guide matches the README
+        working-directory: tests
+        run: node guide.js --check
+      - name: The page is formatted
+        working-directory: tests
+        run: |
+          node format.js
+          git diff --exit-code -- ../shelfprint.html || { echo "Run node format.js in tests/ and commit the result."; exit 1; }
+      - name: Features
+        working-directory: tests
+        run: node features.js
+      # compare.js lists what a pull request changes. A change that's meant to alter the page will differ,
+      # so this step reports rather than fails. The old and new files are attached to the run when anything differs.
+      - name: Compare with the base branch
+        if: github.event_name == 'pull_request'
+        id: compare
+        continue-on-error: true
+        working-directory: tests
+        run: |
+          set -o pipefail
+          node compare.js origin/${{ github.base_ref }} | tee compare.txt
+      - name: Summary of differences
+        if: github.event_name == 'pull_request'
+        working-directory: tests
+        run: |
+          { echo '### compare.js'; echo '```'; tail -n 60 compare.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the compared files
+        if: github.event_name == 'pull_request' && steps.compare.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: compare-old-and-new
+          path: tests/out/
+          retention-days: 14
+
+  findings:
+    name: Review findings (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: tests
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Findings
+        working-directory: tests
+        run: node findings.js
+
+  other-browsers:
+    name: Features (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # These haven't been run in WebKit or Firefox before. Until they pass there, a failure is reported
+    # without blocking the pull request. Remove continue-on-error once both are green.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, firefox]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: tests
+        run: |
+          npm install
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Features
+        working-directory: tests
+        env:
+          SHELFPRINT_BROWSER: ${{ matrix.browser }}
+        run: node features.js

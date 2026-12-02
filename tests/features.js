@@ -1,7 +1,10 @@
 // Checks of single features, each stated as what a reader should see. Run after changing the page:
 //   node features.js [path-to-html]
+// SHELFPRINT_BROWSER=webkit or firefox runs them in that browser instead of Chromium.
 // The books are invented. Outside requests are blocked.
-const { chromium } = require("playwright");
+const playwright = require("playwright");
+const BROWSER = process.env.SHELFPRINT_BROWSER || "chromium";
+if (!["chromium", "webkit", "firefox"].includes(BROWSER)) { console.error(`SHELFPRINT_BROWSER should be chromium, webkit, or firefox, not "${BROWSER}".`); process.exit(1); }
 const path = require("path");
 const HTML = path.resolve(process.argv[2] || path.join(__dirname, "..", "shelfprint.html"));
 
@@ -49,7 +52,8 @@ let failed = 0;
 const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${what}${ok ? "" : `\n          got: ${got}`}`); if (!ok) failed++; };
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await playwright[BROWSER].launch();
+  if (BROWSER !== "chromium") console.log(`Running in ${BROWSER}.`);
   const open = async text => {
     const p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
     p.on("pageerror", e => check("no errors on the page", false, e.message));
@@ -61,9 +65,21 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   };
   const tiles = p => p.$$eval(".tiles .tile", ts => ts.map(t => ({ v: t.querySelector(".v").textContent, l: t.querySelector(".l").textContent, n: t.querySelector(".n").innerText.replace(/\n/g, " | ") })));
   const tile = async (p, label) => (await tiles(p)).find(t => t.l === label);
-  const month = async (p, m) => { await p.evaluate(m => (location.hash = m), m); await p.waitForTimeout(400); };
+  // go to a month or the year, and wait until the page has redrawn (Firefox can take longer than Chromium)
+  const month = async (p, m) => {
+    const was = await p.evaluate(m => { const f = document.querySelector("#main > *"); if (f) f.dataset.was = "1"; const same = location.hash.slice(1) === m; location.hash = m; return !same && !!f; }, m);
+    if (was) await p.waitForFunction(() => document.querySelector("#main > *") && !document.querySelector("#main [data-was]"), null, { timeout: 5000 }).catch(() => {});
+    await p.waitForTimeout(300);
+  };
   const cards = p => p.$$eval("#main .card h3", hs => hs.map(h => h.textContent));
   const show = t => JSON.stringify(t);
+  // Clear filter steps back in the browser's history to undo the filter; Firefox can finish that step after the next
+  // action has started, and so undo it. Wait for the step (or a moment, when there was none).
+  const clearFilter = p => p.evaluate(() => new Promise(done => {
+    addEventListener("popstate", () => setTimeout(done, 50), { once: true });
+    setTimeout(done, 1500);
+    [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click();
+  }));
   const filterNote = p => p.$$eval(".filterbar", bars => bars.map(b => b.innerText).find(t => /Clear filter/.test(t)) || "");
 
   console.log("Manga and comics: a log with prose, manga, a graphic novel, manhwa, comics, and a webtoon");
@@ -84,7 +100,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.evaluate(() => [...document.querySelectorAll("svg .hit.click")].find(h => /Filter: Manga/.test(h.getAttribute("aria-label") || "")).dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await p.waitForTimeout(400);
   check("clicking Manga in the Form chart filters the page", /form Manga/.test(await filterNote(p)) && (await tiles(p))[0].v === "4", (await filterNote(p)) + show((await tiles(p))[0]));
-  await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+  await clearFilter(p);
 
   await month(p, "2025-jan");
   t = await tile(p, "manga");
@@ -130,7 +146,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("skipped volumes are shown as gaps, not a range", gaps.some(s => /^Gap Saga · Ren Sato vols\. 1, 3, 5–6 /.test(s)), show(gaps));
   check("a prose series with a gap is listed the same way", gaps.some(s => /^Roads · Ann Hale books 1, 3 /.test(s)), show(gaps));
   const formCard = await p.$$eval("#main .card", cs => cs.filter(c => c.querySelector("h3")?.textContent === "Form").map(c => c.innerText.replace(/\s+/g, " "))[0]);
-  check("a book with no Form is “not recorded”, not counted as prose", /Prose 2\b/.test(formCard) && /1 not recorded\./.test(formCard), formCard);
+  check("a book with no Form is “not recorded”, not counted as prose", /Prose\s*2(?!\d)/.test(formCard) && /1 not recorded\./.test(formCard), formCard);
   t = await tile(p, "manga and comics");
   check("an unrecognized Form (a zine) isn't counted as manga or comics", t.v === "12" && !/zine/i.test(t.n) && (await tiles(p))[0].v === "16", show(t));
   await p.context().close();
@@ -298,6 +314,21 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await closeShare(p);
   await openMonthShare(p);
   check("the choice is remembered when the dialog opens again", (await resChoice(p, "sres")) === "2" && (await canvasSize(p, "#share-canvas")) === "2160×2700", await resChoice(p, "sres"));
+  // the exact sizes in the guide, for every format at both resolutions
+  const SIZES = { portrait: [1080, 1350], square: [1080, 1080], story: [1080, 1920] };
+  const sizeTable = async (fmt, res, canvas, ready) => {
+    const got = [];
+    for (const f of Object.keys(SIZES)) for (const r of ["1", "2"]) {
+      await p.$eval(`input[name=${fmt}][value=${f}]`, i => i.click()); await ready(p);
+      await p.$eval(`input[name=${res}][value='${r}']`, i => i.click()); await ready(p);
+      got.push(`${f} ${r === "1" ? "Standard" : "Double"} ${await canvasSize(p, canvas)}`);
+    }
+    return got;
+  };
+  const wantSizes = Object.entries(SIZES).flatMap(([f, [w, h]]) => [`${f} Standard ${w}×${h}`, `${f} Double ${2 * w}×${2 * h}`]);
+  let gotSizes = await sizeTable("sfmt", "sres", "#share-canvas", shareReady);
+  check("the month image is the exact size for each format, at Standard and Double", show(gotSizes) === show(wantSizes), show(gotSizes));
+  await p.$eval("input[name=sfmt][value=portrait]", i => i.click()); await shareReady(p);
   await closeShare(p);
   await month(p, "2025-year");
   await p.click("#wrap-open"); await shareReady(p);
@@ -316,6 +347,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("and is saved for every kind of image", await p.evaluate(() => JSON.parse(localStorage.getItem("wrapup:card-prefs")).hires === false), "");
   await p.$eval("input[name=csize][value=square]", i => i.click()); await cardReady(p);
   check("changing the card size keeps the resolution choice", await p.evaluate(() => JSON.parse(localStorage.getItem("wrapup:card-prefs")).hires === false), "");
+  gotSizes = await sizeTable("csize", "cres", "#card-canvas", cardReady);
+  check("a book card is the exact size for each format, at Standard and Double", show(gotSizes) === show(wantSizes), show(gotSizes));
   await p.context().close();
 
   console.log("\nBigger covers in images");
@@ -892,7 +925,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   let tt9 = await t9();
   check("filtered to Fantasy, it's about those 3 books, and the images say which books", tt9.includes("I finished 3 books") && tt9.some(t => /^MY YEAR IN BOOKS · .*FANTASY/.test(t)), show(tt9.slice(0, 4)));
   await closeShare(p);
-  await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+  await clearFilter(p);
   await p.waitForTimeout(300);
   await p.click(".finder-in"); await p.keyboard.type("Fen Two"); await p.waitForTimeout(300); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
   await p.click('#bookm [data-f="rec"]'); await p.waitForTimeout(400);
@@ -900,6 +933,10 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   tt9 = await t9();
   check("filtered by who recommended them, the images say “Selected books,” not the name", tt9.includes("I finished 1 book") && tt9.some(t => /^MY YEAR IN BOOKS · SELECTED BOOKS$/.test(t)) && !tt9.some(t => /JOSH/i.test(t)), show(tt9.slice(0, 4)));
   check("and the status explains why", /isn't named on the images, because it may name a person/.test(await shareStatus(p)), await shareStatus(p));
+  await c9(); await p.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(p);
+  tt9 = await t9();
+  check("the one image's figures line doesn't name them either", tt9.some(t => /^1 book\b/.test(t)) && !tt9.some(t => /JOSH/i.test(t)), show(tt9.filter(t => /book/.test(t))));
+  await p.$eval("input[name=smode][value=wrapped]", i => i.click()); await shareReady(p);
   await c9(); await p.$eval("#s-filter", i => i.click()); await shareReady(p);
   check("ticking Show … on the images names it", (await t9()).some(t => /^MY YEAR IN BOOKS · .*JOSH/.test(t)), show((await t9()).slice(0, 4)));
   await ctx9.close();
@@ -1332,7 +1369,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     const k = (await p.evaluate(() => window.__texts.slice())).find(t => /^MY YEAR IN BOOKS/.test(t));
     check(`filtered by ${f}, the images say “${want}”`, k === `MY YEAR IN BOOKS · ${want}`, k);
     await closeShare(p);
-    await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+    await clearFilter(p);
     await p.waitForTimeout(300);
   }
   // every Author gender in the template's list, and two typed in, as the single image's stats line writes them (in their own capitals)
@@ -1345,7 +1382,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     check(`Author gender “${v}” is named “${want}”`, line.startsWith(`${want}  ·`), line);
     await p.$eval("input[name=smode][value=wrapped]", i => i.click()); await shareReady(p);
     await closeShare(p);
-    await p.evaluate(() => [...document.querySelectorAll(".filterbar .btn")].find(b => b.textContent === "Clear filter").click());
+    await clearFilter(p);
     await p.waitForTimeout(300);
   }
   await ctxF.close();
@@ -1357,6 +1394,54 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.click("#try-sample");
   await p.waitForTimeout(700);
   check("nothing about manga or comics appears", !/manga|comics|vols?\./i.test(await p.$eval("#main", e => e.innerText)), "");
+  await p.context().close();
+
+  console.log("\nWhich year and month a book counts in");
+  const HY = ["Title", "Author", "Status", "Start date", "End date", "Month read", "Year read", "Rating"];
+  p = await open(csv([HY,
+    ["Late December", "Hale, Ann", "Finished", "2025-12-20", "2026-01-03", "December", "", 4],
+    ["Early January", "Okoro, Bea", "Finished", "2026-01-04", "2026-01-10", "", "", 4],
+    ["Month And Year", "Lind, Mo", "Finished", "", "", "November", "2025", 4],
+    ["Month Only", "Roe, Sam", "Finished", "", "", "November", "", 4]]));
+  const onShelf = async (p, view) => { await month(p, view); return [...new Set(await p.$$eval("#main button.book", bs => bs.map(b => b.getAttribute("aria-label").split(" by ")[0])))].sort(); };
+  check("finished in early January with Month read December, a book counts in December of the year before", show(await onShelf(p, "2025-dec")) === show(["Late December"]), show(await onShelf(p, "2025-dec")));
+  check("and not in January", show(await onShelf(p, "2026-jan")) === show(["Early January"]) && show(await onShelf(p, "2026-year")) === show(["Early January"]), show(await onShelf(p, "2026-year")));
+  check("Month read with a Year read and no dates counts in that month", show(await onShelf(p, "2025-nov")) === show(["Month And Year"]), show(await onShelf(p, "2025-nov")));
+  check("a Month read with no year counts in no year", show(await onShelf(p, "2025-year")) === show(["Late December", "Month And Year"]), show(await onShelf(p, "2025-year")));
+  const report = p => p.$eval(".filterbar.report", e => e.innerText).catch(() => "");
+  check("and Check your sheet says so", /1 book isn't in any year/.test(await report(p)), await report(p));
+  await p.evaluate(() => [...document.querySelectorAll(".filterbar.report .btn")].find(b => b.textContent === "Show which").click()); await p.waitForTimeout(300);
+  check("naming the book", /Month Only/.test(await report(p)), await report(p));
+  await p.context().close();
+
+  console.log("\nBook cards: personal details");
+  const HP = ["Title", "Author", "Status", "Start date", "End date", "Rating", "Source", "How I found it", "Recommended by"];
+  const ctxPD = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctxPD.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctxPD.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HP, ["Told By Friends", "Hale, Ann", "Finished", "2025-06-01", "2025-06-09", 4, "Riverside Library", "Book club", "Josh"]])) });
+  await p.waitForTimeout(700);
+  const personal = p => p.$$eval("#c-personal input", is => is.map(i => `${i.id}${i.checked ? " on" : ""}`));
+  const cardTexts = () => p.evaluate(() => window.__texts.join(" | "));
+  await p.evaluate(() => (window.__texts = []));
+  await openBookCard(p, "Told By Friends");
+  check("Source, How I found it, and Recommended by are offered, and all three start off", show(await personal(p)) === show(["c-p-source", "c-p-found", "c-p-rec"]), show(await personal(p)));
+  check("and none of them is on the card", !/Riverside|Book club|Josh/.test(await cardTexts()), await cardTexts());
+  await p.evaluate(() => (window.__texts = []));
+  await p.$eval("#c-p-rec", i => i.click()); await cardReady(p);
+  check("ticking Recommended by puts it on the card", /Josh/.test(await cardTexts()), await cardTexts());
+  check("and it isn't saved with the card's choices", !/"rec"|Josh/.test(await p.evaluate(() => localStorage.getItem("wrapup:card-prefs") || "")), await p.evaluate(() => localStorage.getItem("wrapup:card-prefs")));
+  await p.evaluate(() => (window.__texts = []));
+  await openBookCard(p, "Told By Friends");
+  check("opened again, all three are off again", show(await personal(p)) === show(["c-p-source", "c-p-found", "c-p-rec"]) && !/Josh/.test(await cardTexts()), show(await personal(p)));
+  await ctxPD.close();
 
   await browser.close();
   console.log(failed ? `\n${failed} failed.` : "\nAll passed.");
