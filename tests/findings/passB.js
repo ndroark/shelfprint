@@ -131,9 +131,11 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
   // ---------------------------------------------------------------------------------------------------------------
   console.log("\nB-1: a CSV with semicolons between fields (Excel's CSV where the list separator is a semicolon)");
   {
-    const p = await open("Title;Author;Status;Start date;End date;Rating\nUn livre;Hale, Ann;Finished;2025-11-01;2025-11-05;4\nDeux;Okoro, Bea;Finished;2025-11-02;2025-11-08;4");
+    const p = await open("Title;Author;Status;Start date;End date;Rating;Format;Page count\nUn livre;Hale, Ann;Finished;2025-11-01;2025-11-05;3,5;Print;1.234\nDeux;Okoro, Bea;Finished;2025-11-02;2025-11-08;4,5;Print;300");
     const w = ((await p.$eval("body", b => b.innerText)).match(/Couldn't read that file[^\n]*/) || [""])[0];
     bug("B-1", "the file doesn't load, and the page says there's no Title column", /couldn't find a header row with a Title column/.test(w), w);
+    const t = await tiles(p);
+    bug("B-1", "its 2 books aren't counted, its decimal commas (3,5 and 4,5) aren't averaged as 4, or 1.234 pages isn't 1,234", !(show(t).includes('"v":"2","l":"books finished"') && (await tile(p, "average rating"))?.v === "4" && (await tile(p, "pages read"))?.v === "1,534"), show(t));
     await p.context().close();
   }
 
@@ -149,20 +151,30 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     const rp = await report(p), pl = await placements(p);
     bug("B-2", "2025-02-30 counts in March 2025", show(pl["Feb Thirty"]) === '["2025-mar"]', show(pl));
     bug("B-2", "2025-13-05 counts in January 2026", show(pl["Thirteenth Month"]) === '["2026-jan"]', show(pl));
-    bug("B-2", "13/03/2025 (13 March) counts in January 2026", show(pl["Day First Late"]) === '["2026-jan"]', show(pl));
-    bug("B-2", "05/03/2025 (5 March) counts in May 2025", show(pl["Day First Early"]) === '["2025-may"]', show(pl));
-    bug("B-2", "Check your sheet says nothing about any of them", rp === "", rp);
+    bug("B-2", "13/03/2025 (13 March) counts in January 2026", show(pl["Day First Late"]) !== '["2025-mar"]', show(pl));
+    bug("B-2", "05/03/2025 (5 March, in a sheet whose dates are day/month) doesn't count in March 2025", show(pl["Day First Early"]) !== '["2025-mar"]', show(pl));
+    bug("B-2", "Check your sheet doesn't list the two dates that don't exist", !/2 books have dates the page can't use.*Feb Thirty \(End date “2025-02-30” isn't a real date\).*Thirteenth Month/.test(rp), rp);
     await p.context().close();
+    // a sheet whose dates are all 12 or under can't say which way it writes them: month/day, and Check your sheet says so
+    const q = await open(csv([H, ["Either Way","Hale, Ann","Finished","04/03/2025","05/03/2025",4], ["Same Both","Okoro, Bea","Finished","06/06/2025","06/06/2025",4]]));
+    const qp = await placements(q), qr = await report(q);
+    bug("B-2", "a sheet that can't tell reads 05/03/2025 other than as May 3, or doesn't say it read it that way", !(show(qp["Either Way"]) === '["2025-may"]' && /1 book has a date that could be read two ways.*Either Way \(Start date 04\/03\/2025, read as April 3, 2025; End date 05\/03\/2025, read as May 3, 2025\)/.test(qr) && !/Same Both/.test(qr)), `${show(qp)} | ${qr}`);
+    await q.context().close();
+    // a day/month sheet with one date that can only be month/day: that date is reported, and the rest read day/month
+    const r = await open(csv([H, ["One","Hale, Ann","Finished","","13/03/2025",4], ["Two","Okoro, Bea","Finished","","20/04/2025",4], ["Odd One","Lind, Mo","Finished","","05/14/2025",4]]));
+    const rr = await report(r);
+    bug("B-2", "a date that doesn't fit the sheet's day/month order isn't reported", !/Odd One \(End date “05\/14\/2025” doesn't fit the day\/month dates in the rest of your sheet\)/.test(rr), rr);
+    await r.context().close();
   }
 
   console.log("\nB-3: a decimal comma, as a sheet set to a comma-decimal locale writes it");
   {
-    const H = ["Title","Author","Status","Start date","End date","Rating","Format","Audio length","Listening speed"];
-    const p = await open(csv([H, ["Virgule","Hale, Ann","Finished","2025-11-01","2025-11-02","4,5","Audiobook","10:00","1,5x"], ["Point","Okoro, Bea","Finished","2025-11-03","2025-11-04","4","Print","",""]]));
+    const H = ["Title","Author","Status","Start date","End date","Rating","Format","Audio length","Listening speed","Page count"];
+    const p = await open(csv([H, ["Virgule","Hale, Ann","Finished","2025-11-01","2025-11-02","4,5","Audiobook","10:00","1,5x",""], ["Point","Okoro, Bea","Finished","2025-11-03","2025-11-04","4","Print","","","1,234"]]));
     const t = await tiles(p);
     bug("B-3", 'a Rating of "4,5" is read as 45, so the average is 24.5', (await tile(p, "average rating"))?.v === "24.5", show(t));
     bug("B-3", 'a Listening speed of "1,5x" is read as 15×: 10 hours of audio is about 1 hour of listening', /about 1 at your listening speeds/.test((await tile(p, "hours of audio"))?.n || ""), show(t));
-    bug("B-3", "Check your sheet says nothing", (await report(p)) === "", await report(p));
+    bug("B-3", "with decimal commas read, the average isn't 4.3, 10 hours at 1.5× isn't about 7, or 1,234 pages isn't 1,234", !((await tile(p, "average rating"))?.v === "4.3" && /about 7 at your listening speeds/.test((await tile(p, "hours of audio"))?.n || "") && (await tile(p, "pages read"))?.v === "1,234"), show(t));
     await p.context().close();
   }
 
@@ -171,7 +183,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     const H = ["Title","Author","Status","Start date","End date","Rating"];
     const p = await open(csv([H, ["Typo","Hale, Ann","Finished","2025-11-01","2025-11-02",45], ["Fine","Okoro, Bea","Finished","2025-11-03","2025-11-04",4], ["Zero","Lind, Mo","Finished","2025-11-05","2025-11-06",0]]));
     bug("B-4", "a Rating of 45 and one of 0 are averaged as they are (16.3)", (await tile(p, "average rating"))?.v === "16.3", show(await tiles(p)));
-    bug("B-4", "Check your sheet says nothing", (await report(p)) === "", await report(p));
+    bug("B-4", "Check your sheet doesn't list them", !/2 books have a Rating outside 0.5 to 5.*Typo \(“45”\).*Zero \(“0”\)/.test(await report(p)), await report(p));
     await go(p, "2025-nov");
     await openDialog(p, "wrapped");
     const im = await images(p);
@@ -183,15 +195,14 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
   {
     const H = ["Title","Author","Status","End date","Rating"];
     const rows = [["Month Only","Hale, Ann","Finished","2025-03",4], ["Year Only","Okoro, Bea","Finished","2025",4], ["Control","Lind, Mo","Finished","2025-03-09",4]];
-    const pu = await open(csv([H, ...rows]), "UTC");
-    const u = await placements(pu);
-    await pu.context().close();
-    const pn = await open(csv([H, ...rows]), "America/New_York");
-    const n = await placements(pn);
-    bug("B-5", "in UTC: 2025-03 counts in March 2025, 2025 in January 2025", show(u["Month Only"]) === '["2025-mar"]' && show(u["Year Only"]) === '["2025-jan"]', show(u));
-    bug("B-5", "in New York: 2025-03 counts in February 2025, and 2025 in December 2024", show(n["Month Only"]) === '["2025-feb"]' && show(n["Year Only"]) === '["2024-dec"]', show(n));
-    bug("B-5", "Check your sheet says nothing", (await report(pn)) === "", await report(pn));
-    await pn.context().close();
+    for (const tz of ["UTC", "America/New_York", "Asia/Tokyo"]) {
+      const p = await open(csv([H, ...rows]), tz);
+      const pl = await placements(p);
+      await go(p, "2025-year");
+      const fin = (await tile(p, "books finished"))?.v;
+      bug("B-5", `in ${tz}: 2025-03 doesn't count in March 2025, or 2025 isn't counted in 2025 (with no month)`, !(show(pl["Month Only"]) === '["2025-mar"]' && !pl["Year Only"] && fin === "3"), `${show(pl)}, ${fin} finished`);
+      await p.context().close();
+    }
   }
 
   console.log("\nB-6: publication years before 1000");
@@ -204,15 +215,16 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
       ["Mrs Dalloway","Woolf, Virginia","Finished","2025-11-04","2025-11-16",4,"Print",194,1925,"English"],
       ["Beloved","Morrison, Toni","Finished","2025-11-05","2025-11-18",5,"Print",324,1987,"English"]]));
     const yearPage = await mainText(p);
-    bug("B-6", "the year page's Highs, lows, and outliers says Oldest: The Odyssey", /Oldest\nThe Odyssey\npublished -700/i.test(yearPage), (yearPage.match(/Oldest[^\n]*\n[^\n]*\n[^\n]*/i) || [""])[0]);
+    bug("B-6", "the year page's Highs, lows, and outliers doesn't call The Odyssey the oldest, published 700 BCE", !/Oldest\nThe Odyssey\npublished 700 BCE/i.test(yearPage), (yearPage.match(/Oldest[^\n]*\n[^\n]*\n[^\n]*/i) || [""])[0]);
     await go(p, "2025-nov");
     await openDialog(p, "wrapped");
     await allOn(p);
     const im = await images(p);
     const so = find(im, /Standouts/), pr = find(im, /profile/);
     bug("B-6", "Standouts calls Pride and Prejudice (1813) the OLDEST BOOK", so && /OLDEST BOOK,Pride and,Prejudice/.test(so.texts.join()), show(so?.texts));
-    bug("B-6", "its notes say 3 books have a publication year (all 5 do)", so && /earliest Publication year among 3 books that have one/.test(so.basis), so?.basis);
-    bug("B-6", "My reading profile says “2 books with no publication year”", pr && pr.texts.includes("2 books with no publication year"), show(pr?.texts));
+    bug("B-6", "Standouts doesn't name The Odyssey as the oldest, published 700 BCE", !(so && /The Odyssey/.test(so.texts.join()) && so.texts.some(t => /oldest.*published 700 BCE/i.test(t))), show(so?.texts));
+    bug("B-6", "its notes don't count all 5 books as having a publication year", !(so && /among 5 books that have one/.test(so.basis)), so?.basis);
+    bug("B-6", "My reading profile leaves books out of When they were published", !(pr && !pr.texts.some(t => /with no publication year/.test(t)) && pr.texts.includes("Before 1900")), show(pr?.texts));
     await p.context().close();
   }
 
@@ -223,13 +235,16 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
       ["Listening Now","Hale, Ann","Listening","2025-11-10","","","Audiobook"],
       ["Gave Up","Okoro, Bea","Unfinished","2025-10-01","2025-10-20","","Print"],
       ["Not Done","Okoro, Bea","Not finished","2025-10-01","2025-10-21","","Print"],
+      ["Still Going","Roe, Sam","Currently reading","2025-11-12","","","Print"],
+      ["Read Plainly","Kim, Jae","read","2025-10-02","2025-10-11",4,"Print"],
       ["Control","Lind, Mo","Finished","2025-10-01","2025-10-09",4,"Print"]]));
     const pl = await placements(p);
-    bug("B-7", "“Unfinished” and “Not finished” count as finished books in October", show(pl["Gave Up"]) === '["2025-oct"]' && show(pl["Not Done"]) === '["2025-oct"]', show(pl));
+    bug("B-7", "“Unfinished” and “Not finished” count as finished books in October", !!pl["Gave Up"] || !!pl["Not Done"], show(pl));
+    bug("B-7", "“read” and “Finished” aren't both counted in October", !(show(pl["Read Plainly"]) === '["2025-oct"]' && show(pl["Control"]) === '["2025-oct"]'), show(pl));
     await go(p, "2025-year");
     const mt = await mainText(p), rp = await report(p);
-    bug("B-7", "“Listening” with a Start date isn't under Currently reading", !/Currently reading/.test(mt), (mt.match(/Currently reading[^\n]*\n[^\n]*/) || [""])[0]);
-    bug("B-7", "Check your sheet lists it as a finished or DNF book with no End date", /A finished or DNF book needs an End date.*Listening Now \(no End date or Month read\)/.test(rp), rp);
+    bug("B-7", "“Currently reading” isn't under Currently reading, or “Listening” is", !(/Currently reading/.test(mt) && /Still Going/.test(mt) && !/Listening Now/.test(mt)), (mt.match(/Currently reading[^\n]*\n[^\n]*/) || [""])[0]);
+    bug("B-7", "Check your sheet doesn't list the three statuses it doesn't know", !/3 books have a Status the page doesn't know.*Listening Now \(“Listening”\).*Gave Up \(“Unfinished”\).*Not Done \(“Not finished”\)/.test(rp), rp);
     await p.context().close();
   }
 
@@ -242,7 +257,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
       ["Normal B","Lind, Mo","Finished","2025-01-02","2025-01-30",3,"Print",300]]));
     bug("B-8", "it counts as a one-day read: “fastest 1”", /^fastest 1,/.test((await tile(p, "days per book (median)"))?.n || ""), show(await tile(p, "days per book (median)")));
     bug("B-8", "the year page's Highs, lows, and outliers calls it the Quickest read, 1 day", /Quickest read\nTypo Year\n1 day/i.test(await mainText(p)), ((await mainText(p)).match(/Quickest read[^\n]*\n[^\n]*\n[^\n]*/i) || [""])[0]);
-    bug("B-8", "Check your sheet says nothing", (await report(p)) === "", await report(p));
+    bug("B-8", "Check your sheet doesn't list it, with where it counts", !/1 book has an End date before its Start date.*Typo Year \(Start date 2025-12-28, End date 2025-01-04: counts in January 2025\)/.test(await report(p)), await report(p));
     await p.context().close();
   }
 
@@ -252,12 +267,13 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     const p = await open(csv([H,
       ["Numeric Month","Hale, Ann","Finished","2025-10-20","2025-11-02","10","",4],
       ["Numeric No End","Okoro, Bea","Finished","","","11","2025",4],
+      ["French Month","Roe, Sam","Finished","2025-06-01","2025-06-20","Juin","",4],
       ["Control","Lind, Mo","Finished","2025-11-01","2025-11-09","","",4]]));
     const pl = await placements(p);
     bug("B-9", "Month read 10 with an End date of November 2 counts in November", show(pl["Numeric Month"]) === '["2025-nov"]', show(pl));
     bug("B-9", "Month read 11 with Year read 2025 is in no month", !pl["Numeric No End"], show(pl));
     await go(p, "2025-year");
-    bug("B-9", "Check your sheet says nothing (a Year read it can't read is reported)", (await report(p)) === "", await report(p));
+    bug("B-9", "a Month read it can't read (“Juin”) isn't listed under Check your sheet", !/1 book has a Month read the page can't read.*French Month \(“Juin”\)/.test(await report(p)), await report(p));
     await p.context().close();
   }
 
@@ -337,8 +353,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     const H = ["Title","Author","Status","Start date","End date","Month read","Rating"];
     const p = await open(csv([H, ["New Year Read","Hale, Ann","Finished","2025-12-20","2025-12-31","January",4], ["Control","Lind, Mo","Finished","2025-11-01","2025-11-09","",4]]));
     const rp = await report(p), pl = await placements(p);
-    bug("B-15", "it counts in January 2025, eleven months before it was started", show(pl["New Year Read"]) === '["2025-jan"]', show(pl));
-    bug("B-15", "Check your sheet says “the book counts in that month,” without the year", /Month read wins: the book counts in that month/.test(rp) && !/January 2025/.test(rp), rp);
+    bug("B-15", "Month read wins, but Check your sheet doesn't say it counts in January 2025", !(show(pl["New Year Read"]) === '["2025-jan"]' && /New Year Read \(January, End date 2025-12-31: counts in January 2025\)/.test(rp)), `${show(pl)} | ${rp}`);
     await p.context().close();
   }
 

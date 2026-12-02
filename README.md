@@ -122,7 +122,7 @@ The spreadsheet and the page use the same rules, so the counts in your sheet and
 2. Otherwise, **Year read**, if it's a whole four-digit year.
 3. Otherwise, the book has **no year**. It isn't counted in any year, and both the Checks tab and the page tell you about it. Neither ever guesses a year.
 
-**Month:** **Month read** when it's filled in, otherwise the month of the End date. A Month read one month before the End date is treated as normal (a book that straddles two months). Larger differences are flagged as advisories, and Month read still wins.
+**Month:** **Month read** when it's filled in (the month's name, or its number from 1 to 12), otherwise the month of the End date. A Month read one month before the End date is treated as normal (a book that straddles two months). Larger differences are flagged as advisories, and Month read still wins.
 
 **Reading** and **Paused** books don't belong to a finishing year. The page shows them under **Currently reading**, which covers all years.
 
@@ -164,7 +164,10 @@ The **Fields** tab describes every column in detail. In order:
 A few columns worth knowing about:
 
 - **Author:** "Last, First" or "First Last" both work. Separate co-authors with a semicolon.
-- **Rating and matrix scores:** any number from 0.5 to 5, in whatever steps you like (3.75 is fine).
+- **Status:** Finished, Reading, DNF, or Paused. A few plain wordings that mean the same also work, such as Read, Currently reading, Did not finish, and On hold. The page reports any other status and doesn't count that book.
+- **Dates:** 2026-03-05 is best, because it can't be misread. Dates like 05/03/2026 work too: the page reads them as month/day or day/month by looking for dates in your sheet that can be read only one way, such as 13/03/2026, and **Check your sheet** says when it couldn't tell. A date that doesn't exist, such as 2026-02-30, is reported and treated as blank. An End date of just a year and month (2026-03) counts in that month.
+- **Rating and matrix scores:** any number from 0.5 to 5, in whatever steps you like (3.75 is fine). Anything outside that is left out, and the page reports it. A decimal comma (4,5) works too.
+- **Publication year:** the year the book was first published. Write a year before 1 as a negative number, such as -700 for 700 BCE.
 - **Audio length:** hours:minutes, such as `10:30`. **Listening speed:** a decimal such as `1.5`; blank means 1×. The page reports both total audio length and actual listening time.
 - **Form:** how the book is told: Prose, Verse, Short stories, Graphic novel, Manga, Manhwa, Manhua, Webtoon, or Comics. Add your own on the Lists tab. See [Manga and comics](#manga-and-comics) for what the page does with it. **Audience:** who the book was published for, such as Adult, Young adult, Shonen, or Josei.
 - **Tags and Sub-genre(s):** comma-separated, all in one cell. Reuse the same wording each time ("Grief", not "Grieving") so they count together. The Checks tab catches tags that differ only by capital letters or a final s.
@@ -217,6 +220,7 @@ The Excel template has the same tabs, formulas, dropdowns, and checks as the Goo
 
 - **Requires Microsoft 365 or Excel 2019 or later.** The checks use TEXTJOIN, MAXIFS, and MINIFS, which older versions show as `#NAME?`.
 - **To export:** select the **Reading Log** tab, then **File → Save a Copy** (or **Save As**) **→ CSV UTF-8 (Comma delimited)**. Excel saves only the active tab, so make sure Reading Log is the one selected.
+- Where Excel uses a comma as the decimal mark, as in much of Europe, it saves this file with semicolons between fields and decimal commas in numbers. The page reads it either way.
 - LibreOffice Calc also opens the template and calculates it correctly.
 
 ### Using LibreOffice Calc
@@ -284,10 +288,16 @@ Verse and short stories aren't part of this. They show in the Form chart like an
 
 After each load, the page lists anything it couldn't settle, with a **Show which** list:
 
+- statuses the page doesn't know
 - books with no year
+- dates it can't use, and dates it could read two ways
 - Year read values that aren't a four-digit year
+- Month read values it can't read
 - End dates that disagree with Year read
-- Month read values that don't match the End date
+- Month read values that don't match the End date, with where the book counts
+- End dates before the Start date, and Days to read below 0
+- ratings outside 0.5–5
+- publication years it can't use
 - duplicate Record IDs
 - matrix scores outside 0.5–5
 
