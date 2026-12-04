@@ -4,6 +4,23 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.15.3 — 2026-12-02
+
+Reading the sheet: the page reads more sheets as they're written, and says what it couldn't read instead of guessing. Your saved choices and the `SETTINGS` block are unchanged. From the stage 4 review (Pass B).
+
+### Fixed
+- **A CSV with semicolons between fields loads.** Excel saves "CSV" that way where the comma is the decimal mark, as in much of Europe, and the page used to say the file had no Title column. Its decimal commas are read as decimals, and "1.234" as a thousand and more.
+- **Decimal commas are read as decimals** in ratings, matrix scores, Listening speed, and Audio length, so a Rating of "4,5" is 4.5, not 45, and a speed of "1,5x" is 1.5×. In page and word counts, a comma still separates thousands.
+- **Dates like 05/03/2026 are read the way your sheet writes them.** The page looks for dates that can be read only one way (13/03 is day/month; 03/13 is month/day) and reads the rest to match. When nothing in the sheet settles it, they're read as month/day, as before, and Check your sheet says which dates that touched. A date that doesn't fit the rest of the sheet is reported.
+- **A date that doesn't exist isn't turned into another one.** 2026-02-30 used to count in March, and 2026-13-05 in January of the next year. Now it's reported and treated as blank. Dates written 05.03.2026 or 05-03-2026 also work.
+- **An End date of just a year and month (2026-03), or a year, counts in that month or year in every time zone.** Before, in the Americas, it counted a month or a year early.
+- **A Status the page doesn't know isn't guessed.** "Unfinished" and "Not finished" used to count as finished books, and "Listening" disappeared. Now any status other than Finished, Reading, DNF, Paused, or a plain wording of them (Read, Currently reading, Did not finish, On hold, and a few more) is reported, and that book isn't counted.
+- **A Rating outside 0.5 to 5 is left out and reported,** as matrix scores already were, instead of going into every average ("16.3/5 average").
+- **Publication years before 1000 count.** My reading profile and Standouts used to leave them out and call a later book the oldest. A year before 1 is written -700 and shown as "700 BCE." A year the page can't use, such as 0 or one after next year, is reported.
+- **An End date before the Start date** isn't counted as a one-day read. It's reported, with where the book counts, and left out of days to read. So is a Days to read below 0.
+- **A Month read given as a number (1 to 12) is read as that month,** and one the page can't read is reported, instead of being ignored.
+- **Check your sheet says where a book counts** when its Month read doesn't match its End date ("counts in January 2025").
+
 ## 1.15.2 — 2026-11-29
 
 Lighter image-making, especially for Long-form cards at Double. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and every image is the same as before.

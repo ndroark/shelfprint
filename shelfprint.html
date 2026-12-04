@@ -2347,7 +2347,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.15.2"; // see CHANGELOG.md
+  const VERSION = "1.15.3"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2472,6 +2472,8 @@ body.dragging .wrap {
   let HAS_COLUMN = {}; // which known columns have anything in them, by field name
   let YEARS = []; // the years that have finished or DNF books, newest first
   let ISSUES = null; // what the file couldn't settle (see resolveYear and renderReport)
+  let DECIMAL_COMMA = false; // the file separates fields with semicolons, so its numbers use a decimal comma (see num)
+  let DATE_ORDER = { dayFirst: false, decided: false }; // how the file writes dates like 05/03/2026 (see dateOrder)
   let SOURCE_NAME = ""; // the file's name, for the footer
   let SAMPLE = false; // showing the built-in sample books
   let STALE_NOTE = ""; // set when a published sheet couldn't be reached and a saved copy is showing
@@ -2624,10 +2626,28 @@ body.dragging .wrap {
       .replace(/\s+/g, " ")
       .trim();
 
+  /* Which character separates the fields: whichever splits a line near the top into the most column names the
+   page knows. A comma, a tab, or a semicolon, which Excel writes for "CSV" where the comma is the decimal mark. */
+  function pickDelimiter(text) {
+    const known = new Set(Object.values(FIELDS).flat()),
+      lines = text.split(/\r?\n/, 10);
+    let best = ",",
+      most = 0;
+    for (const d of [",", "\t", ";"]) {
+      const n = Math.max(
+        0,
+        ...lines.map(
+          l => l.split(d).filter(c => known.has(normalizeHeader(c.replace(/^\s*"|"\s*$/g, "")))).length
+        )
+      );
+      if (n > most) [best, most] = [d, n];
+    }
+    return best;
+  }
   function parseDelimited(text) {
     text = text.replace(/^﻿/, "");
-    const firstLines = text.split(/\r?\n/, 3).join("\n");
-    const d = firstLines.split("\t").length > firstLines.split(",").length ? "\t" : ",";
+    const d = pickDelimiter(text);
+    DECIMAL_COMMA = d === ";";
     const rows = [];
     let row = [],
       f = "",
@@ -2660,11 +2680,17 @@ body.dragging .wrap {
     }
     return rows;
   }
-  const num = v => {
+  /* A number as the sheet writes it. In a semicolon file (Excel where the comma is the decimal mark), "4,5" is 4.5 and
+   "1.234" is 1234. Otherwise a comma is a decimal mark only in a small number (small: a rating, score, speed, or
+   hours, where "4,5" can't mean 45) and a thousands separator in a count ("1,234" pages). */
+  const num = (v, small) => {
     if (v == null) return null;
-    const m = String(v)
-      .replace(/,/g, "")
-      .match(/-?\d+(\.\d+)?/);
+    let t = String(v).trim();
+    if (DECIMAL_COMMA) {
+      if (!small) t = t.replace(/\.(?=\d{3}(?!\d))/g, "");
+      t = t.replace(/,(?=\d)/, ".");
+    } else if (small) t = t.replace(/^(-?\d+),(\d{1,2})(?!\d)/, "$1.$2");
+    const m = t.replace(/,/g, "").match(/-?\d+(\.\d+)?/);
     return m ? parseFloat(m[0]) : null;
   };
   function hours(v) {
@@ -2674,18 +2700,64 @@ body.dragging .wrap {
       const p = s.split(":").map(Number);
       return (p[0] || 0) + (p[1] || 0) / 60 + (p[2] || 0) / 3600;
     }
-    return num(s);
+    return num(s, true);
   }
   const truthy = v => /^(true|yes|y|1|x|✓|✔)$/i.test(String(v || "").trim());
-  function parseDate(v) {
+  /* Dates as a sheet writes them. 2026-03-05 (or 2026/03/05) always reads one way. A date like 05/03/2026, 05.03.2026,
+   or 05-03-2026 reads in the sheet's own order, which dateOrder decides. A year and month (2026-03) or a year alone
+   gives the month and year without a day, the same in every time zone. A date that doesn't exist (2026-02-30) isn't
+   rolled over into another date: it's reported, and the cell is treated as blank. */
+  const realDay = (y, mo, d) => {
+    const t = new Date(y, mo - 1, d);
+    return y > 0 && t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d ? t : null;
+  };
+  const NUM_DATE = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})$/;
+  // Day/month or month/day: decided by the dates that can be read only one way (05/13 or 13/05). When none can, or as
+  // many point each way, month/day, as the page has always read them; Check your sheet says which dates that touched.
+  function dateOrder(values) {
+    let dm = 0,
+      md = 0;
+    for (const v of values) {
+      const m = String(v || "")
+        .trim()
+        .match(NUM_DATE);
+      if (m && +m[1] > 12 && +m[2] <= 12) dm++;
+      else if (m && +m[2] > 12 && +m[1] <= 12) md++;
+    }
+    return { dayFirst: dm > md, decided: dm + md > 0 };
+  }
+  // {date}, {y, m} with m null for a year alone, {bad: why}, or null for a blank cell. guessed: read month/day only
+  // because nothing in the sheet said which.
+  function readDate(v) {
     v = String(v || "").trim();
     if (!v) return null;
+    const notReal = { bad: "isn't a real date" };
     let m;
-    if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], +m[2] - 1, +m[3]);
-    if ((m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/)))
-      return new Date(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[1] - 1, +m[2]);
-    const t = Date.parse(v);
-    return isNaN(t) ? null : new Date(t);
+    if ((m = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T ]|$)/))) {
+      const t = realDay(+m[1], +m[2], +m[3]);
+      return t ? { date: t } : notReal;
+    }
+    if ((m = v.match(/^(\d{4})-(\d{1,2})$/)))
+      return +m[2] >= 1 && +m[2] <= 12 ? { y: +m[1], m: +m[2] - 1 } : notReal;
+    if ((m = v.match(/^(\d{4})$/))) return { y: +m[1], m: null };
+    if ((m = v.match(NUM_DATE))) {
+      const a = +m[1],
+        b = +m[2],
+        y = m[3].length === 2 ? 2000 + +m[3] : +m[3],
+        { dayFirst, decided } = DATE_ORDER;
+      const t = dayFirst ? realDay(y, b, a) : realDay(y, a, b);
+      if (t) return { date: t, guessed: !decided && a <= 12 && b <= 12 && a !== b };
+      if (decided && (dayFirst ? b > 12 && a <= 12 : a > 12 && b <= 12))
+        return {
+          bad: `doesn't fit the ${dayFirst ? "day/month" : "month/day"} dates in the rest of your sheet`
+        };
+      return notReal;
+    }
+    if (/[a-z]/i.test(v)) {
+      const t = Date.parse(v); // a month written as a word, as in 5 March 2026
+      if (!isNaN(t)) return { date: new Date(t) };
+    }
+    return { bad: "isn't a date the page can read" };
   }
   function displayAuthor(a) {
     a = String(a || "").trim();
@@ -2700,6 +2772,7 @@ body.dragging .wrap {
       .join(" & ");
   }
   const cleanTitle = t => String(t).split(/:\s/)[0].trim();
+  const pubYearText = y => (y < 0 ? `${-y} BCE` : String(y)); // the sheet writes a year before 1 as -700
   function formatKind(f) {
     f = String(f || "").toLowerCase();
     if (/audio|listen/.test(f)) return "audio";
@@ -2707,39 +2780,60 @@ body.dragging .wrap {
     if (f) return "print";
     return "";
   }
+  // The template's four statuses, and the plain ways of writing them that sheets already use. Any other status is
+  // reported, not guessed (null), and its book isn't counted.
+  // prettier-ignore
+  const STATUS_WORDS = {
+    finished: "Finished", read: "Finished", done: "Finished", complete: "Finished", completed: "Finished",
+    reading: "Reading", "currently reading": "Reading", current: "Reading", "in progress": "Reading",
+    dnf: "DNF", "did not finish": "DNF", abandoned: "DNF", "set aside": "DNF",
+    paused: "Paused", "on hold": "Paused"
+  };
   function normStatus(s, has) {
-    s = String(s || "").toLowerCase();
-    if (/dnf|did not finish|abandon|set aside/.test(s)) return "DNF";
-    if (/paus|hold/.test(s)) return "Paused";
-    if (/reading|current|in progress/.test(s)) return "Reading";
-    if (/finish|done|complete|^read$/.test(s)) return "Finished";
-    return has ? "Finished" : "Unknown";
+    s = String(s || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ");
+    if (!s) return has ? "Finished" : "Unknown";
+    return STATUS_WORDS[s] || null;
   }
 
   /* Which year a book belongs to. Finished and DNF books: the End date (a December Month read with a January
    End date stays in December's year), then a valid Year read, otherwise no year at all. Never a guess from the
    rest of the file. Reading and Paused books have no finishing year; they show under "all years". */
   const newIssues = () => ({
+    badStatus: [],
     unassigned: [],
+    badDate: [],
+    dateOrder: [],
+    badYear: [],
+    badMonth: [],
     yearConflict: [],
     monthConflict: [],
-    badYear: [],
+    endBeforeStart: [],
+    badDays: [],
+    badRating: [],
+    badPubYear: [],
     badScore: [],
     dupIds: []
   });
-  function resolveYear(b, end, mRead, yTxt) {
+  // part: an End date with only a year and month, or a year ({y, m})
+  function resolveYear(b, end, mRead, yTxt, part) {
     b.yr = null;
     const done = b.status !== "Reading" && b.status !== "Paused";
     if (yTxt && b.yearRead == null) ISSUES.badYear.push(`${b.title} (“${yTxt}”)`);
-    if (!done) return;
+    if (!done || b.badStatus) return;
     if (end) {
       b.yr = end.getFullYear() - (mRead === 11 && end.getMonth() === 0 ? 1 : 0);
       if (b.yearRead != null && b.yearRead !== b.yr)
         ISSUES.yearConflict.push(`${b.title} (End date ${isoDay(end)}, Year read ${b.yearRead})`);
       const em = end.getMonth();
       if (mRead > -1 && mRead !== em && mRead !== em - 1 && !(mRead === 11 && em === 0))
-        ISSUES.monthConflict.push(`${b.title} (${MONTHS[mRead]}, End date ${isoDay(end)})`);
-    } else if (b.yearRead != null) b.yr = b.yearRead;
+        ISSUES.monthConflict.push(
+          `${b.title} (${MONTHS[mRead]}, End date ${isoDay(end)}: counts in ${MONTHS[mRead]} ${b.yr})`
+        );
+    } else if (part) b.yr = part.y - (mRead === 11 && part.m === 0 ? 1 : 0);
+    else if (b.yearRead != null) b.yr = b.yearRead;
     if (b.yr == null)
       ISSUES.unassigned.push(
         b.title + (mRead > -1 ? ` (${MONTHS[mRead]}, no year)` : " (no End date or Month read)")
@@ -2763,6 +2857,10 @@ body.dragging .wrap {
     }
     DIMS = findDims(rows, hi, raw, head, col);
     ISSUES = newIssues();
+    DATE_ORDER = dateOrder(
+      rows.slice(hi + 1).flatMap(r => ["start", "end"].map(k => (col[k] > -1 ? r[col[k]] : "")))
+    );
+    const thisYear = new Date().getFullYear();
     const books = [];
     rows.slice(hi + 1).forEach((r, ri) => {
       const cell = k => (col[k] > -1 ? String(r[col[k]] ?? "").trim() : "");
@@ -2772,25 +2870,58 @@ body.dragging .wrap {
       DIMS.forEach(d => {
         const t = String(r[d.i] ?? "").trim();
         if (!t) return;
-        const v = Number(t);
+        const v = Number(DECIMAL_COMMA || /^\d+,\d{1,2}$/.test(t) ? t.replace(",", ".") : t);
         if (isFinite(v) && v >= 0.5 && v <= 5) scores[d.key] = v;
         else ISSUES.badScore.push(title);
       });
       const hasMatrix = DIMS.length > 0 && Object.keys(scores).length === DIMS.length;
-      let avg = num(cell("avg"));
+      let avg = num(cell("avg"), true);
       if (avg == null && hasMatrix) avg = DIMS.reduce((s, d) => s + scores[d.key], 0) / DIMS.length;
-      const start = parseDate(cell("start")),
-        end = parseDate(cell("end"));
-      const mtxt = cell("month").toLowerCase().slice(0, 3),
-        mRead = mtxt ? MONTHS_SHORT.findIndex(m => m.toLowerCase() === mtxt) : -1;
-      const month = mRead > -1 ? mRead : end ? end.getMonth() : null;
+      const dS = readDate(cell("start")),
+        dE = readDate(cell("end")),
+        start = dS?.date || null,
+        end = dE?.date || null,
+        part = !end && dE && dE.y != null ? dE : null;
+      // each book is listed once under each heading, with all of its dates that apply
+      const badDates = [],
+        twoWays = [];
+      for (const [k, d, txt] of [
+        ["Start date", dS, cell("start")],
+        ["End date", dE, cell("end")]
+      ]) {
+        if (d?.bad) badDates.push(`${k} “${txt}” ${d.bad}`);
+        if (d?.guessed)
+          twoWays.push(
+            `${k} ${txt}, read as ${MONTHS[d.date.getMonth()]} ${d.date.getDate()}, ${d.date.getFullYear()}`
+          );
+      }
+      if (badDates.length) ISSUES.badDate.push(`${title} (${badDates.join("; ")})`);
+      if (twoWays.length) ISSUES.dateOrder.push(`${title} (${twoWays.join("; ")})`);
+      // Month read: a month's name (its first three letters), or its number from 1 to 12
+      const mraw = cell("month"),
+        mnum = /^\d{1,2}(\.0+)?$/.test(mraw) ? parseInt(mraw, 10) : 0;
+      let mRead = -1;
+      if (mnum >= 1 && mnum <= 12) mRead = mnum - 1;
+      else if (mraw) {
+        mRead = MONTHS_SHORT.findIndex(m => m.toLowerCase() === mraw.toLowerCase().slice(0, 3));
+        if (mRead < 0) ISSUES.badMonth.push(`${title} (“${mraw}”)`);
+      }
+      const month = mRead > -1 ? mRead : end ? end.getMonth() : part && part.m != null ? part.m : null;
       const yTxt = cell("yearRead"),
         yM = yTxt.match(/^(\d{4})(?:\.0+)?$/),
         yearRead = yM ? +yM[1] : null; // a whole four-digit year, nothing looser
       let days = num(cell("days"));
-      if (days == null && start && end) days = Math.max(1, Math.round((end - start) / 864e5));
+      if (days != null && days < 0) {
+        ISSUES.badDays.push(`${title} (“${cell("days")}”)`);
+        days = null;
+      }
+      if (start && end && end < start)
+        ISSUES.endBeforeStart.push(
+          `${title} (Start date ${isoDay(start)}, End date ${isoDay(end)}: counts in ${MONTHS[end.getMonth()]} ${end.getFullYear()})`
+        );
+      else if (days == null && start && end) days = Math.max(1, Math.round((end - start) / 864e5));
       const fmt = cell("format"),
-        speed = num(cell("speed"));
+        speed = num(cell("speed"), true);
       const b = {
         id: "b" + ri,
         title,
@@ -2805,9 +2936,9 @@ body.dragging .wrap {
         scores,
         hasMatrix,
         avg,
-        rating: num(cell("rating")),
+        rating: num(cell("rating"), true),
         series: cell("series"),
-        seriesNum: num(cell("seriesNum")),
+        seriesNum: num(cell("seriesNum"), true),
         pubYear: num(cell("pubYear")),
         audience: cell("audience"),
         form: cell("form"),
@@ -2824,7 +2955,7 @@ body.dragging .wrap {
         month,
         yearRead,
         startYear: start ? start.getFullYear() : null,
-        dnfPct: num(cell("dnfPct")),
+        dnfPct: num(cell("dnfPct"), true),
         reread: truthy(cell("reread")),
         source: cell("source"),
         found: cell("found"),
@@ -2853,13 +2984,27 @@ body.dragging .wrap {
         foundCover: cell("foundCover"),
         recordId: cell("recordId")
       };
-      b.status =
-        col.status > -1
-          ? normStatus(cell("status"), month != null || !!end || b.rating != null)
-          : month != null || end || b.rating != null
-            ? "Finished"
-            : "Unknown";
-      resolveYear(b, end, mRead, yTxt);
+      // a Rating outside 0.5 to 5 is left out, as matrix scores are
+      if (b.rating != null && !(b.rating >= 0.5 && b.rating <= 5)) {
+        ISSUES.badRating.push(`${title} (“${cell("rating")}”)`);
+        b.rating = null;
+      }
+      // a Publication year counts when it's a whole year up to next year; a year before 1 is written as -700
+      if (
+        b.pubYear != null &&
+        !(Number.isInteger(b.pubYear) && b.pubYear !== 0 && b.pubYear <= thisYear + 1)
+      ) {
+        ISSUES.badPubYear.push(`${title} (“${cell("pubYear")}”)`);
+        b.pubYear = null;
+      }
+      const has = month != null || !!end || !!part || b.rating != null;
+      b.status = col.status > -1 ? normStatus(cell("status"), has) : has ? "Finished" : "Unknown";
+      if (b.status === null) {
+        ISSUES.badStatus.push(`${title} (“${cell("status")}”)`);
+        b.status = "Unknown";
+        b.badStatus = true;
+      }
+      resolveYear(b, end, mRead, yTxt, part);
       b.translated =
         !!b.translator || (b.origLang && b.langRead && b.origLang.toLowerCase() !== b.langRead.toLowerCase());
       b.listenHrs = b.audio ? b.audio / (b.speed || 1) : null;
@@ -3965,14 +4110,34 @@ body.dragging .wrap {
     if (!ISSUES || SAMPLE) return;
     const groups = [
       [
+        ISSUES.badStatus,
+        k => (k === 1 ? "book has" : "books have") + " a Status the page doesn't know",
+        "Use Finished, Reading, DNF, or Paused. Until then the book isn't counted anywhere."
+      ],
+      [
         ISSUES.unassigned,
         k => (k === 1 ? "book isn't in any year" : "books aren't in any year"),
         "A finished or DNF book needs an End date, or a Month read plus a four-digit Year read. Until then it isn't counted in any year."
       ],
       [
+        ISSUES.badDate,
+        k => (k === 1 ? "book has a date" : "books have dates") + " the page can't use",
+        "Each one is treated as blank until it's fixed. A date written like 2026-03-05 can't be misread."
+      ],
+      [
+        ISSUES.dateOrder,
+        k => (k === 1 ? "book has a date" : "books have dates") + " that could be read two ways",
+        "Nothing in your sheet shows whether its dates are month/day or day/month, so they were read as month/day. If you meant day/month, write them like 2026-03-05."
+      ],
+      [
         ISSUES.badYear,
         k => (k === 1 ? "book has" : "books have") + " a Year read that isn't a four-digit year",
         "Use a whole year such as 2026."
+      ],
+      [
+        ISSUES.badMonth,
+        k => (k === 1 ? "book has" : "books have") + " a Month read the page can't read",
+        "Use a month's name, such as March, or its number from 1 to 12. Until then the book counts in its End date's month, or in no month."
       ],
       [
         ISSUES.yearConflict,
@@ -3982,7 +4147,27 @@ body.dragging .wrap {
       [
         ISSUES.monthConflict,
         k => (k === 1 ? "book has" : "books have") + " a Month read that doesn't match the End date",
-        "Month read wins: the book counts in that month. A Month read one month before the End date is fine."
+        "Month read wins: the book counts in that month, as listed. A Month read one month before the End date is fine."
+      ],
+      [
+        ISSUES.endBeforeStart,
+        k => (k === 1 ? "book has" : "books have") + " an End date before its Start date",
+        "Each one counts by its End date, as listed, but isn't used for days to read. Check the year in each date."
+      ],
+      [
+        ISSUES.badDays,
+        k => (k === 1 ? "book has" : "books have") + " a Days to read below 0",
+        "Those are left out of days to read."
+      ],
+      [
+        ISSUES.badRating,
+        k => (k === 1 ? "book has" : "books have") + " a Rating outside 0.5 to 5",
+        "Those ratings are left out of every average and count."
+      ],
+      [
+        ISSUES.badPubYear,
+        k => (k === 1 ? "book has" : "books have") + " a Publication year the page can't use",
+        "Use the whole year it was first published, such as 1813, or -700 for 700 BCE. Until then it isn't counted by publication year."
       ],
       [
         ISSUES.dupIds,
@@ -3996,7 +4181,10 @@ body.dragging .wrap {
         "Those scores are left out, so the matrix for those books is incomplete."
       ]
     ].filter(g => g[0].length);
-    if (!YEARS.length && ALL_BOOKS.some(b => b.status !== "Reading" && b.status !== "Paused")) {
+    if (
+      !YEARS.length &&
+      ALL_BOOKS.some(b => b.status !== "Reading" && b.status !== "Paused" && !b.badStatus)
+    ) {
       main.appendChild(
         htmlNode(
           "div",
@@ -5538,7 +5726,7 @@ body.dragging .wrap {
     add(
       "Oldest",
       by(py, b => b.pubYear, 1),
-      b => `published ${b.pubYear}`
+      b => `published ${pubYearText(b.pubYear)}`
     );
     const biggest = by(
       fin.filter(b => b.hasMatrix && b.rating != null),
@@ -5856,7 +6044,7 @@ body.dragging .wrap {
       .join(" · ");
     const facts = [
       b.genre + (b.sub ? ` (${b.sub})` : ""),
-      b.pubYear ? `published ${b.pubYear}` : "",
+      b.pubYear ? `published ${pubYearText(b.pubYear)}` : "",
       b.format,
       len
     ]
@@ -7158,7 +7346,7 @@ body.dragging .wrap {
   ["art",b=>["Art by",artBy(b)],b=>!!artBy(b)],["rating","Rating",b=>b.rating!=null],["sub",b=>["Sub-genres",cardSubs(b).join(", ")],b=>cardSubs(b).length>0],["genre",b=>["Genre",b.genre],b=>!!b.genre],["date","Reading status and date",b=>cardKicker(b)!=null,"no date in your sheet"],["series",b=>["Series",cardSeries(b)],b=>!!b.series],
   ["isNew",b=>newAuthorLabel(b),b=>b.isNew],["reread","Reread",b=>b.reread],["matrix","Matrix scores",b=>b.hasMatrix],
   ["length","Format and length",b=>!!(b.format||b.pages||b.audio)],["narrator",b=>["Narrator",b.narrator],b=>!!b.narrator],
-  ["pubYear",b=>["Publication year",b.pubYear],b=>b.pubYear!=null],["origLang",b=>["Original language",b.origLang],b=>cardOrigLang(b)],
+  ["pubYear",b=>["Publication year",pubYearText(b.pubYear)],b=>b.pubYear!=null],["origLang",b=>["Original language",b.origLang],b=>cardOrigLang(b)],
   ["tags","Tags",b=>b.tags.length>0]];
   // Sub-genres without any that just repeat the Genre, so a card never says "Fiction · Fiction"
   const cardSubs = b => subsOf(b).filter(x => x.toLowerCase() !== String(b.genre || "").toLowerCase());
@@ -8869,7 +9057,7 @@ body.dragging .wrap {
             .filter(Boolean)
             .join(", "),
         inc("narrator") && `Narrated by ${b.narrator}`,
-        inc("pubYear") && `Published ${b.pubYear}`,
+        inc("pubYear") && `Published ${pubYearText(b.pubYear)}`,
         inc("origLang") && `Originally written in ${b.origLang}`,
         ...CARD_PERSONAL.filter(([k]) => $("#c-p-" + k)?.checked).map(([k, lab]) =>
           k === "rec" ? `Recommended by ${b[k]}` : `${lab}: ${b[k]}`
@@ -10630,12 +10818,11 @@ body.dragging .wrap {
     /* 5. My reading profile (optional): a closer look at the month's books (format, publication decades, languages), in two or three
      sections the month can support. Author gender and BIPOC authors only when the reader switches them on. */
     {
-      const P_MIN = 5,
-        thisYear = new Date().getFullYear();
+      const P_MIN = 5;
       const recorded = (bs, f) => bs.filter(b => f(b) != null && f(b) !== "");
       const decadeOf = y => (y < 1900 ? "Before 1900" : `${Math.floor(y / 10) * 10}s`);
       const fmtRows = countBy(fin, b => KIND_LABEL[b.kind] || "Not recorded").map(([k, v]) => [k, v.length]),
-        dated = fin.filter(b => b.pubYear && b.pubYear >= 1000 && b.pubYear <= thisYear + 1),
+        dated = fin.filter(b => b.pubYear != null),
         decRows = countBy(dated, b => decadeOf(b.pubYear))
           .map(([k, v]) => [k, v.length])
           .sort((a, b) =>
@@ -10904,8 +11091,7 @@ body.dragging .wrap {
       };
       const paged = fin.filter(b => b.kind !== "audio" && b.pages),
         heard = fin.filter(b => b.audio),
-        thisYear = new Date().getFullYear(),
-        dated = fin.filter(b => b.pubYear && b.pubYear >= 1000 && b.pubYear <= thisYear + 1),
+        dated = fin.filter(b => b.pubYear != null),
         numbered = fin.filter(b => b.series && b.seriesNum != null && b.seriesNum > 0),
         fmtNum = v => String(Math.round(v * 100) / 100);
       const AUTO = [
@@ -10940,7 +11126,7 @@ body.dragging .wrap {
           label: "OLDEST BOOK",
           also: "Also my oldest book",
           ties: top(dated, b => b.pubYear, true),
-          fact: b => `Published ${b.pubYear}`,
+          fact: b => `Published ${pubYearText(b.pubYear)}`,
           basis: `Oldest book: the earliest Publication year among ${plural(dated.length, "book")} that have one.`
         },
         {
@@ -10953,7 +11139,7 @@ body.dragging .wrap {
             Math.max(...dated.map(b => b.pubYear)) !== Math.min(...dated.map(b => b.pubYear))
               ? top(dated, b => b.pubYear)
               : [],
-          fact: b => `Published ${b.pubYear}`,
+          fact: b => `Published ${pubYearText(b.pubYear)}`,
           basis: `Newest book: the latest Publication year among ${plural(dated.length, "book")} that have one.`
         },
         {

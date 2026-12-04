@@ -254,7 +254,7 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <li>Otherwise, <strong>Year read</strong>, if it&#39;s a whole four-digit year.</li>
 <li>Otherwise, the book has <strong>no year</strong>. It isn&#39;t counted in any year, and both the Checks tab and the page tell you about it. Neither ever guesses a year.</li>
 </ol>
-<p><strong>Month:</strong> <strong>Month read</strong> when it&#39;s filled in, otherwise the month of the End date. A Month read one month before the End date is treated as normal (a book that straddles two months). Larger differences are flagged as advisories, and Month read still wins.</p>
+<p><strong>Month:</strong> <strong>Month read</strong> when it&#39;s filled in (the month&#39;s name, or its number from 1 to 12), otherwise the month of the End date. A Month read one month before the End date is treated as normal (a book that straddles two months). Larger differences are flagged as advisories, and Month read still wins.</p>
 <p><strong>Reading</strong> and <strong>Paused</strong> books don&#39;t belong to a finishing year. The page shows them under <strong>Currently reading</strong>, which covers all years.</p>
 <p>If both an End date and a Year read are present and they disagree, the End date wins, and the disagreement is flagged.</p>
 <h3 id="tabs">Tabs</h3>
@@ -349,7 +349,10 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <p>A few columns worth knowing about:</p>
 <ul>
 <li><strong>Author:</strong> &quot;Last, First&quot; or &quot;First Last&quot; both work. Separate co-authors with a semicolon.</li>
-<li><strong>Rating and matrix scores:</strong> any number from 0.5 to 5, in whatever steps you like (3.75 is fine).</li>
+<li><strong>Status:</strong> Finished, Reading, DNF, or Paused. A few plain wordings that mean the same also work, such as Read, Currently reading, Did not finish, and On hold. The page reports any other status and doesn&#39;t count that book.</li>
+<li><strong>Dates:</strong> 2026-03-05 is best, because it can&#39;t be misread. Dates like 05/03/2026 work too: the page reads them as month/day or day/month by looking for dates in your sheet that can be read only one way, such as 13/03/2026, and <strong>Check your sheet</strong> says when it couldn&#39;t tell. A date that doesn&#39;t exist, such as 2026-02-30, is reported and treated as blank. An End date of just a year and month (2026-03) counts in that month.</li>
+<li><strong>Rating and matrix scores:</strong> any number from 0.5 to 5, in whatever steps you like (3.75 is fine). Anything outside that is left out, and the page reports it. A decimal comma (4,5) works too.</li>
+<li><strong>Publication year:</strong> the year the book was first published. Write a year before 1 as a negative number, such as -700 for 700 BCE.</li>
 <li><strong>Audio length:</strong> hours:minutes, such as <code>10:30</code>. <strong>Listening speed:</strong> a decimal such as <code>1.5</code>; blank means 1×. The page reports both total audio length and actual listening time.</li>
 <li><strong>Form:</strong> how the book is told: Prose, Verse, Short stories, Graphic novel, Manga, Manhwa, Manhua, Webtoon, or Comics. Add your own on the Lists tab. See <a href="#manga-and-comics">Manga and comics</a> for what the page does with it. <strong>Audience:</strong> who the book was published for, such as Adult, Young adult, Shonen, or Josei.</li>
 <li><strong>Tags and Sub-genre(s):</strong> comma-separated, all in one cell. Reuse the same wording each time (&quot;Grief&quot;, not &quot;Grieving&quot;) so they count together. The Checks tab catches tags that differ only by capital letters or a final s.</li>
@@ -398,6 +401,7 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <ul>
 <li><strong>Requires Microsoft 365 or Excel 2019 or later.</strong> The checks use TEXTJOIN, MAXIFS, and MINIFS, which older versions show as <code>#NAME?</code>.</li>
 <li><strong>To export:</strong> select the <strong>Reading Log</strong> tab, then <strong>File → Save a Copy</strong> (or <strong>Save As</strong>) <strong>→ CSV UTF-8 (Comma delimited)</strong>. Excel saves only the active tab, so make sure Reading Log is the one selected.</li>
+<li>Where Excel uses a comma as the decimal mark, as in much of Europe, it saves this file with semicolons between fields and decimal commas in numbers. The page reads it either way.</li>
 <li>LibreOffice Calc also opens the template and calculates it correctly.</li>
 </ul>
 <h3 id="using-libreoffice-calc">Using LibreOffice Calc</h3>
@@ -451,10 +455,16 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <h3 id="check-your-sheet">&quot;Check your sheet&quot;</h3>
 <p>After each load, the page lists anything it couldn&#39;t settle, with a <strong>Show which</strong> list:</p>
 <ul>
+<li>statuses the page doesn&#39;t know</li>
 <li>books with no year</li>
+<li>dates it can&#39;t use, and dates it could read two ways</li>
 <li>Year read values that aren&#39;t a four-digit year</li>
+<li>Month read values it can&#39;t read</li>
 <li>End dates that disagree with Year read</li>
-<li>Month read values that don&#39;t match the End date</li>
+<li>Month read values that don&#39;t match the End date, with where the book counts</li>
+<li>End dates before the Start date, and Days to read below 0</li>
+<li>ratings outside 0.5–5</li>
+<li>publication years it can&#39;t use</li>
 <li>duplicate Record IDs</li>
 <li>matrix scores outside 0.5–5</li>
 </ul>

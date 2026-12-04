@@ -23,8 +23,7 @@ const KNOWN = new Set([
   // Pass A: export and image state
   "A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7", "A-8", "A-9",
   // Pass B: data rules and privacy
-  "B-1", "B-2", "B-3", "B-4", "B-5", "B-6", "B-7", "B-8", "B-9", "B-10",
-  "B-11", "B-12", "B-13", "B-14", "B-15", "B-16", "B-17", "B-18", "B-19", "B-20",
+  "B-10", "B-11", "B-12", "B-13", "B-14", "B-16", "B-17", "B-18", "B-19", "B-20",
   // Pass C: layout and drawing
   "C-1", "C-2", "C-3", "C-4", "C-5", "C-6", "C-7",
   // Pass D: page interface and accessibility
