@@ -2347,7 +2347,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.15.3"; // see CHANGELOG.md
+  const VERSION = "1.15.4"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -4338,18 +4338,23 @@ body.dragging .wrap {
         n: `${n - nw} by authors you'd read before`
       });
     if (isYear) {
-      const pm = MONTHS.map((_, i) => fin.filter(b => b.month === i));
-      const busiest = pm.reduce((bi, a, i) => (a.length > pm[bi].length ? i : bi), 0);
+      // a busiest month only when one month has more books than every other, and a best-rated month only when no
+      // other rounds to the same average
+      const pm = MONTHS.map((_, i) => fin.filter(b => b.month === i)),
+        max = Math.max(...pm.map(a => a.length)),
+        busiest =
+          max > 0 && pm.filter(a => a.length === max).length === 1 ? pm.findIndex(a => a.length === max) : -1;
       const ratedM = pm
         .map(a => a.filter(b => b.rating != null))
         .map(a => (a.length >= 3 ? mean(a.map(b => b.rating)) : null));
-      const best = ratedM.reduce((bi, v, i) => (v != null && (bi < 0 || v > ratedM[bi]) ? i : bi), -1);
-      if (pm[busiest].length)
+      const top = ratedM.filter(v => v != null).reduce((a, v) => Math.max(a, v), -Infinity),
+        best = ratedM.filter(v => v != null && fmt1(v) === fmt1(top)).length === 1 ? ratedM.indexOf(top) : -1;
+      if (busiest > -1)
         tiles.push({
           v: MONTHS_SHORT[busiest],
           l: "busiest month",
           n:
-            `${pm[busiest].length} books` +
+            plural(max, "book") +
             (best > -1 ? ` · best-rated: ${MONTHS[best]}, avg ${fmt1(ratedM[best])}` : "")
         });
     }
@@ -5695,10 +5700,17 @@ body.dragging .wrap {
   }
   function renderExtremes(fin) {
     const facts = [];
-    const add = (k, b, d) => {
-      if (b) facts.push({ k, b, d });
+    // a fact names one book; when two share it, the other is named too ("tied with"), and when three or more share
+    // it, the fact is left out
+    const add = (k, r, d) => {
+      if (r && r.tied.length <= 2)
+        facts.push({ k, b: r.b, d: r.tied[1] ? b => `${d(b)} · tied with ${r.tied[1].short}` : d });
     };
-    const by = (arr, f, dir) => (arr.length ? [...arr].sort((a, b) => dir * (f(a) - f(b)))[0] : null);
+    const by = (arr, f, dir, same = (x, y) => x === y) => {
+      if (!arr.length) return null;
+      const s = [...arr].sort((a, b) => dir * (f(a) - f(b)));
+      return { b: s[0], tied: s.filter(x => same(f(x), f(s[0]))) };
+    };
     const pr = fin.filter(b => b.pages && b.kind !== "audio"),
       au = fin.filter(b => b.audio),
       dd = fin.filter(b => b.days != null),
@@ -5731,9 +5743,10 @@ body.dragging .wrap {
     const biggest = by(
       fin.filter(b => b.hasMatrix && b.rating != null),
       b => b.rating - b.avg,
-      -1
+      -1,
+      (x, y) => fmt1(x) === fmt1(y)
     );
-    if (biggest && biggest.rating - biggest.avg > 0.2)
+    if (biggest && biggest.b.rating - biggest.b.avg > 0.2)
       add("Gut over rubric", biggest, b => `rated ${b.rating}, matrix ${fmt1(b.avg)}`);
     const lowest = by(
       fin.filter(b => b.rating != null),
@@ -7041,9 +7054,12 @@ body.dragging .wrap {
       themes = tagCounts(all),
       newA = new Set(all.filter(b => b.isNew).map(b => b.author || b.title)).size,
       foot = [];
-    if (themes.length && themes[0][1].length > 1)
+    // the tag on the most books, as the reader wrote it; two tied are both named, and three or more tied, none
+    const topN = themes.length ? themes[0][1].length : 0,
+      topT = themes.filter(x => x[1].length === topN);
+    if (topN > 1 && topT.length <= 2)
       foot.push(
-        `${VIEW === "year" ? "Thread of the year" : "Thread of the month"}: ${themes[0][0].toLowerCase()}`
+        `Thread${topT.length === 2 ? "s" : ""} of the ${VIEW === "year" ? "year" : "month"}: ${topT.map(x => x[0]).join(" and ")}`
       );
     if (newA) foot.push(`${newA} new-to-me author${newA > 1 ? "s" : ""}`);
     const footY = Hh - pad - (fmt === "story" ? 60 : 0);
@@ -9840,9 +9856,12 @@ body.dragging .wrap {
   /* Figures for a set's overview, each [value, label, how it's worked out], in the order they're shown. One
    definition, used by every period, so the same books always give the same numbers. */
   function setMetrics(fin) {
-    const pr = fin.filter(b => b.kind !== "audio" && b.pages),
+    const prAll = fin.filter(b => b.kind !== "audio"),
+      pr = prAll.filter(b => b.pages),
+      noP = prAll.length - pr.length,
       pages = pr.reduce((a, b) => a + b.pages, 0),
       au = fin.filter(b => b.audio),
+      noA = fin.filter(b => b.kind === "audio" && !b.audio).length,
       hrs = au.reduce((a, b) => a + b.listenHrs, 0),
       sped = au.filter(b => b.speed && b.speed !== 1).length;
     const nw = fin.filter(b => b.isNew).length,
@@ -9852,13 +9871,13 @@ body.dragging .wrap {
       m.push([
         pages.toLocaleString(),
         "pages read",
-        `Pages: Page count added up for ${plural(pr.length, "print or ebook book")}.`
+        `Pages: Page count added up for ${noP ? `${pr.length} of ${plural(prAll.length, "print or ebook book")}; ${noP} ${noP === 1 ? "has" : "have"} no Page count` : plural(pr.length, "print or ebook book")}.`
       ]);
     if (hrs > 0)
       m.push([
         hrs >= 1 ? Math.round(hrs).toLocaleString() : String(Math.max(1, Math.round(hrs * 60))), // never a 0 for some listening
         hrs >= 1 ? "hours listened" : "minutes listened",
-        `${hrs >= 1 ? "Hours" : "Minutes"} listened: Audio length divided by Listening speed, added up for ${plural(au.length, "audiobook")}. ${sped ? `${sped} of them have a speed other than 1×; books with no speed count at 1×.` : "No books have a Listening speed, so this is the same as their total length."}`
+        `${hrs >= 1 ? "Hours" : "Minutes"} listened: Audio length divided by Listening speed, added up for ${plural(au.length, "audiobook")}${noA ? `; ${plural(noA, "more audiobook")} ${noA === 1 ? "has" : "have"} no Audio length` : ""}. ${sped ? `${sped} of them have a speed other than 1×; books with no speed count at 1×.` : "No books have a Listening speed, so this is the same as their total length."}`
       ]);
     if (HAS_COLUMN.isNew && nw)
       m.push([
@@ -9899,7 +9918,7 @@ body.dragging .wrap {
         ok: n > 0,
         why: "No finished books in this year.",
         basis: [
-          `Books: every book marked Finished whose year is ${y}, from its End date, or from Year read when there's no End date.`,
+          `Books: every book marked Finished whose year is ${y}, from its End date, or from Year read when there's no End date. A book with Month read December and an End date in January counts in December's year.`,
           ...m.map(x => x[2]),
           fk1.length
             ? `Covers: the first ${plural(covers.length, "book")} you picked.`
@@ -10087,10 +10106,13 @@ body.dragging .wrap {
           ""
         );
       const basis = [];
-      if (showG)
+      if (showG) {
+        const atCut = g[g.length - 1][1].length,
+          more = gs.slice(g.length).filter(x => x[1].length === atCut).length;
         basis.push(
-          `Genres: the Genre column, one per book. The top ${g.length} of ${plural(gs.length, "genre")}.`
+          `Genres: the Genre column, one per book. The top ${g.length} of ${plural(gs.length, "genre")}${more ? `; ${plural(more, "more genre")} with ${plural(atCut, "book")} ${more === 1 ? "isn't" : "aren't"} shown` : ""}. Ties are in alphabetical order.`
         );
+      }
       if (showS)
         basis.push(
           `Sub-genres: the Sub-genre(s) column, each counted once per book. Up to six that appear on at least two books, out of ${plural(ss.length, "different sub-genre")}.`
@@ -10282,10 +10304,17 @@ body.dragging .wrap {
       means = DIMS.map(d => mean(mb.map(b => b.scores[d.key])));
     const hi = means.length ? means.indexOf(Math.max(...means)) : -1,
       hiTie = hi > -1 && means.filter(v => fmt1(v) === fmt1(means[hi])).length > 1; // "highest" only if it's still highest when rounded
+    // the featured book: furthest above its Matrix Average, or below when none is half a point above. Gaps are compared
+    // at the rounding shown, so books that look the same distance off are a tie: two tied are both named ("Tied with"),
+    // and when three or more tie, none is featured
     const gaps = mb.filter(b => b.rating != null && b.avg != null).map(b => ({ b, d: b.rating - b.avg })),
-      up = gaps.filter(x => x.d >= 0.5).sort((a, b) => b.d - a.d)[0],
-      down = gaps.filter(x => x.d <= -0.5).sort((a, b) => a.d - b.d)[0],
-      gap = up || down;
+      upAll = gaps.filter(x => x.d >= 0.5).sort((a, b) => b.d - a.d),
+      downAll = gaps.filter(x => x.d <= -0.5).sort((a, b) => a.d - b.d),
+      side = upAll.length ? upAll : downAll,
+      up = upAll.length > 0,
+      tiedGap = side.length ? side.filter(x => fmt1(x.d) === fmt1(side[0].d)) : [],
+      gap = tiedGap.length && tiedGap.length < 3 ? side[0] : null,
+      gapTie = gap && tiedGap.length === 2 ? tiedGap[1].b : null;
     const maxA = mb.length ? Math.max(...mb.map(b => b.avg)) : null,
       topA = mb.filter(b => fmt1(b.avg) === fmt1(maxA)),
       aLine = !mb.length
@@ -10298,8 +10327,8 @@ body.dragging .wrap {
     const basis = [
       `Matrix scores: the ${plural(DIMS.length, "matrix column")} left of Matrix Average, averaged over the ${plural(mb.length, "book")} that have every score.`,
       `${aLine}. Books whose averages round to the same number are listed together.`,
-      gap
-        ? `Featured book: the one whose Rating is furthest ${up ? "above" : "below"} its Matrix Average (${up ? "at least half a point above" : "no book was half a point above, so at least half a point below"}).`
+      side.length
+        ? `Featured book: the one whose Rating is furthest ${up ? "above" : "below"} its Matrix Average (${up ? "at least half a point above" : "no book was half a point above, so at least half a point below"}). Books the same distance off, as rounded, are a tie: two are both named, and when three or more tie, none is featured.${tiedGap.length >= 3 ? ` ${plural(tiedGap.length, "book")} tie this time.` : ""}`
         : "Featured book: none. Every rating is within half a point of its matrix average."
     ];
     return {
@@ -10374,11 +10403,23 @@ body.dragging .wrap {
           wrapLines(ctx, b.short, tww, 2).forEach((l, i) => ctx.fillText(l, tx, yy + 182 + i * 40));
           ctx.fillStyle = th.sec;
           ctx.font = `400 26px ${SANS}`;
-          ctx.fillText(
-            fitText(ctx, b.author, tww),
-            tx,
-            yy + 182 + Math.min(2, wrapLines(ctx, b.short, tww, 2).length) * 40 + 4
-          );
+          const ay = yy + 182 + Math.min(2, wrapLines(ctx, b.short, tww, 2).length) * 40 + 4;
+          ctx.fillText(fitText(ctx, b.author, tww), tx, ay);
+          if (gapTie) {
+            ctx.font = `italic 400 26px ${SERIF}`;
+            wrapLines(ctx, `Tied with ${gapTie.short}`, tww, 2).forEach((l, i) =>
+              ctx.fillText(l, tx, ay + 44 + i * 34)
+            );
+          }
+        } else if (tiedGap.length >= 3) {
+          ctx.fillStyle = th.sec;
+          ctx.font = `italic 400 34px ${SERIF}`;
+          wrapLines(
+            ctx,
+            `${plural(tiedGap.length, "book")} were rated equally far ${up ? "above" : "below"} their matrix averages${tiedGap.length <= 4 ? `: ${listAnd(tiedGap.map(x => x.b.short))}` : ""}.`,
+            MYB_W - 2 * MYB_PAD,
+            3
+          ).forEach((l, i) => ctx.fillText(l, MYB_PAD, yy + 40 + i * 44));
         } else {
           ctx.fillStyle = th.sec;
           ctx.font = `italic 400 34px ${SERIF}`;
@@ -10600,8 +10641,8 @@ body.dragging .wrap {
           : "",
         chart
           ? chart.what === "genre"
-            ? `Genres: the Genre column, one per book, most first${noG ? `; ${plural(noG, "book")} with no Genre ${noG === 1 ? "is" : "are"} counted as "No genre recorded."` : "."} As many as fit are shown.`
-            : "Formats: the Format column (audiobook, print, or ebook), one per book, most first. As many as fit are shown."
+            ? `Genres: the Genre column, one per book, most first${noG ? `; ${plural(noG, "book")} with no Genre ${noG === 1 ? "is" : "are"} counted as "No genre recorded."` : "."} As many as fit are shown, and ties are in alphabetical order.`
+            : "Formats: the Format column (audiobook, print, or ebook), one per book, most first. As many as fit are shown, and ties are in alphabetical order."
           : "",
         threads.length
           ? `Threads: the Tags column, each tag counted once per book. Up to three that appear on at least two books, most first, each with its number of books; ties are in alphabetical order.`
@@ -11673,9 +11714,15 @@ body.dragging .wrap {
       gen.push(
         `${plural(un, "book")} with no year ${un === 1 ? "isn't" : "aren't"} counted in any image. ${un === 1 ? "It's" : "They're"} listed under Check your sheet.`
       );
+    // a filter that may name a person is "Selected books" here too, as on the images, until Show "…" is ticked
     if (FILTER)
       gen.push(
-        `Only the books the page's filter shows (${filterText(FILTER).replace(/<[^>]+>/g, "")}): every image in the set is about them.`
+        `Only the books the page's filter shows (${PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked ? "Selected books" : filterText(FILTER).replace(/<[^>]+>/g, "")}): every image in the set is about them.`
+      );
+    const leftOut = SHARE.comics && !$("#s-comics").checked ? SHARE.comics : null;
+    if (leftOut)
+      gen.push(
+        `${leftOut.count} ${leftOut.books.length === 1 ? "is" : "are"} left out of every image in the set, because Include ${leftOut.count} is unticked.`
       );
     const oldScroll = $("#w-basis .w-pick-list")?.scrollTop || 0;
     $("#w-basis").innerHTML = o

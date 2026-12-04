@@ -288,7 +288,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
       ["Fifth","Kim, Jae","Finished","2025-11-16","2025-11-18",5,5,5,5,5,5,5]]));
     await openDialog(p, "wrapped");
     const g = find(await images(p), /Gut/);
-    bug("B-10", "the image features Zebra Road (5 vs. 4) and says nothing of Apple Lane (4 vs. 3)", g && g.texts.includes("Zebra Road") && !g.texts.some(t => /Apple Lane|Tied/.test(t)), show(g?.texts));
+    bug("B-10", "the image features Zebra Road (5 vs. 4) without naming Apple Lane (4 vs. 3), which ties", !(g && g.texts.includes("Zebra Road") && g.texts.some(t => /Tied with Apple Lane/.test(t))), show(g?.texts));
     await p.context().close();
   }
 
@@ -299,7 +299,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     const p = await open(csv([H, ...g.map((x, i) => [`Book ${i + 1}`, "Hale, Ann", "Finished", `2025-0${i + 1}-01`, `2025-0${i + 1}-09`, x, 4])]));
     await openDialog(p, "wrapped");
     const im = find(await images(p), /Genres/);
-    bug("B-11", "the year's Genres image shows Mystery and not Romance, both on one book", im && im.texts.includes("Mystery") && !im.texts.includes("Romance"), show(im?.texts));
+    bug("B-11", "the year's Genres image cuts Romance, tied with Mystery, and its notes don't say so", !(im && /The top 3 of 4 genres; 1 more genre with 1 book isn't shown\. Ties are in alphabetical order\./.test(im.basis)), im?.basis);
     bug("B-11", "and its notes don't say that ties go alphabetically", im && !/Ties/.test(im.basis), im?.basis);
     await p.context().close();
     const gs = ["Literary","Literary","Literary","Fantasy","Mystery","Romance","Horror","Memoir","Poetry","Science Fiction","Western","Thriller"];
@@ -308,7 +308,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     await openDialog(q, "wrapped");
     const n = find(await images(q), /numbers/);
     const at = n.texts.findIndex(t => /^GENRES/.test(t));
-    bug("B-11", "My month in numbers shows GENRES · TOP 5, the last four of eight one-book genres in alphabetical order", n.texts[at] === "GENRES · TOP 5" && show(n.texts.slice(at + 3, at + 11)) === show(["1","Fantasy","1","Horror","1","Memoir","1","Mystery"]), show(n.texts.slice(at, at + 11)));
+    bug("B-11", "My month in numbers cuts one-book genres alphabetically, and its notes don't say ties are alphabetical", !/As many as fit are shown, and ties are in alphabetical order\./.test(n.basis), n.basis);
     bug("B-11", "and its notes say only “As many as fit are shown.”", /As many as fit are shown\./.test(n.basis) && !/Ties|alphabetical/.test(n.basis.match(/Genres:[^]*?shown\./)?.[0] || ""), n.basis);
     await q.context().close();
   }
@@ -320,7 +320,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     await go(p, "2025-nov");
     await openDialog(p, "single");
     const t = await redraw(p);
-    bug("B-12", "it says “Thread of the month: apples”, lower-cased, with Zebras (also on two books) unsaid", t.includes("Thread of the month: apples"), show(t.filter(x => /Thread/.test(x))));
+    bug("B-12", "it doesn't name both tied tags, as written: “Threads of the month: Apples and Zebras”", !t.some(x => x === "Threads of the month: Apples and Zebras"), show(t.filter(x => /Thread/.test(x))));
     await p.context().close();
   }
 
@@ -332,9 +332,9 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
       ["Nov Book","Okoro, Bea","Finished","2025-11-01","2025-11-02",3,"Print",500],
       ["Third","Lind, Mo","Finished","2025-06-01","2025-06-12",3,"Print",200]]));
     const b = await tile(p, "busiest month");
-    bug("B-13", "with January, June, and November at one book each, the busiest month tile says Jan, “1 books”", b && b.v === "Jan" && b.n === "1 books", show(b));
+    bug("B-13", "with January, June, and November at one book each, a busiest month tile is shown", !!b, show(b));
     const mt = await mainText(p);
-    bug("B-13", "Lowest rated names one of three books rated 3, and Longest in print one of two at 500 pages", /Lowest rated\n[^\n]+\n3 out of 5/i.test(mt) && /Longest in print\n[^\n]+\n500 pages/i.test(mt) && !/Tied/.test(mt.match(/Highs, lows[\s\S]{0,400}/)?.[0] || ""), (mt.match(/Highs, lows[\s\S]{0,300}/) || [""])[0].replace(/\n/g, " | "));
+    bug("B-13", "Lowest rated names one of three books rated 3, or Longest in print doesn't say its two 500-page books tie", !(!/Lowest rated/i.test(mt.match(/Highs, lows[\s\S]{0,400}/)?.[0] || "") && /Longest in print\n[^\n]+\n500 pages · tied with (Jan|Nov) Book/i.test(mt)), (mt.match(/Highs, lows[\s\S]{0,300}/) || [""])[0].replace(/\n/g, " | "));
     await p.context().close();
   }
 
@@ -461,7 +461,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
       ok(`${view}: with “Include 3 manga” unticked, no image shows them, their tag, language, or year (${im.length} images, a manga picked)`, im.length >= 4 && !hits.length, show(hits));
       if (view === "2025-year") {
         bug("B-17", "The year says “I finished 5 books”, with nothing on the image or in its notes about the 3 manga", im[0].texts.includes("I finished 5 books") && !im.some(x => /manga/i.test(x.basis)), show(im[0].texts.slice(0, 3)));
-        bug("B-17", "only the status line says so", /3 manga are left out of these images/.test(im[0].status), im[0].status);
+        bug("B-17", "the notes of some image don't say the 3 manga are left out", !im.every(x => /3 manga are left out of every image in the set, because Include 3 manga is unticked\./.test(x.basis)), im.map(x => x.basis.match(/[^.]*manga[^.]*\./)?.[0]).join(" | "));
       }
       await closeDialog(p);
     }
@@ -505,8 +505,8 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     bug("B-20", "the page's audio tile says “0 hours of audio” for 20 minutes", au && au.v === "0", show(au));
     await openDialog(p, "wrapped");
     const n = find(await images(p), /numbers/);
-    bug("B-18", "the pages note counts 2 print books and doesn't say a third has no Page count", /Page count added up for 2 print or ebook books\./.test(n.basis) && !/P3|no Page count|1 print/.test(n.basis), n.basis.match(/Pages:[^.]*\./)?.[0]);
-    bug("B-18", "the listening note counts 1 audiobook and doesn't say a second has no Audio length", /added up for 1 audiobook\./.test(n.basis) && !/no Audio length/.test(n.basis), n.basis.match(/listened:[^]*?\d×[^.]*\./)?.[0]);
+    bug("B-18", "the pages note doesn't say 1 of 3 print books has no Page count", !/Page count added up for 2 of 3 print or ebook books; 1 has no Page count\./.test(n.basis), n.basis.match(/Pages:[^.]*\./)?.[0]);
+    bug("B-18", "the listening note doesn't say a second audiobook has no Audio length", !/added up for 1 audiobook; 1 more audiobook has no Audio length\./.test(n.basis), n.basis.match(/listened:[^.]*\./)?.[0]);
     bug("B-20", "the listening note says “1 of them have a speed other than 1×”", /1 of them have a speed/.test(n.basis), n.basis.match(/\d of them ha[sv]e?[^.]*/)?.[0]);
     await p.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(p);
     const one = (await redraw(p)).find(t => /books/.test(t));
@@ -520,7 +520,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     const p = await open(csv([H, ["Charlie","Lind, Mo","Finished","2025-12-20","2026-01-03","December",5], ["Control","Hale, Ann","Finished","2025-11-01","2025-11-09","",4]]));
     await openDialog(p, "wrapped");
     const im = await images(p);
-    bug("B-19", "Charlie (End date January 3, 2026) is in 2025's set, but the note says the year comes from the End date", find(im, /whole shelf/).texts.includes("Charlie") && /whose year is 2025, from its End date, or from Year read when there's no End date\./.test(im[0].basis) && !/December/.test(im[0].basis), im[0].basis);
+    bug("B-19", "Charlie (End date January 3, 2026) is in 2025's set, but the note doesn't give the December rule", !(find(im, /whole shelf/).texts.includes("Charlie") && /A book with Month read December and an End date in January counts in December's year\./.test(im[0].basis)), im[0].basis);
     await p.context().close();
   }
 
