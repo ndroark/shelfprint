@@ -22,8 +22,7 @@ const HTML = path.resolve(process.argv[2] || path.join(__dirname, "..", "shelfpr
 const KNOWN = new Set([
   // Pass A: export and image state (all fixed)
   // Pass B: data rules and privacy (all fixed or closed)
-  // Pass C: layout and drawing
-  "C-1", "C-2", "C-3", "C-4", "C-5", "C-6", "C-7",
+  // Pass C: layout and drawing (all fixed)
   // Pass D: page interface and accessibility
   "D-1", "D-2", "D-3", "D-4", "D-5", "D-6", "D-7", "D-8", "D-9", "D-10",
   "D-11", "D-12", "D-13", "D-14", "D-15", "D-16", "D-17"
