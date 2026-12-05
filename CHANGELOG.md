@@ -4,6 +4,19 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.15.7 — 2026-12-04
+
+Layout and drawing: nothing runs off an image, and words are drawn whole and in reading order. From the stage 4 review (Pass C).
+
+### Fixed
+- **A big year with All fits, or All is off.** With 115 books or more (Square), 145 (Post 4:5), or 185 (Story), covers on the year image used to run under the footer and off the bottom. All is now offered only in the sizes where every cover fits, and the image moves to one that does. When none does, it shows your top 20 in the size you chose, and says that My Year in Books' whole shelf has every book.
+- **Right-to-left text on book cards reads in order.** Hebrew, Arabic, Persian, and Urdu were drawn in reverse word order. A paragraph that starts in a right-to-left script is now set from the right margin, and a right-to-left phrase inside an English review keeps its order. Quotation credits too.
+- **Titles with no spaces stay in their column.** Japanese and Chinese titles, and long compound words, break between characters instead of running into the next title or off the image. Title cards for books without a cover break them too, instead of setting them very small.
+- **Headings you type are drawn whole.** A long heading, or a shelf name with ", continued", is set smaller instead of being shortened with "…".
+- **A Square book card can't be saved with the matrix over the cover.** With the matrix and three rows of tags, the band reached the cover. Now the card says it doesn't fit and offers its fixes, as for other overlaps.
+- **Names from your sheet are drawn whole on images:** matrix categories on book cards and Gut vs. rubric, author gender and other rows on My reading profile, a filter's name in the top line, tags, genres, and Standouts' lines. They're set smaller, or a little narrower when that isn't enough.
+- **A long name or handle stays inside the margins** on the month or year image and on My Year and My Month in Books, and the thread line beside it is no longer cut. Book cards set it smaller instead of shortening it.
+
 ## 1.15.6 — 2026-12-04
 
 Exports and image state: every export matches the choices it started with, and closed dialogs keep nothing. From the stage 4 review (Pass A).

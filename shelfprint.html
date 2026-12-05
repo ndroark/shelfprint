@@ -2347,7 +2347,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.15.6"; // see CHANGELOG.md
+  const VERSION = "1.15.7"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -6639,6 +6639,7 @@ body.dragging .wrap {
   const CREDIT = "Shelfprint"; // the optional small credit on an image
   // prettier-ignore
   const IMAGE_SIZES={ portrait:[1080,1350], square:[1080,1080], story:[1080,1920] }; // [width, height] in px
+  const FORMAT_NAMES = { portrait: "Post 4:5", square: "Square", story: "Story 9:16" };
   /* Resolution: every layout is drawn in the px above, and a Double image is the same drawing at twice the size.
    sizeCanvas sizes (and so clears) a canvas for w × h at that scale, and returns its context, already scaled, so
    the code that draws never needs to know. Big covers are shrunk with the browser's best smoothing, which keeps
@@ -6795,6 +6796,73 @@ body.dragging .wrap {
     return p;
   }
   /* ---------- text and shapes on a canvas ---------- */
+  /* Graphemes keep accents and emoji whole when a word has to be broken between characters. */
+  const GRAPHEME =
+    typeof Intl !== "undefined" && Intl.Segmenter
+      ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+      : null;
+  const graphemesOf = t => (GRAPHEME ? [...GRAPHEME.segment(t)].map(x => x.segment) : Array.from(t));
+  // a word wider than maxW, in pieces that fit (Japanese and Chinese titles have no spaces to break at)
+  function breakWord(ctx, w, maxW) {
+    if (ctx.measureText(w).width <= maxW) return [w];
+    const out = [];
+    let cur = "";
+    for (const g of graphemesOf(w)) {
+      if (cur && ctx.measureText(cur + g).width > maxW) {
+        out.push(cur);
+        cur = g;
+      } else cur += g;
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+  /* The reader's words, and names from the sheet, are drawn whole on images, never shortened with "…". fillWhole sets
+   the largest size from size down to min at which text fits maxW (font gives the font for a size) and draws it there.
+   Past the smallest size, the browser draws the letters a little narrower to fit. Returns true when it had to. */
+  function fillWhole(ctx, text, x, y, maxW, font, size, min = Math.round(size * 0.7)) {
+    let sz = size;
+    ctx.font = font(sz);
+    while (sz > min && ctx.measureText(text).width > maxW) ctx.font = font(--sz);
+    const narrow = ctx.measureText(text).width > maxW;
+    if (narrow) ctx.fillText(text, x, y, maxW);
+    else ctx.fillText(text, x, y);
+    return narrow;
+  }
+  /* Right-to-left text (Hebrew, Arabic, Persian, Urdu) in text that's set one word at a time: a paragraph whose first
+   letter is right to left reads from the right margin, and a run of right-to-left words inside a left-to-right line
+   keeps its own order. Words without letters (numbers, dashes) go with the words around them. */
+  const RTL_CHAR = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+  const dirOf = t => {
+    const m = String(t).match(/\p{L}/u);
+    return m ? (RTL_CHAR.test(m[0]) ? "rtl" : "ltr") : null;
+  };
+  const paraDir = words => words.map(dirOf).find(Boolean) || "ltr";
+  // items: [{t, w (its width)}] in reading order; returns them in drawing order, left to right, with x from 0
+  function bidiLine(items, rtlPara, sp) {
+    const dirs = items.map(i => dirOf(i.t));
+    for (let i = 0; i < dirs.length; i++)
+      if (!dirs[i]) {
+        const prev = dirs.slice(0, i).reverse().find(Boolean),
+          next = dirs.slice(i + 1).find(Boolean);
+        dirs[i] = prev && prev === next ? prev : rtlPara ? "rtl" : "ltr";
+      }
+    const runs = [];
+    items.forEach((it, i) => {
+      const last = runs[runs.length - 1];
+      if (last && last.d === dirs[i]) last.items.push({ ...it, d: dirs[i] });
+      else runs.push({ d: dirs[i], items: [{ ...it, d: dirs[i] }] });
+    });
+    runs.forEach(r => r.d === "rtl" && r.items.reverse());
+    if (rtlPara) runs.reverse();
+    let x = 0;
+    return runs
+      .flatMap(r => r.items)
+      .map((it, i) => {
+        const at = i ? x + sp : 0;
+        x = at + it.w;
+        return { ...it, x: at };
+      });
+  }
   function fitText(ctx, text, maxW) {
     if (ctx.measureText(text).width <= maxW) return text;
     let t = text;
@@ -6802,7 +6870,10 @@ body.dragging .wrap {
     return t.trimEnd() + "…";
   }
   function wrapLines(ctx, text, maxW, maxLines) {
-    const words = text.split(/\s+/),
+    const words = text
+        .split(/\s+/)
+        .filter(Boolean)
+        .flatMap(w => breakWord(ctx, w, maxW)),
       lines = [];
     let line = "";
     for (const w of words) {
@@ -6846,7 +6917,8 @@ body.dragging .wrap {
       let fs = Math.max(9, Math.round(w / 7.5));
       ctx.font = `400 ${fs}px ${SERIF}`;
       const longW = () => Math.max(...b.short.split(/\s+/).map(t => ctx.measureText(t).width));
-      while (longW() > w * 0.84 && fs > 7) {
+      // a little smaller for a long word, then the word is broken between characters (see wrapLines)
+      while (longW() > w * 0.84 && fs > Math.max(7, Math.round(w / 11))) {
         fs--;
         ctx.font = `400 ${fs}px ${SERIF}`;
       }
@@ -7043,6 +7115,13 @@ body.dragging .wrap {
     const leftOut = SHARE.comics && !$("#s-comics").checked ? SHARE.comics : null;
     const all = leftOut ? SHARE.books.filter(b => !b.comics) : SHARE.books,
       books = lim ? all.slice(0, lim) : all;
+    // the sizes All doesn't fit, for this many books (see the grid, below)
+    if (SHARE.noFitN !== all.length) [SHARE.noFit, SHARE.noFitN] = [new Set(), all.length];
+    document
+      .querySelectorAll('#share input[name="sfmt"]')
+      .forEach(i => (i.disabled = lim === 0 && SHARE.noFit.has(i.value)));
+    const allIn = document.querySelector('#share input[name="scount"][value="0"]');
+    if (allIn) allIn.disabled = SHARE.noFit.size === 3;
     const [W, Hh] = IMAGE_SIZES[fmt];
     const cv = $("#share-canvas");
     const status = $("#share-status");
@@ -7107,11 +7186,13 @@ body.dragging .wrap {
     ctx.fillRect(pad, footY - footH + 18, W - 2 * pad, 2);
     let handleW = 0;
     if (handle) {
-      ctx.font = `600 30px ${SANS}`;
-      handleW = ctx.measureText(handle).width;
+      // the handle gets up to half the line beside the credit: smaller type, then narrower, never past the margin
+      ctx.font = `400 30px ${SERIF}`;
+      const room = (W - 2 * pad - (credit ? ctx.measureText(CREDIT).width + 30 : 0)) * 0.6;
       ctx.fillStyle = th.ink;
       ctx.textAlign = "right";
-      ctx.fillText(handle, W - pad, footY);
+      fillWhole(ctx, handle, W - pad, footY, room, sz => `600 ${sz}px ${SANS}`, 30, 20);
+      handleW = Math.min(ctx.measureText(handle).width, room);
       ctx.textAlign = "left";
     }
     let creditW = 0;
@@ -7127,14 +7208,8 @@ body.dragging .wrap {
     }
     const footMax = W - 2 * pad - (handle ? handleW + 36 : 0) - creditW,
       footTxt = foot.join("  ·  ");
-    let fsz = 30;
-    ctx.font = `italic 400 ${fsz}px ${SERIF}`;
-    while (ctx.measureText(footTxt).width > footMax && fsz > 22) {
-      fsz--;
-      ctx.font = `italic 400 ${fsz}px ${SERIF}`;
-    }
     ctx.fillStyle = th.sec;
-    ctx.fillText(fitText(ctx, footTxt, footMax), pad, footY);
+    if (footTxt) fillWhole(ctx, footTxt, pad, footY, footMax, sz => `italic 400 ${sz}px ${SERIF}`, 30, 20);
     const top = y,
       bottom = footY - footH,
       availW = W - 2 * pad,
@@ -7150,7 +7225,7 @@ body.dragging .wrap {
       for (;;) {
         ctx.font = `400 ${size}px ${SERIF}`;
         const longest = Math.max(...b.short.split(/\s+/).map(x => ctx.measureText(x).width));
-        if (longest <= w || size <= 10) break;
+        if (longest <= w || size <= 13) break; // a word still too wide is broken between characters
         size--;
       }
       ctx.font = `400 ${size}px ${SERIF}`;
@@ -7178,7 +7253,22 @@ body.dragging .wrap {
       }
       if (p.h <= availH && (!best || w > best.cw)) best = p;
     }
-    if (!best) best = plan(maxC, 30);
+    if (!best) {
+      /* All of a big year doesn't fit at this size (covers would run under the footer). All is offered only in the sizes
+       it fits: this one is turned off, and the image is drawn in the next size that might, or as the top 20 when
+       none does. My Year in Books' whole shelf, which continues onto more images, has every book. */
+      if (lim === 0 && token === drawShare.token) {
+        SHARE.noFit.add(fmt);
+        const next = ["story", "portrait", "square"].find(f => !SHARE.noFit.has(f));
+        if (next) setRadio("sfmt", next);
+        else {
+          setRadio("scount", "20"); // the top 20, in the size the reader chose
+          setRadio("sfmt", [...SHARE.noFit][0]);
+        }
+        return drawSingle();
+      }
+      best = plan(maxC, 30); // the top 10 or 20 always fit
+    }
     const { c, rows, cw, metas, tl } = best,
       ch = cw * 1.5,
       dSize = dSizeOf(cw),
@@ -7223,6 +7313,16 @@ body.dragging .wrap {
     const noUrl = books.filter((b, i) => !imgs[i] && !b._hasCover).length,
       blocked = missing - noUrl;
     const notes = [];
+    if (VIEW === "year" && SHARE.noFit.size) {
+      const sizes = listAnd(
+        ["portrait", "square", "story"].filter(f => SHARE.noFit.has(f)).map(f => FORMAT_NAMES[f])
+      );
+      notes.push(
+        SHARE.noFit.size === 3
+          ? `All ${plural(all.length, "book")} don't fit on one image at any size, so this shows your top 20. For every book, use My Year in Books: its whole shelf continues onto more images.`
+          : `All ${plural(all.length, "book")} don't fit on one image in ${sizes}, so ${SHARE.noFit.size === 1 ? "that size is" : "those sizes are"} off for All. My Year in Books' whole shelf has room for every book, over more images.`
+      );
+    }
     if (leftOut)
       notes.push(`${leftOut.count} ${leftOut.books.length === 1 ? "is" : "are"} left off this image.`);
     if (showTitles && !titles) notes.push("Titles are left off above 30 books.");
@@ -7683,17 +7783,18 @@ body.dragging .wrap {
       let it = mode === "quote";
       String(text)
         .split(/\n+/)
-        .forEach((para, pi) =>
+        .forEach((para, pi) => {
+          const rtl = paraDir(para.split(/\s+/)) === "rtl"; // which margin the paragraph reads from
           para
             .split(/\s+/)
             .filter(Boolean)
             .forEach((w, wi) => {
               if (mode === "mixed" && /^[(\[]?[“"]/.test(w)) it = true;
-              out.push({ t: w, it, para: pi > 0 && wi === 0 });
+              out.push({ t: w, it, para: pi > 0 && wi === 0, rtl });
               if (mode === "mixed" && /[”"][)\].,;:!?…]*$/.test(w) && !/^[“"][)\].,;:!?…]*$/.test(w))
                 it = false;
-            })
-        );
+            });
+        });
       return out;
     }
     function layout(ctx, words, maxW, size) {
@@ -7718,32 +7819,45 @@ body.dragging .wrap {
             x = 0;
           } // the rest of a broken word starts a new line
           const at = line.length ? x + sp : 0;
-          line.push({ t, it: w0.it, x: at });
+          line.push({ t, it: w0.it, x: at, w: ww, rtl: w0.rtl });
           x = at + ww;
         });
       }
       if (line.length) lines.push(line);
+      lines.maxW = maxW;
       return lines;
     }
     const height = (L, s, lh) => L.reduce((a, l) => a + (l ? s * lh : s * lh * 0.55), 0);
     function drawAt(ctx, L, x, y, s, lh, color, center) {
       ctx.fillStyle = color;
       let yy = y;
-      for (const l of L) {
+      for (let l of L) {
         if (!l) {
           yy += s * lh * 0.55;
           continue;
         }
         yy += s * lh;
         let ox = x;
-        if (center) {
-          const last = l[l.length - 1];
-          ctx.font = `${last.it ? "italic " : ""}400 ${s}px ${SERIF}`;
-          ox = x + (center - (last.x + ctx.measureText(last.t).width)) / 2;
+        // a line with right-to-left words is set in reading order (see bidiLine); a right-to-left paragraph from the
+        // right margin
+        const rtlPara = !!l[0].rtl,
+          bidi = rtlPara || l.some(w => dirOf(w.t) === "rtl");
+        if (bidi) {
+          ctx.font = `400 ${s}px ${SERIF}`;
+          l = bidiLine(l, rtlPara, ctx.measureText(" ").width);
         }
+        const last = l[l.length - 1],
+          lineW = last.x + last.w;
+        if (center) ox = x + (center - lineW) / 2;
+        else if (rtlPara && L.maxW) ox = x + L.maxW - lineW;
         l.forEach(w => {
           ctx.font = `${w.it ? "italic " : ""}400 ${s}px ${SERIF}`;
+          ctx.direction = dirOf(w.t) === "rtl" ? "rtl" : "ltr";
+          const ta = ctx.textAlign;
+          ctx.textAlign = "left";
           ctx.fillText(w.t, ox + w.x, yy - s * (lh - 1) - s * 0.18);
+          ctx.textAlign = ta;
+          ctx.direction = "ltr";
         });
       }
       return yy;
@@ -7794,12 +7908,18 @@ body.dragging .wrap {
     }
     function drawAttr(ctx, lines, x, y, color, centerW) {
       ctx.fillStyle = color;
-      lines.forEach((l, i) => {
-        const lw = l[l.length - 1].x + l[l.length - 1].w,
+      ctx.font = ATTR_FONT;
+      const sp = ctx.measureText(" ").width,
+        rtl = paraDir(lines.flat().map(k => k.t)) === "rtl";
+      lines.forEach((l0, i) => {
+        const l = rtl || l0.some(k => dirOf(k.t) === "rtl") ? bidiLine(l0, rtl, sp) : l0,
+          lw = l[l.length - 1].x + l[l.length - 1].w,
           ox = centerW ? x + (centerW - lw) / 2 : x;
         l.forEach(k => {
           ctx.font = k.f;
+          ctx.direction = dirOf(k.t) === "rtl" ? "rtl" : "ltr";
           ctx.fillText(k.t, ox + k.x, y + 30 + i * ATTR_LINE_H);
+          ctx.direction = "ltr";
         });
       });
       return y + lines.length * ATTR_LINE_H;
@@ -7961,7 +8081,17 @@ body.dragging .wrap {
         ctx.fillText(t, rx, fy);
         rx -= ctx.measureText(t).width + 34;
       }
-      if (opts.handle) ctx.fillText(fitText(ctx, opts.handle, rx - PAD - (opts.credit ? 220 : 0)), rx, fy);
+      if (opts.handle)
+        fillWhole(
+          ctx,
+          opts.handle,
+          rx,
+          fy,
+          rx - PAD - (opts.credit ? 220 : 0),
+          sz => `600 ${sz}px ${SANS}`,
+          28,
+          20
+        );
       ctx.textAlign = "left";
       return ok;
     }
@@ -8199,9 +8329,8 @@ body.dragging .wrap {
           ctx.fillStyle = th.chip;
           roundRectPath(ctx, x, yy, mw, 108, 12);
           ctx.fill();
-          ctx.font = `400 23px ${SANS}`;
           ctx.fillStyle = th.sec;
-          ctx.fillText(fitText(ctx, lab, mw - 24), x + 14, yy + 34);
+          fillWhole(ctx, lab, x + 14, yy + 34, mw - 24, sz => `400 ${sz}px ${SANS}`, 23, 15);
           ctx.font = `400 44px ${SERIF}`;
           ctx.fillStyle = th.ink;
           ctx.fillText(fmtR(v), x + 14, yy + 82);
@@ -8408,6 +8537,7 @@ body.dragging .wrap {
         used = Math.max(coverBox.y + coverBox.h, y);
         bandTop = wb;
         if (y > wb + 28) why.add("bounds"); // the title block itself reaches into the band or footer
+        if (coverBox.y + coverBox.h > bd.top - 8) why.add("bounds"); // the tags and matrix would reach the cover
         // the second pass keeps the size chosen in the first, so moving the block down can't change the type size
         const fit = (ctx, wd, w, h, max, min, lh) =>
           opts.size2
@@ -9737,24 +9867,28 @@ body.dragging .wrap {
     ctx.textBaseline = "alphabetic";
     ctx.textAlign = "left";
     ctx.fillStyle = th.sec;
-    // a long kicker (a filter's name, say) is set smaller, then shortened, rather than run past the margin
-    let ks = 22;
-    const kw = () => withLetterSpacing(ctx, 5, () => ctx.measureText(kicker).width);
+    // a long top line (a filter's name, say) is set smaller and closer, then narrower: never shortened
+    let ks = 22,
+      ls = 5;
+    const AW = MYB_W - 2 * MYB_PAD,
+      kw = () => withLetterSpacing(ctx, ls, () => ctx.measureText(kicker).width);
     ctx.font = `600 ${ks}px ${SANS}`;
-    while (kw() > MYB_W - 2 * MYB_PAD && ks > 16) ctx.font = `600 ${--ks}px ${SANS}`;
-    if (kw() > MYB_W - 2 * MYB_PAD)
-      kicker = withLetterSpacing(ctx, 5, () => fitText(ctx, kicker, MYB_W - 2 * MYB_PAD));
-    spacedText(ctx, kicker, MYB_PAD, MYB_PAD + 22);
+    while (kw() > AW && ks > 15) ctx.font = `600 ${--ks}px ${SANS}`;
+    while (kw() > AW && ls > 1) ls--;
+    if (kw() > AW) withLetterSpacing(ctx, ls, () => ctx.fillText(kicker, MYB_PAD, MYB_PAD + 22, AW));
+    else spacedText(ctx, kicker, MYB_PAD, MYB_PAD + 22, ls);
     let y = MYB_PAD + 22;
     if (heading) {
+      // the reader's heading, whole: smaller type on one line, down to 26 px (the box's 60 characters fit there),
+      // then narrower
       let s = 78;
       ctx.font = `400 ${s}px ${SERIF}`;
-      while (ctx.measureText(heading).width > MYB_W - 2 * MYB_PAD && s > 44) {
-        s -= 4;
+      while (ctx.measureText(heading).width > MYB_W - 2 * MYB_PAD && s > 26) {
+        s -= s > 44 ? 4 : 2;
         ctx.font = `400 ${s}px ${SERIF}`;
       }
       ctx.fillStyle = th.ink;
-      ctx.fillText(fitText(ctx, heading, MYB_W - 2 * MYB_PAD), MYB_PAD - 3, y + 18 + s * 0.95);
+      ctx.fillText(heading, MYB_PAD - 3, y + 18 + s * 0.95, MYB_W - 2 * MYB_PAD);
       y += 18 + s * 0.95;
     }
     if (sub) {
@@ -9774,13 +9908,15 @@ body.dragging .wrap {
     ctx.fillStyle = th.rule;
     ctx.fillRect(MYB_PAD, fy - 48, MYB_W - 2 * MYB_PAD, 2);
     const right = [handle, total > 1 ? `${idx} / ${total}` : ""].filter(Boolean).join("     ");
-    ctx.font = `600 26px ${SANS}`;
     ctx.fillStyle = th.ink;
     ctx.textAlign = "right";
     let rw = 0;
     if (right) {
-      ctx.fillText(right, MYB_W - MYB_PAD, fy);
-      rw = ctx.measureText(right).width + 30;
+      // the handle fits beside the credit: smaller type, then narrower, never past the margin
+      ctx.font = `400 28px ${SERIF}`;
+      const room = MYB_W - 2 * MYB_PAD - (credit ? ctx.measureText(CREDIT).width + 30 : 0);
+      fillWhole(ctx, right, MYB_W - MYB_PAD, fy, room, sz => `600 ${sz}px ${SANS}`, 26, 18);
+      rw = Math.min(ctx.measureText(right).width, room) + 30;
     }
     if (credit) {
       ctx.font = `400 28px ${SERIF}`;
@@ -10008,8 +10144,7 @@ body.dragging .wrap {
             ctx.font = `400 76px ${SERIF}`;
             ctx.fillText(x[0], cx, cy);
             ctx.fillStyle = th.sec;
-            ctx.font = `400 26px ${SANS}`;
-            ctx.fillText(fitText(ctx, x[1], colW - 30), cx, cy + 40);
+            fillWhole(ctx, x[1], cx, cy + 40, colW - 30, sz => `400 ${sz}px ${SANS}`, 26, 18);
           });
           // a loose row of covers, slightly overlapping and staggered, along the bottom
           const k = covers.length;
@@ -10218,8 +10353,7 @@ body.dragging .wrap {
             ctx.fillText(ct, x + w, y0 + size * 0.8);
             ctx.textAlign = "left";
             ctx.fillStyle = th.ink;
-            ctx.font = `400 ${size}px ${SERIF}`;
-            ctx.fillText(fitText(ctx, name, w - cw - 24), x, y0 + size * 0.8);
+            fillWhole(ctx, name, x, y0 + size * 0.8, w - cw - 24, sz => `400 ${sz}px ${SERIF}`, size);
             if (bar) {
               ctx.fillStyle = th.rule;
               ctx.fillRect(x, y0 + size + 8, w, 8);
@@ -10420,8 +10554,7 @@ body.dragging .wrap {
         DIMS.forEach((d, i) => {
           const cy = yy + i * rh + rh / 2;
           ctx.fillStyle = th.ink;
-          ctx.font = `400 28px ${SANS}`;
-          ctx.fillText(fitText(ctx, d.label, lw - 20), MYB_PAD, cy + 10);
+          fillWhole(ctx, d.label, MYB_PAD, cy + 10, lw - 20, sz => `400 ${sz}px ${SANS}`, 28, 18);
           ctx.fillStyle = th.rule;
           ctx.fillRect(MYB_PAD + lw, cy - 6, tw, 12);
           ctx.fillStyle = i === hi && !hiTie ? th.accent : th.ink;
@@ -10468,9 +10601,8 @@ body.dragging .wrap {
           ctx.font = `italic 400 32px ${SERIF}`;
           wrapLines(ctx, b.short, tww, 2).forEach((l, i) => ctx.fillText(l, tx, yy + 182 + i * 40));
           ctx.fillStyle = th.sec;
-          ctx.font = `400 26px ${SANS}`;
           const ay = yy + 182 + Math.min(2, wrapLines(ctx, b.short, tww, 2).length) * 40 + 4;
-          ctx.fillText(fitText(ctx, b.author, tww), tx, ay);
+          fillWhole(ctx, b.author, tx, ay, tww, sz => `400 ${sz}px ${SANS}`, 26, 18);
           if (gapTie) {
             ctx.font = `italic 400 26px ${SERIF}`;
             wrapLines(ctx, `Tied with ${gapTie.short}`, tww, 2).forEach((l, i) =>
@@ -10749,14 +10881,10 @@ body.dragging .wrap {
             ctx.font = pillCount;
             const cw = ctx.measureText(String(c)).width;
             ctx.font = pillName;
-            const name = fitText(ctx, k, aw - 2 * PX - 15 - cw);
-            return {
-              name,
-              c: String(c),
-              cw,
-              nw: ctx.measureText(name).width,
-              w: PX + ctx.measureText(name).width + 15 + cw + PX
-            };
+            // the tag whole: drawn narrower only if it's wider than a whole line
+            const name = k,
+              nw = Math.min(ctx.measureText(name).width, aw - 2 * PX - 15 - cw);
+            return { name, c: String(c), cw, nw, w: PX + nw + 15 + cw + PX };
           });
           const pillLines = [];
           pills.forEach(pl => {
@@ -10789,8 +10917,7 @@ body.dragging .wrap {
             ctx.font = `400 76px ${SERIF}`;
             ctx.fillText(x[0], cx, cy);
             ctx.fillStyle = th.sec;
-            ctx.font = `400 26px ${SANS}`;
-            ctx.fillText(fitText(ctx, x[1], colW - 30), cx, cy + 40);
+            fillWhole(ctx, x[1], cx, cy + 40, colW - 30, sz => `400 ${sz}px ${SANS}`, 26, 18);
           });
           yy += tilesH;
           let first = !tilesH;
@@ -10815,8 +10942,7 @@ body.dragging .wrap {
               ctx.fillText(ct, MYB_PAD + aw, yy + 34 * 0.8);
               ctx.textAlign = "left";
               ctx.fillStyle = th.ink;
-              ctx.font = `400 34px ${SERIF}`;
-              ctx.fillText(fitText(ctx, k, aw - cw - 24), MYB_PAD, yy + 34 * 0.8);
+              fillWhole(ctx, k, MYB_PAD, yy + 34 * 0.8, aw - cw - 24, sz => `400 ${sz}px ${SERIF}`, 34);
               ctx.fillStyle = th.rule;
               ctx.fillRect(MYB_PAD, yy + 34 + 8, aw, 8);
               ctx.fillStyle = th.accent;
@@ -10838,7 +10964,7 @@ body.dragging .wrap {
                 ctx.fill();
                 ctx.fillStyle = th.ink;
                 ctx.font = pillName;
-                ctx.fillText(pl.name, x + PX, py + PH / 2 + 13);
+                ctx.fillText(pl.name, x + PX, py + PH / 2 + 13, pl.nw);
                 ctx.fillStyle = th.accent;
                 ctx.font = pillCount;
                 ctx.fillText(pl.c, x + PX + pl.nw + 15, py + PH / 2 + 12);
@@ -10901,8 +11027,7 @@ body.dragging .wrap {
             ctx.fillText(ct, MYB_PAD + aw, yy + 44 * 0.8);
             ctx.textAlign = "left";
             ctx.fillStyle = th.ink;
-            ctx.font = `400 44px ${SERIF}`;
-            ctx.fillText(fitText(ctx, k, aw - cw - 24), MYB_PAD, yy + 44 * 0.8);
+            fillWhole(ctx, k, MYB_PAD, yy + 44 * 0.8, aw - cw - 24, sz => `400 ${sz}px ${SERIF}`, 44);
             ctx.fillStyle = th.rule;
             ctx.fillRect(MYB_PAD, yy + 44 + 12, aw, 10);
             ctx.fillStyle = th.accent;
@@ -11136,8 +11261,7 @@ body.dragging .wrap {
             yy += LAB;
             if (x.stat) {
               ctx.fillStyle = th.ink;
-              ctx.font = `400 38px ${SERIF}`;
-              ctx.fillText(fitText(ctx, x.stat, aw), MYB_PAD, yy + 36);
+              fillWhole(ctx, x.stat, MYB_PAD, yy + 36, aw, sz => `400 ${sz}px ${SERIF}`, 38);
               yy += 56;
             }
             if (x.rows)
@@ -11145,8 +11269,7 @@ body.dragging .wrap {
                 const quiet = k === "Not recorded" || k === x.other,
                   cy = yy + ROW / 2;
                 ctx.fillStyle = quiet ? th.sec : th.ink;
-                ctx.font = `400 ${RF}px ${SERIF}`;
-                ctx.fillText(fitText(ctx, k, lw - 20), MYB_PAD, cy + 11);
+                fillWhole(ctx, k, MYB_PAD, cy + 11, lw - 20, sz => `400 ${sz}px ${SERIF}`, RF);
                 ctx.fillStyle = th.rule;
                 ctx.fillRect(MYB_PAD + lw, cy - 5, aw - lw - 70, 10);
                 ctx.fillStyle = quiet ? th.sec : th.accent;
@@ -11160,14 +11283,20 @@ body.dragging .wrap {
               });
             if (x.key === "gender" && bipLine) {
               ctx.fillStyle = th.ink;
-              ctx.font = `400 32px ${SERIF}`;
-              ctx.fillText(fitText(ctx, all.find(z => z.key === "bipoc").stat, aw), MYB_PAD, yy + 42);
+              fillWhole(
+                ctx,
+                all.find(z => z.key === "bipoc").stat,
+                MYB_PAD,
+                yy + 42,
+                aw,
+                sz => `400 ${sz}px ${SERIF}`,
+                32
+              );
               yy += 60;
             }
             if (x.note) {
               ctx.fillStyle = th.sec;
-              ctx.font = `italic 400 26px ${SERIF}`;
-              ctx.fillText(fitText(ctx, x.note, aw), MYB_PAD, yy + 26);
+              fillWhole(ctx, x.note, MYB_PAD, yy + 26, aw, sz => `italic 400 ${sz}px ${SERIF}`, 26);
               yy += NOTE;
             }
           });
@@ -11371,9 +11500,22 @@ body.dragging .wrap {
           const words = x => {
             const out = [],
               add = (text, font, color, lh, max, after = 0) => {
-                ctx.font = font;
-                wrapLines(ctx, text, textW, max).forEach((t, j, a) =>
-                  out.push({ t, font, color, lh, after: j === a.length - 1 ? after : 0 })
+                // whole: a size down to three quarters, then the last line set narrower, never cut with "…"
+                const m = font.match(/(\d+)px/),
+                  base = +m[1];
+                let sz = base,
+                  f = font,
+                  lines;
+                for (;;) {
+                  ctx.font = f;
+                  lines = wrapLines(ctx, text, textW, 99);
+                  if (lines.length <= max || sz <= Math.round(base * 0.75)) break;
+                  f = font.replace(/\d+px/, `${--sz}px`);
+                }
+                if (lines.length > max) lines = [...lines.slice(0, max - 1), lines.slice(max - 1).join(" ")];
+                const l2 = lh * (sz / base);
+                lines.forEach((t, j, a) =>
+                  out.push({ t, font: f, color, lh: l2, after: j === a.length - 1 ? after : 0 })
                 );
               },
               px = v => Math.round(v * k);
@@ -11411,7 +11553,7 @@ body.dragging .wrap {
             ws.forEach(w => {
               ctx.font = w.font;
               ctx.fillStyle = w.color;
-              ctx.fillText(w.t, cx + textX, yy + w.lh * 0.78);
+              ctx.fillText(w.t, cx + textX, yy + w.lh * 0.78, textW);
               yy += w.lh + w.after;
             });
           });
