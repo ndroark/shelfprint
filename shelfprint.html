@@ -2347,7 +2347,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.15.5"; // see CHANGELOG.md
+  const VERSION = "1.15.6"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2464,7 +2464,9 @@ body.dragging .wrap {
   shelvesPrefix:"wrapup:shelves:",           // + year = genre shelves
   mybPrefix:"wrapup:wrapped:",               // + year = My Year in Books image order and images switched off
   monthSet:"wrapup:month-set",               // My Month in Books image order and images switched off, for every month
-  monthMode:"wrapup:month-mode"              // the month's share dialog: "wrapped" (a set) or "single", as last chosen
+  monthMode:"wrapup:month-mode",             // the month's share dialog: "wrapped" (a set) or "single", as last chosen
+  shareFormat:"wrapup:share-format",         // the month or year image's format: "portrait", "square", or "story"
+  shareLook:"wrapup:share-look"              // Paper or Ink for the month and year images and sets: "light" or "dark"
 };
   const savedHandle = () => store.get(KEYS.handle) ?? SETTINGS.handle; // the reader's name or handle for images, or the page's default
 
@@ -2500,6 +2502,9 @@ body.dragging .wrap {
   // images
   let SHARE = null; // the month or year image being made: {books, title, kicker}
   let SHARE_BLOB = null; // the preview as a PNG, once it has been drawn
+  /* Each time the image dialog opens is a session; closing it ends one. An export started in an earlier session
+   finishes quietly: it never writes to this dialog's status line, offers its files here, or holds its buttons off. */
+  let SHARE_SESSION = 0;
   let MYB = null; // the open set (My Year or My Month in Books): {p, y, pop, cards, order, off, cur, edit, whyOpen}
   let MYB_SHARE_FILES = null; // its images made ready for the phone's share sheet; cleared when anything changes
   let CARD = null; // the open book card: {b, img, proxied, keepSwap, cur, cards, blobs, kindSet, layoutSet, tags, blob, over}
@@ -5906,12 +5911,26 @@ body.dragging .wrap {
     if (m.hidden) return;
     m.hidden = true;
     if (m.id === "cardm" && CARD) {
-      // the card's pages and saved images aren't needed once the dialog is closed (it redraws when opened again)
+      // the card's pages, saved images, preview, and images from the device aren't needed once the dialog is closed
+      // (opening a card starts afresh)
       drawCard.token = (drawCard.token || 0) + 1;
       releaseCards(CARD.cards);
       CARD.cards = CARD.blobs = CARD.blob = null;
+      if (CARD.url) URL.revokeObjectURL(CARD.url);
+      if (CARD.prevOwn) URL.revokeObjectURL(CARD.prevOwn.url);
+      CARD.url = CARD.img = CARD.prevOwn = null;
       const th = $("#card-thumbs");
       if (th) th.innerHTML = "";
+      const cv = $("#card-canvas");
+      cv.width = cv.height = 0;
+    }
+    if (m.id === "share") {
+      // the same for the month or year image: its preview, its PNG, and a set got ready to share
+      drawShare.token = (drawShare.token || 0) + 1;
+      SHARE_SESSION++;
+      SHARE_BLOB = MYB_SHARE_FILES = null;
+      const cv = $("#share-canvas");
+      cv.width = cv.height = 0;
     }
     if (m.id === "bookm") {
       const el = NAV && navItems(NAV)[NAV.i];
@@ -6915,15 +6934,24 @@ body.dragging .wrap {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    // kept for two minutes: Safari on iPhone asks before it downloads, and the file must still be there when the
+    // reader answers
+    setTimeout(() => URL.revokeObjectURL(a.href), 120000);
   }
 
   /* ================= the month or year image ================= */
   function openShare(books, title, kicker, mode) {
     SHARE = { books: ranked(books), title, kicker };
     MYB = null;
+    SHARE_SESSION++;
+    EXPORTING.zip = EXPORTING.share = false;
+    MYB_SHARE_FILES = null;
     $("#s-credit").checked = creditOn();
     setRadio("sres", String(imageScale()));
+    const fmt = store.get(KEYS.shareFormat),
+      look = store.get(KEYS.shareLook);
+    setRadio("sfmt", IMAGE_SIZES[fmt] ? fmt : "portrait");
+    setRadio("stheme", SHARE_THEME[look] ? look : "light");
     const personal = !!FILTER && PERSONAL_KINDS.has(FILTER.kind); // off every time the dialog opens, never remembered
     $("#s-filter-f").hidden = !personal;
     $("#s-filter").checked = false;
@@ -6991,9 +7019,13 @@ body.dragging .wrap {
   // set exports under way: a redraw mustn't turn their buttons back on, or start a second one
   const EXPORTING = { zip: false, share: false };
   function setShareBusy(on) {
-    ["#share-dl", "#share-copy", "#share-native"].forEach(id => {
+    ["#share-dl", "#share-copy", "#share-native", "#share-zip"].forEach(id => {
       const b = $(id);
-      if (b) b.disabled = on || (id === "#share-native" && EXPORTING.share);
+      if (b)
+        b.disabled =
+          on ||
+          (id === "#share-native" && EXPORTING.share) ||
+          (id === "#share-zip" && (EXPORTING.zip || !MYB || !mybOutputs().length));
     });
   }
   async function drawSingle() {
@@ -7244,11 +7276,19 @@ body.dragging .wrap {
     if (mybMode()) {
       if (!MYB_SHARE_FILES) {
         if (EXPORTING.share) return;
+        const session = SHARE_SESSION;
         EXPORTING.share = true;
         btn.disabled = true;
         try {
           const sn = exportSnapshot(),
-            files = await mybFiles(mybProgress, sn);
+            files = await mybFiles((i, n) => mybProgress(i, n, session), sn);
+          // the dialog was closed, or switched to One image, while they were made: not offered
+          if (session !== SHARE_SESSION) return;
+          if (!mybMode()) {
+            EXPORTING.share = false;
+            btn.disabled = $("#share-dl").disabled;
+            return syncShareMode();
+          }
           // made for choices that have changed since: not offered as the set to share
           if (snapKey(sn) !== snapKey(exportSnapshot())) {
             btn.textContent = "Share all…"; // the status line already describes the images as they are now
@@ -7296,6 +7336,12 @@ body.dragging .wrap {
     .querySelectorAll('#share input[name="sres"]')
     .forEach(i => i.addEventListener("change", () => setHires(radioVal("sres") === "2"))); // saved before drawShare, below, reads it
   document
+    .querySelectorAll('#share input[name="sfmt"]')
+    .forEach(i => i.addEventListener("change", () => store.set(KEYS.shareFormat, radioVal("sfmt"))));
+  document
+    .querySelectorAll('#share input[name="stheme"]')
+    .forEach(i => i.addEventListener("change", () => store.set(KEYS.shareLook, radioVal("stheme"))));
+  document
     .querySelectorAll('#share input[name="smode"]')
     .forEach(i =>
       i.addEventListener("change", () => VIEW !== "year" && store.set(KEYS.monthMode, radioVal("smode")))
@@ -7317,8 +7363,9 @@ body.dragging .wrap {
     });
   }
   $("#share-dl").onclick = async () => {
+    const name = shareName(); // fixed at the click, so a quick Next can't rename this image
     try {
-      downloadBlob(await canvasBlob(), shareName());
+      downloadBlob(await canvasBlob(), name);
     } catch (e) {
       $("#share-status").textContent = "Couldn't export the image: " + e.message;
     }
@@ -7376,7 +7423,12 @@ body.dragging .wrap {
   const cardSubs = b => subsOf(b).filter(x => x.toLowerCase() !== String(b.genre || "").toLowerCase());
   /* Genre and Sub-genres follow each book, not the last card: sub-genres when it has them, otherwise genre */
   const CARD_PER_BOOK = { sub: b => cardSubs(b).length > 0, genre: b => !cardSubs(b).length };
-  const CARD_EXCERPTS = new Map(); // "Edit for card" text typed this visit, by book; never saved
+  const CARD_EXCERPTS = new Map(); // "Edit for card" text typed this visit, by read (readKey); never saved
+  // one read of a book: a reread is another card, with its own words
+  const readKey = b =>
+    [bookKey(b), b.start ? isoDay(b.start) : "", b.end ? isoDay(b.end) : "", b.yr ?? "", b.month ?? ""].join(
+      "|"
+    );
   /* One remembered choice for the "Shelfprint" credit, shared by book cards, the month image, and My Year in Books */
   function creditOn() {
     return cardPrefs().credit;
@@ -8743,6 +8795,7 @@ body.dragging .wrap {
     if (!b) return;
     const p = cardPrefs();
     if (CARD?.url) URL.revokeObjectURL(CARD.url);
+    if (CARD?.prevOwn) URL.revokeObjectURL(CARD.prevOwn.url);
     if (CARD) releaseCards(CARD.cards);
     CARD = {
       b,
@@ -8805,8 +8858,8 @@ body.dragging .wrap {
       ? "Shorten, tighten, or rewrite your Freeform thoughts for this card, or paste in something else, such as a passage you want to quote. Your sheet isn’t changed."
       : "Write a line or two for this card, or paste in a passage you want to quote.";
     $("#c-copytext-msg").textContent = "";
-    setRadio("cwords", has ? "full" : (CARD_EXCERPTS.get(bookKey(b)) || "").trim() ? "excerpt" : "none"); // text written this visit isn't hidden behind None
-    $("#c-excerpt").value = CARD_EXCERPTS.get(bookKey(b)) ?? b.thoughts.trim();
+    setRadio("cwords", has ? "full" : (CARD_EXCERPTS.get(readKey(b)) || "").trim() ? "excerpt" : "none"); // text written this visit isn't hidden behind None
+    $("#c-excerpt").value = CARD_EXCERPTS.get(readKey(b)) ?? b.thoughts.trim();
     $("#c-excerpt-f").hidden = radioVal("cwords") !== "excerpt";
     $("#c-attr-who").value = b.author;
     $("#c-attr-from").value = b.short;
@@ -9036,7 +9089,7 @@ body.dragging .wrap {
         : " Try another size, turn off some details, or shorten the text.");
   }
   async function drawCard() {
-    if (!CARD) return;
+    if (!CARD || $("#cardm").hidden) return; // a typing pause can end after the dialog closed
     syncCardOpener();
     const b = CARD.b,
       token = (drawCard.token = (drawCard.token || 0) + 1);
@@ -9358,7 +9411,7 @@ body.dragging .wrap {
     );
     let et;
     $("#c-excerpt").addEventListener("input", () => {
-      CARD_EXCERPTS.set(bookKey(CARD.b), $("#c-excerpt").value);
+      CARD_EXCERPTS.set(readKey(CARD.b), $("#c-excerpt").value);
       syncCardRevert();
       cardStale();
       clearTimeout(et);
@@ -9387,7 +9440,7 @@ body.dragging .wrap {
     });
     $("#c-revert").addEventListener("click", () => {
       $("#c-excerpt").value = CARD.b.thoughts.trim();
-      CARD_EXCERPTS.delete(bookKey(CARD.b));
+      CARD_EXCERPTS.delete(readKey(CARD.b));
       syncCard();
       drawCard();
       $("#c-excerpt").focus();
@@ -9478,15 +9531,17 @@ body.dragging .wrap {
     // the earlier book's cover through the proxy: for this card and this earlier book only
     $("#card-prev-proxy").addEventListener("click", async () => {
       const pv = cardPrev(),
+        card = CARD,
         st = $("#card-status");
       if (!pv) return;
       st.textContent = "Fetching the earlier book’s cover through images.weserv.nl…";
       for (const u of await coverCandidates(pv)) {
         try {
-          CARD.prevProxied = { b: pv, img: await loadProxied(u) };
+          card.prevProxied = { b: pv, img: await loadProxied(u) };
           break;
         } catch (e) {}
       }
+      if (card !== CARD || $("#cardm").hidden) return; // another card is open now: nothing to say on it
       if (!CARD.prevProxied || CARD.prevProxied.b !== pv) {
         st.textContent =
           "That didn’t work either. Use an image from your device for the earlier book instead.";
@@ -9496,14 +9551,16 @@ body.dragging .wrap {
     });
     $("#card-proxy").addEventListener("click", async () => {
       const b = CARD.b,
+        card = CARD,
         st = $("#card-status");
       st.textContent = "Fetching the cover through images.weserv.nl…"; // the chosen cover is tried first
       for (const u of await coverCandidates(b)) {
         try {
-          CARD.proxied = await loadProxied(u);
+          card.proxied = await loadProxied(u);
           break;
         } catch (e) {}
       }
+      if (card !== CARD || $("#cardm").hidden) return; // another card is open now: nothing to say on it
       if (!CARD.proxied) {
         st.textContent = "That didn’t work either. Use an image from your device instead.";
         return;
@@ -9528,8 +9585,9 @@ body.dragging .wrap {
     };
     const blob = () => (CARD.blob ? Promise.resolve(CARD.blob) : canvasToBlob($("#card-canvas")));
     $("#card-dl").onclick = async () => {
+      const n = name(); // fixed at the click, so a quick change of card can't rename this one
       try {
-        downloadBlob(await blob(), name());
+        downloadBlob(await blob(), n);
       } catch (e) {
         $("#card-status").textContent = "Couldn’t save the image: " + e.message;
       }
@@ -11499,7 +11557,6 @@ body.dragging .wrap {
       $("#share-zip").disabled = true;
       return;
     }
-    $("#share-zip").disabled = EXPORTING.zip;
     MYB.cur = Math.max(0, Math.min(MYB.cur, outs.length - 1));
     const o = outs[MYB.cur],
       bs = o.c.books(o.p);
@@ -11536,7 +11593,7 @@ body.dragging .wrap {
    interrupted when the image redraws. */
   function renderHeadingBox(c) {
     const box = $("#w-head"),
-      key = c && c.heading ? `${MYB.p.kind}|${c.id}|${c.heading}` : "";
+      key = c && c.heading ? `${MYB.p.kind}|${MYB.p.kind === "year" ? MYB.y : ""}|${c.id}|${c.heading}` : "";
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     if (!key) return (box.innerHTML = "");
@@ -11904,7 +11961,7 @@ body.dragging .wrap {
   // what a snapshot would make, as text: two snapshots that read the same make the same images
   const snapKey = sn =>
     JSON.stringify([
-      sn.outs.map(o => [o.c.id, o.p]),
+      sn.outs.map(o => [o.c.id, o.p, inSnapshot(sn, () => (o.c.books(o.p) || []).map(b => b.id))]),
       sn.th.bg,
       sn.scale,
       sn.footer,
@@ -11926,6 +11983,7 @@ body.dragging .wrap {
   async function mybFiles(progress, sn = exportSnapshot()) {
     const files = [],
       total = sn.outs.length;
+    await fontsReady("400 96px Newsreader", "italic 400 30px Newsreader"); // one typeface across the set, as the preview
     for (let i = 0; i < total; i++) {
       progress?.(i + 1, total);
       const o = sn.outs[i],
@@ -11984,27 +12042,32 @@ body.dragging .wrap {
     const end=zipHeader(22,[[0,0x06054b50,4],[4,0,2],[6,0,2],[8,files.length,2],[10,files.length,2],[12,csize,4],[16,off,4],[20,0,2]]);
     return new Blob([...parts, ...central, end], { type: "application/zip" });
   }
-  const mybProgress = (i, n) => {
-    $("#share-status").textContent = `Making image ${i} of ${n}…`;
+  // progress for an export, written only while the dialog it started in is still open
+  const mybProgress = (i, n, session = SHARE_SESSION) => {
+    if (session === SHARE_SESSION) $("#share-status").textContent = `Making image ${i} of ${n}…`;
   };
   $("#share-zip").onclick = async () => {
     if (EXPORTING.zip) return;
     const st = $("#share-status"),
-      btn = $("#share-zip");
+      btn = $("#share-zip"),
+      session = SHARE_SESSION,
+      here = () => session === SHARE_SESSION;
     EXPORTING.zip = true;
     btn.disabled = true;
     try {
       const sn = exportSnapshot(),
         zn = `${sn.fileBase}.zip`;
-      const files = await mybFiles(mybProgress, sn);
-      st.textContent = `Packing ${plural(files.length, "image")} into a ZIP…`;
+      const files = await mybFiles((i, n) => mybProgress(i, n, session), sn);
+      if (here()) st.textContent = `Packing ${plural(files.length, "image")} into a ZIP…`;
       downloadBlob(await makeZip(files), zn);
-      st.textContent = `Downloaded ${plural(files.length, "image")} as ${zn}${snapKey(sn) === snapKey(exportSnapshot()) ? "" : ", made with the choices you had when you started it"}.`;
+      if (here())
+        st.textContent = `Downloaded ${plural(files.length, "image")} as ${zn}${MYB && snapKey(sn) === snapKey(exportSnapshot()) ? "" : ", made with the choices you had when you started it"}.`;
     } catch (e) {
-      st.textContent = "Couldn't make the ZIP: " + e.message;
+      if (here()) st.textContent = "Couldn't make the ZIP: " + e.message;
     }
+    if (!here()) return;
     EXPORTING.zip = false;
-    btn.disabled = !mybOutputs().length;
+    btn.disabled = $("#share-dl").disabled || !mybOutputs().length; // stays off while the preview is out of date
   };
 
   /* ================= loading and starting up ================= */

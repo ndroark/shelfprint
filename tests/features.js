@@ -328,6 +328,13 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   const wantSizes = Object.entries(SIZES).flatMap(([f, [w, h]]) => [`${f} Standard ${w}×${h}`, `${f} Double ${2 * w}×${2 * h}`]);
   let gotSizes = await sizeTable("sfmt", "sres", "#share-canvas", shareReady);
   check("the month image is the exact size for each format, at Standard and Double", show(gotSizes) === show(wantSizes), show(gotSizes));
+  // the format and Paper or Ink are remembered too, like a book card's size and look
+  await p.$eval("input[name=sfmt][value=square]", i => i.click()); await shareReady(p);
+  await p.$eval("input[name=stheme][value=dark]", i => i.click()); await shareReady(p);
+  await closeShare(p);
+  await openMonthShare(p);
+  check("the format and look are remembered when the dialog opens again", (await resChoice(p, "sfmt")) === "square" && (await resChoice(p, "stheme")) === "dark" && (await canvasSize(p, "#share-canvas")) === "2160×2160", `${await resChoice(p, "sfmt")}, ${await resChoice(p, "stheme")}, ${await canvasSize(p, "#share-canvas")}`);
+  await p.$eval("input[name=stheme][value=light]", i => i.click()); await shareReady(p);
   await p.$eval("input[name=sfmt][value=portrait]", i => i.click()); await shareReady(p);
   await closeShare(p);
   await month(p, "2025-year");
@@ -1234,6 +1241,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   const zd = await zipDone;
   const sizes = zipPngSizes(require("fs").readFileSync(await zd.path()));
   check("changing resolution and handle while a ZIP is made leaves it as it started: every image Standard", sizes.length === 2 && sizes.every(x => x === "1080×1350"), show(sizes));
+  // like the other buttons, it's off while the preview redraws for the new handle, then back on
+  await p.waitForFunction(() => !document.querySelector("#share-dl").disabled, null, { timeout: 30000 });
   check("and the ZIP button wasn't turned back on while it ran, nor left off after", !(await p.$eval("#share-zip", b => b.disabled)), "");
   const zip2 = p.waitForEvent("download", { timeout: 60000 });
   await p.click("#share-zip");
