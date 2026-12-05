@@ -186,9 +186,10 @@ module.exports = async ({ browser, HTML, bug, works, pageError }) => {
   const cov = await p.evaluate(() => {
     const t = document.querySelector("#looktoast").getBoundingClientRect();
     const under = [...document.querySelectorAll("#foot a, #foot button")].filter(x => x.getBoundingClientRect().bottom > t.top).map(x => x.textContent.trim());
-    return { shown: !document.querySelector("#looktoast").hidden, h: Math.round(t.height), under };
+    const help = document.querySelector("#looktoast .thelp");
+    return { shown: !document.querySelector("#looktoast").hidden, h: Math.round(t.height), help: !!help && help.getClientRects().length > 0, under };
   });
-  check("D-7", "at 360 × 740, scrolled to the end, the notice is over a footer link or a quarter of the screen", cov.shown && (cov.h > 185 || cov.under.length > 0), JSON.stringify(cov));
+  check("D-7", "at 360 × 740, scrolled to the end, the notice is over a footer link, or shows its help paragraph", cov.shown && (cov.help || cov.under.length > 0), JSON.stringify(cov));
 
   console.log("\nD-8  Focus after controls that turn off or go away (image dialogs)");
   p = await sample();
