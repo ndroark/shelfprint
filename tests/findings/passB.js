@@ -338,13 +338,14 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     await p.context().close();
   }
 
-  console.log("\nB-14: percentages on the page that count an unticked box as no");
+  console.log("\nB-14 (closed, no change): the page's Who you read percentages");
   {
     const H = ["Title","Author","Status","Start date","End date","Bipoc author?","New-to-me author?"];
     const p = await open(csv([H, ["One","Hale, Ann","Finished","2025-11-01","2025-11-03","TRUE","FALSE"], ["Two","Okoro, Bea","Finished","2025-11-04","2025-11-06","FALSE","FALSE"], ["Three","Lind, Mo","Finished","2025-11-07","2025-11-09","","FALSE"], ["Four","Roe, Sam","Finished","2025-11-10","2025-11-12","","FALSE"]]));
     const mt = await mainText(p);
-    bug("B-14", "Books by BIPOC authors: “1 of 4 · 25%”", /Books by BIPOC authors\n1 of 4 · 25%/.test(mt), (mt.match(/Books by BIPOC authors\n[^\n]*/) || [""])[0]);
-    bug("B-14", "Books by new-to-you authors: “0 of 4 · 0%” when nobody ticked the column", /Books by new-to-you authors\n0 of 4 · 0%/.test(mt), (mt.match(/Books by new-to-you authors\n[^\n]*/) || [""])[0]);
+    // B-14 closed with no change (ND, December 2): on the page, Bipoc author? is a yes-or-no box, so a percentage stands
+    ok("B-14: Who you read shows Books by BIPOC authors as “1 of 4 · 25%”, a yes-or-no box", /Books by BIPOC authors\n1 of 4 · 25%/.test(mt), (mt.match(/Books by BIPOC authors\n[^\n]*/) || [""])[0]);
+    ok("B-14: and Books by new-to-you authors as “0 of 4 · 0%” when every box is unticked", /Books by new-to-you authors\n0 of 4 · 0%/.test(mt), (mt.match(/Books by new-to-you authors\n[^\n]*/) || [""])[0]);
     await p.context().close();
   }
 
@@ -501,16 +502,16 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
       ["A1","Roe, Sam","Finished","2025-11-04","2025-11-07",4,"Audiobook","","0:20","1.5"],
       ["A2 no length","Kim, Jae","Finished","2025-11-05","2025-11-08",3,"Audiobook","","",""]]));
     await go(p, "2025-nov");
-    const au = await tile(p, "hours of audio");
-    bug("B-20", "the page's audio tile says “0 hours of audio” for 20 minutes", au && au.v === "0", show(au));
+    const au = (await tiles(p)).find(t => / of audio$/.test(t.l));
+    bug("B-20", "the page's audio tile doesn't say “20 minutes of audio” for 20 minutes", !(au && au.v === "20" && au.l === "minutes of audio"), show(au));
     await openDialog(p, "wrapped");
     const n = find(await images(p), /numbers/);
     bug("B-18", "the pages note doesn't say 1 of 3 print books has no Page count", !/Page count added up for 2 of 3 print or ebook books; 1 has no Page count\./.test(n.basis), n.basis.match(/Pages:[^.]*\./)?.[0]);
     bug("B-18", "the listening note doesn't say a second audiobook has no Audio length", !/added up for 1 audiobook; 1 more audiobook has no Audio length\./.test(n.basis), n.basis.match(/listened:[^.]*\./)?.[0]);
-    bug("B-20", "the listening note says “1 of them have a speed other than 1×”", /1 of them have a speed/.test(n.basis), n.basis.match(/\d of them ha[sv]e?[^.]*/)?.[0]);
+    bug("B-20", "the listening note doesn't say “1 of them has a speed other than 1×”", !/1 of them has a speed other than 1×/.test(n.basis), n.basis.match(/\d of them ha[sv]e?[^.]*/)?.[0]);
     await p.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(p);
     const one = (await redraw(p)).find(t => /books/.test(t));
-    bug("B-20", "the one image's figures say “0 hours of audio”", /0 hours of audio/.test(one || ""), one);
+    bug("B-20", "the one image's figures don't say “20 minutes of audio”", !/20 minutes of audio/.test(one || ""), one);
     await p.context().close();
   }
 
