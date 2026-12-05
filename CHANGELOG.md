@@ -4,6 +4,23 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.15.4 — 2026-12-04
+
+Notes and ties: no hidden tiebreaks, and the notes under each image say what was left out. Your sheet, saved choices, and the `SETTINGS` block are unchanged. From the stage 4 review (Pass B).
+
+### Fixed
+- **Ties are said, not quietly broken.** Where one book, month, or tag is named and others tie with it, two tied are both named, and when three or more tie, none is named.
+  - **Gut vs. rubric** (My Year and My Month in Books): a book tied for furthest above (or below) its matrix average is named under the featured one ("Tied with …"). When three or more tie, none is featured, and the image says which books tie. Gaps are compared as rounded.
+  - **The one image's thread:** two tags tied for the most books are both named ("Threads of the month: Apples and Zebras"), and the tag keeps your capitals instead of being lower-cased.
+  - **The year page:** the busiest month tile appears only when one month has more books than every other, and best-rated only when no other month rounds to the same average. In Highs, lows, and outliers, a fact shared by two books says "tied with …", and one shared by three or more is left out.
+- **The notes say what was left out:**
+  - Genre lists cut at a tie say so, and how many more genres had the same count ("1 more genre with 1 book isn't shown"). Ties are in alphabetical order, as the notes now say for genres too.
+  - Pages and listening notes count the books without a Page count or Audio length ("2 of 3 print or ebook books; 1 has no Page count").
+  - With manga or comics left out of a set, every image's notes say so, not only the status line.
+  - The year's note gives the December rule: a book with Month read December and an End date in January counts in December's year.
+- **A filter that may name a person stays out of the notes** too ("Selected books"), as it does on the images and the status line, until Show "…" is ticked.
+- "1 books" on the busiest month tile is "1 book."
+
 ## 1.15.3 — 2026-12-02
 
 Reading the sheet: the page reads more sheets as they're written, and says what it couldn't read instead of guessing. Your saved choices and the `SETTINGS` block are unchanged. From the stage 4 review (Pass B).
