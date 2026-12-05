@@ -279,11 +279,11 @@ button {
 .tab:hover {
   background: var(--surface-2);
 }
-.tab[aria-selected="true"] {
+.tab[aria-current="true"] {
   background: var(--text-primary);
   color: var(--page);
 }
-.tab[aria-selected="true"] small {
+.tab[aria-current="true"] small {
   color: inherit;
   opacity: 0.7;
 }
@@ -1746,9 +1746,35 @@ body.dragging .wrap {
   text-align: center;
 }
 #w-pos {
+  overflow-wrap: anywhere;
+}
+/* read by screen readers, not shown */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  clip: rect(0 0 0 0);
   white-space: nowrap;
+  border: 0;
+}
+th .thsort {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+  width: 100%;
+}
+/* on a phone the cover notice is just its line, its bar, and its buttons; the help is in Settings */
+@media (max-width: 520px) {
+  .toast .thelp {
+    display: none;
+  }
 }
 #share {
   align-items: flex-start;
@@ -2150,7 +2176,7 @@ body.dragging .wrap {
   <div class="bar" id="bar" hidden>
     <div class="bar-in">
       <span class="brand">Shelfprint</span>
-      <div class="tabs" id="tabs" role="tablist" aria-label="Views"></div>
+      <nav class="tabs" id="tabs" aria-label="Views"></nav>
       <div class="bar-tools">
         <button class="btn small" type="button" id="set-open" aria-label="Settings"><span class="long">Settings</span><span class="short" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" style="display:block"><path d="M2 4h7M13 4h1M2 8h2M8 8h6M2 12h8M14 12h0"/><circle cx="11" cy="4" r="1.8"/><circle cx="6" cy="8" r="1.8"/><circle cx="12" cy="12" r="1.8"/></svg></span></button>
         <button class="btn small" type="button" data-pick aria-label="Load new export"><span class="long">Load new export…</span><span class="short">Load</span></button>
@@ -2163,6 +2189,7 @@ body.dragging .wrap {
   </div>
   <div class="tip" id="tip" role="tooltip"></div>
   <div class="toast" id="looktoast" role="status" aria-live="polite" hidden></div>
+  <div class="sr-only" id="sr-live" aria-live="polite"></div>
   <input id="file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" hidden>
 </div>
 
@@ -2211,7 +2238,7 @@ body.dragging .wrap {
       </div>
       <div class="card-opts">
         <div class="card-panel"><p class="card-sect">Layout</p>
-          <div class="seg" id="c-layout"><label><input type="radio" name="clayout" value="standard">Standard</label><label><input type="radio" name="clayout" value="feature">Cover feature</label><label><input type="radio" name="clayout" value="long">Long-form</label></div>
+          <div class="seg" id="c-layout" role="radiogroup" aria-label="Layout"><label><input type="radio" name="clayout" value="standard">Standard</label><label><input type="radio" name="clayout" value="feature">Cover feature</label><label><input type="radio" name="clayout" value="long">Long-form</label></div>
           <p class="hint" id="c-layout-why"></p>
           <fieldset><legend>Top line style</legend><div class="seg">
             <label><input type="radio" name="cstyle" value="small">Small</label><label><input type="radio" name="cstyle" value="headline">Headline</label></div></fieldset>
@@ -2275,7 +2302,7 @@ body.dragging .wrap {
           <button class="btn primary" type="button" id="share-dl">Download PNG</button>
           <button class="btn" type="button" id="share-zip" hidden>Download all (ZIP)</button>
           <button class="btn" type="button" id="share-copy">Copy image</button>
-        </div><div class="share-status" id="share-status"></div></div>
+        </div><div class="share-status" id="share-status" role="status" aria-live="polite"></div></div>
       <div class="share-opts">
         <fieldset id="s-mode-f"><legend>Make</legend><div class="seg">
           <label><input type="radio" name="smode" value="wrapped">A set of images</label>
@@ -2347,7 +2374,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.15.7"; // see CHANGELOG.md
+  const VERSION = "1.15.8"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2496,7 +2523,10 @@ body.dragging .wrap {
   let HIST_MODAL = null; // the dialog that owns the current history step
   let lastFocus = null; // where focus goes back to when a dialog closes
   let FILTER_PUSHED = false,
-    IGNORE_POP = false; // see setFilter() and backQuietly()
+    IGNORE_POP = false, // see setFilter() and backQuietly()
+    AFTER_BACK = null, // a history step to add once a quiet Back has happened (see pushStep)
+    LOAD_GEN = 0; // which loaded file a history step's filter belongs to
+  let FOCUS_NEXT = null; // where focus goes after the next redraw, when the control that had it is gone (see render)
   let NAV = null; // the list the open book came from, for the arrow keys: {sel, k, i, table}
   let OPEN_BOOK = null; // the book whose details are open
   // images
@@ -3187,6 +3217,22 @@ body.dragging .wrap {
     IGNORE_POP = true;
     history.back();
   }
+  /* Each history step records the filter it had, so Back undoes things in the order they were done: a view, then the
+   filter before it, and so on. A step added while a quiet Back is still on its way waits for it, so the Back can't
+   undo the new step instead. */
+  const stepState = extra => ({ filter: FILTER, gen: LOAD_GEN, ...extra });
+  function pushStep(state, url) {
+    const push = () => history.pushState(state, "", url);
+    if (IGNORE_POP) AFTER_BACK = push;
+    else push();
+  }
+  // say something to a screen reader without moving focus
+  function announce(text) {
+    const l = $("#sr-live");
+    if (!l) return;
+    l.textContent = "";
+    setTimeout(() => (l.textContent = text), 50);
+  }
   function setFilter(kind, value) {
     const wasPushed = FILTER_PUSHED;
     if (FILTER && FILTER.kind === kind && FILTER.value === value) FILTER = null;
@@ -3196,23 +3242,25 @@ body.dragging .wrap {
       hideModal(bm);
       HIST_MODAL = null; // reuse the book's history step for the filter
       if (FILTER) {
-        history.replaceState({ filter: 1 }, "");
+        history.replaceState(stepState({ pushed: 1 }), "");
         FILTER_PUSHED = true;
       } else {
-        history.replaceState(null, "");
+        history.replaceState(stepState(), "");
         FILTER_PUSHED = false;
       }
     } else {
       hideModal(bm);
       if (FILTER) {
-        if (wasPushed) history.replaceState({ filter: 1 }, "");
-        else history.pushState({ filter: 1 }, "");
+        if (wasPushed) history.replaceState(stepState({ pushed: 1 }), "");
+        else pushStep(stepState({ pushed: 1 }));
         FILTER_PUSHED = true;
       } else if (wasPushed) {
         FILTER_PUSHED = false;
         backQuietly();
       }
     }
+    // focus goes to the "Showing only books…" line, which says what the filter did; or, cleared, to the heading
+    FOCUS_NEXT = FILTER ? "#main .filterbar.filter" : "#main h1";
     render();
     scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -3220,9 +3268,11 @@ body.dragging .wrap {
     if (FILTER_PUSHED) {
       FILTER_PUSHED = false;
       backQuietly();
-    }
+    } else if (FILTER) history.replaceState(stepState({ filter: null }), "");
     FILTER = null;
+    FOCUS_NEXT = "#main h1";
     render();
+    announce("Filter cleared. Showing all books.");
   }
   function hashFor(v) {
     const m = v === "year" ? "year" : MONTHS_SHORT[v].toLowerCase();
@@ -3239,7 +3289,9 @@ body.dragging .wrap {
   function go(v) {
     VIEW = v;
     FILTER_PUSHED = false;
-    location.hash = hashFor(v);
+    const h = "#" + hashFor(v);
+    if (location.hash !== h) pushStep(stepState(), h);
+    FOCUS_NEXT = FOCUS_NEXT || "#main h1";
     render();
     scrollTo({ top: 0 });
   }
@@ -3663,8 +3715,30 @@ body.dragging .wrap {
     if (tipArmed) tipArmed.classList.remove("armed");
     tipArmed = null;
   }
-  function bindTip(node, html) {
+  const tipText = h => htmlNode("div", {}, h).textContent.replace(/\s+/g, " ").trim();
+  /* noFocus: a mark that's one of many in a row reached another way (the heatmap's cells) */
+  function bindTip(node, html, noFocus) {
     const get = () => (typeof html === "function" ? html() : html);
+    // a mark with only a tooltip is named with it, for screen readers, and can be reached by keyboard; a control
+    // (a filter or a month) gets the tooltip as its description while it shows
+    if (node instanceof SVGElement && !node.hasAttribute("role") && !noFocus) {
+      node.setAttribute("role", "img");
+      node.setAttribute("tabindex", "0");
+      node.setAttribute("aria-label", tipText(get()));
+    }
+    if (noFocus) {
+      // no focus listeners either: in Chromium they'd make the mark focusable by mouse, with no name
+      if (TOUCH) noFocus = false;
+      else {
+        node.addEventListener("mouseenter", e => showTip(e, get()));
+        node.addEventListener("mousemove", moveTip);
+        node.addEventListener("mouseleave", hideTip);
+        node.addEventListener("click", hideTip);
+        return;
+      }
+    }
+    node.addEventListener("focus", () => node.setAttribute("aria-describedby", "tip"));
+    node.addEventListener("blur", () => node.removeAttribute("aria-describedby"));
     if (TOUCH) {
       if (!(node instanceof SVGElement)) return; // covers and other buttons just open on tap
       // First tap shows the details; a second tap on the same mark does its action (filter, open month).
@@ -3877,7 +3951,10 @@ body.dragging .wrap {
               ? `<br><span class="m">${TOUCH ? (on ? "Tap again to clear the filter" : "Tap again to show only these") : on ? "Click to clear the filter" : "Click to show only these"}</span>`
               : "")
         );
-      if (it.filter) clickable(hit, () => setFilter(it.filter[0], it.filter[1]), `Filter: ${it.label}`);
+      if (it.filter) {
+        clickable(hit, () => setFilter(it.filter[0], it.filter[1]), `Filter: ${it.label}`);
+        hit.setAttribute("aria-pressed", String(!!on)); // the active filter isn't shown by its fill alone
+      }
     });
     svgNode("line", { x1: x0, x2: x0, y1: 0, y2: H, stroke: "var(--axis)" }, svg);
   }
@@ -4081,7 +4158,7 @@ body.dragging .wrap {
     if (FILTER) {
       const fb = htmlNode(
         "div",
-        { class: "filterbar" },
+        { class: "filterbar filter", role: "status", tabindex: "-1" },
         `<span>Showing only books ${filterText(FILTER)}: <b>${finished.length}</b> finished${isYear ? " this year" : " this month"}.</span>`
       );
       if (!isYear) {
@@ -4112,6 +4189,13 @@ body.dragging .wrap {
     });
     renderTable([...finished, ...dnf], isYear);
     renderFooter();
+    const h1 = main.querySelector("h1");
+    if (h1) h1.tabIndex = -1;
+    // the control that had focus was redrawn away: focus goes where the action points (see FOCUS_NEXT)
+    const want = FOCUS_NEXT;
+    FOCUS_NEXT = null;
+    if (want && (!document.activeElement || document.activeElement === document.body))
+      document.querySelector(want)?.focus({ preventScroll: true });
   }
 
   /* What the file couldn't settle: books with no year, dates that disagree, duplicate Record IDs. Shown after each load,
@@ -4214,11 +4298,13 @@ body.dragging .wrap {
     );
     more.onclick = () => {
       REPORT_OPEN = !REPORT_OPEN;
+      FOCUS_NEXT = "#main .filterbar.report button";
       render();
     };
     const ok = htmlNode("button", { class: "btn small", type: "button" }, "Dismiss");
     ok.onclick = () => {
       REPORT_HIDDEN = true;
+      FOCUS_NEXT = "#main h1";
       render();
     };
     bar.append(more, ok);
@@ -4247,16 +4333,15 @@ body.dragging .wrap {
     const mk = (v, html, count, cls) => {
       const t = htmlNode(
         "button",
-        {
-          type: "button",
-          role: "tab",
-          class: "tab" + (cls ? " " + cls : ""),
-          "aria-selected": String(VIEW === v)
-        },
+        { type: "button", class: "tab" + (cls ? " " + cls : "") },
         html + (count != null ? ` <small>${count}</small>` : "")
       );
+      if (VIEW === v) t.setAttribute("aria-current", "true");
       if (count === 0 && v !== "year") t.disabled = true;
-      t.onclick = () => go(v);
+      t.onclick = () => {
+        FOCUS_NEXT = "#tabs [aria-current]"; // a tab keeps focus on the tab it opened
+        go(v);
+      };
       tabs.appendChild(t);
     };
     mk("year", String(YEAR ?? "Year"), null, "year");
@@ -4268,7 +4353,10 @@ body.dragging .wrap {
         if (y === YEAR) o.selected = true;
         sel.appendChild(o);
       });
-      sel.onchange = () => setYear(+sel.value);
+      sel.onchange = () => {
+        FOCUS_NEXT = "#tabs .yearsel"; // the picker keeps focus, so the arrow keys can go on to the next year
+        setYear(+sel.value);
+      };
       tabs.appendChild(sel);
     }
     MONTHS_SHORT.forEach((m, i) => mk(i, m, counts[i]));
@@ -4276,7 +4364,7 @@ body.dragging .wrap {
       tabs.classList.toggle("more", tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 4);
     tabs.onscroll = edge;
     requestAnimationFrame(() => {
-      const on = tabs.querySelector('[aria-selected="true"]');
+      const on = tabs.querySelector("[aria-current]");
       if (on && tabs.scrollWidth > tabs.clientWidth)
         tabs.scrollLeft = on.offsetLeft - tabs.clientWidth / 2 + on.offsetWidth / 2;
       edge();
@@ -4463,6 +4551,7 @@ body.dragging .wrap {
       drawFind();
     });
     inp.addEventListener("keydown", e => {
+      if (e.isComposing || e.keyCode === 229) return; // Enter here accepts a conversion
       const n = shown().length;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         if (!FIND.q.trim()) return;
@@ -4732,12 +4821,26 @@ body.dragging .wrap {
         tx.textContent = fmt1(v);
         bindTip(
           rc,
-          `<b>${esc(r.label)}</b><br><span class="m">${esc(j < DIMS.length ? DIMS[j].label : "Matrix average")}:</span> ${fmt1(v)}${r.n ? `<br><span class="m">${plural(r.n, "scored book")}</span>` : ""}${r.book || r.go != null ? `<br><span class="m">${TOUCH ? "Tap again to open" : "Click to open"}</span>` : ""}`
+          `<b>${esc(r.label)}</b><br><span class="m">${esc(j < DIMS.length ? DIMS[j].label : "Matrix average")}:</span> ${fmt1(v)}${r.n ? `<br><span class="m">${plural(r.n, "scored book")}</span>` : ""}${r.book || r.go != null ? `<br><span class="m">${TOUCH ? "Tap again to open" : "Click to open"}</span>` : ""}`,
+          true
         );
-        if (r.book) clickable(rc, () => openBook(r.book));
-        else if (r.go != null) clickable(rc, () => go(r.go));
-        if (r.book || r.go != null) rc.style.cursor = "pointer";
+        if (r.book || r.go != null) {
+          rc.addEventListener("click", () => (r.book ? openBook(r.book) : go(r.go)));
+          rc.style.cursor = "pointer";
+        }
       });
+      // one keyboard stop per row, over its label, named with every score in it
+      const said = `${r.label}: ${r.vals
+        .map((v, j) => (v == null ? null : `${j < DIMS.length ? DIMS[j].label : "average"} ${fmt1(v)}`))
+        .filter(Boolean)
+        .join(", ")}`;
+      const lab = svgNode("rect", { x: 0, y, width: labelW, height: ch, fill: "transparent" }, svg);
+      if (r.book) clickable(lab, () => openBook(r.book), `${said}. Open ${r.label}`);
+      else if (r.go != null) clickable(lab, () => go(r.go), `${said}. Open ${r.label}`);
+      else {
+        lab.setAttribute("role", "img");
+        lab.setAttribute("aria-label", said);
+      }
     };
     rows.forEach((r, i) => row(r, headH + i * (ch + gap), false));
     if (foot) {
@@ -4808,7 +4911,11 @@ body.dragging .wrap {
         hit,
         `<b>${esc(b.short)}</b><br><span class="m">Matrix</span> ${fmt1(b.avg)} · <span class="m">Rating</span> ${b.rating}<br>${Math.abs(d) < 0.05 ? "Right in line" : d > 0 ? "Gut rated it " + fmt1(d) + " higher" : "Gut rated it " + fmt1(-d) + " lower"}`
       );
-      clickable(hit, () => openBook(b));
+      clickable(
+        hit,
+        () => openBook(b),
+        `${b.short}: matrix ${fmt1(b.avg)}, rated ${b.rating}. Open ${b.short}`
+      );
     });
   }
   function gutInsight(mb) {
@@ -5011,7 +5118,7 @@ body.dragging .wrap {
           const on = FILTER && FILTER.kind === "tag" && FILTER.value === t;
           const ch = htmlNode(
             "button",
-            { type: "button", class: `chip c${lvl}${on ? " on" : ""}` },
+            { type: "button", class: `chip c${lvl}${on ? " on" : ""}`, "aria-pressed": String(!!on) },
             `${esc(t)}<em>${bs.length}</em>`
           );
           ch.onclick = () => setFilter("tag", t);
@@ -5271,7 +5378,7 @@ body.dragging .wrap {
           filter: [k, v],
           tip: `<b>${esc(v)}</b><br>${titlesTip(bs)}`
         })),
-        { labelW: 140 }
+        { labelW: 140, aria: t }
       );
       const none = fin.filter(b => !b[k]).length;
       if (none)
@@ -5672,6 +5779,7 @@ body.dragging .wrap {
         const hit = svgNode("rect", { x: i * cw, y: 0, width: cw, height: H_, class: "hit" }, svg);
         bindTip(hit, `<b>Rated ${v}</b> · ${plural(a.length, "book")}<br>${titlesTip(a)}`);
         clickable(hit, () => setFilter("stars", String(v)), `Filter: rated ${v}`);
+        hit.setAttribute("aria-pressed", String(!!on));
       }
     });
     svgNode("line", { x1: 0, x2: W, y1: padT + plotH, y2: padT + plotH, stroke: "var(--axis)" }, svg);
@@ -5827,7 +5935,7 @@ body.dragging .wrap {
         if (y == null || y === "") return -1;
         return (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) * TABLE_SORT.dir;
       });
-      wrap.innerHTML = `<table><thead><tr>${cols.map(c => `<th class="${c[3] ? "n" : ""}" data-k="${c[0]}" aria-sort="${TABLE_SORT.k === c[0] ? (TABLE_SORT.dir > 0 ? "ascending" : "descending") : "none"}">${c[1]}${TABLE_SORT.k === c[0] ? (TABLE_SORT.dir > 0 ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead><tbody>${rows
+      wrap.innerHTML = `<table><thead><tr>${cols.map(c => `<th class="${c[3] ? "n" : ""}" data-k="${c[0]}" aria-sort="${TABLE_SORT.k === c[0] ? (TABLE_SORT.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" class="thsort">${c[1]}${TABLE_SORT.k === c[0] ? (TABLE_SORT.dir > 0 ? " ↑" : " ↓") : ""}</button></th>`).join("")}</tr></thead><tbody>${rows
         .map(
           b =>
             `<tr>${cols
@@ -5847,6 +5955,7 @@ body.dragging .wrap {
                 ? { k, dir: -TABLE_SORT.dir }
                 : { k, dir: cols.find(c => c[0] === k)[3] ? -1 : 1 };
             draw();
+            wrap.querySelector(`th[data-k="${k}"] button`)?.focus(); // stays on the column just sorted
           })
       );
       wrap.querySelectorAll("td button").forEach(
@@ -5882,12 +5991,27 @@ body.dragging .wrap {
     <div class="foot-brand"><b>Shelfprint</b> ${VERSION} · Make something of your reading${TEMPLATE_URL ? ` · <a href="${esc(TEMPLATE_URL)}" target="_blank" rel="noopener">Get the tracker template</a>` : ""}${sourceUrl() ? ` · <a href="${esc(sourceUrl())}" target="_blank" rel="noopener">Guide and source</a>` : ""}</div>`;
     $("#foot-set")?.addEventListener("click", openSettings);
     updateUnsavedLine();
+    // one tap deletes the saved log, so it asks first
     if ($("#forget"))
       $("#forget").onclick = () => {
-        store.del(KEYS.data);
-        store.del(KEYS.name);
-        location.hash = "";
-        location.reload();
+        const ask = htmlNode(
+          "span",
+          { role: "group", "aria-label": "Forget the saved data?" },
+          `<b>Forget the saved data?</b> This removes your log from this browser. Your sheet isn't touched. <button class="linky" type="button" data-f="yes">Forget it</button> · <button class="linky" type="button" data-f="no">Keep it</button>`
+        );
+        $("#forget").replaceWith(ask);
+        ask.querySelector('[data-f="no"]').focus();
+        ask.onclick = e => {
+          if (e.target.dataset.f === "yes") {
+            store.del(KEYS.data);
+            store.del(KEYS.name);
+            location.hash = "";
+            location.reload();
+          } else if (e.target.dataset.f === "no") {
+            renderFooter();
+            $("#forget")?.focus();
+          }
+        };
       };
   }
 
@@ -5902,9 +6026,10 @@ body.dragging .wrap {
     else lastFocus = document.activeElement;
     m.hidden = false;
     document.body.style.overflow = "hidden";
+    $("#root").inert = true; // only the dialog is there for the keyboard and screen readers
     m.querySelector("[data-close]").focus();
-    if (HIST_MODAL) history.replaceState({ modal: m.id }, "");
-    else history.pushState({ modal: m.id }, ""); // swapping dialogs reuses the step
+    if (HIST_MODAL) history.replaceState(stepState({ modal: m.id }), "");
+    else pushStep(stepState({ modal: m.id })); // swapping dialogs reuses the step
     HIST_MODAL = m;
   }
   function hideModal(m, swapping) {
@@ -5939,6 +6064,7 @@ body.dragging .wrap {
     } // back to the book you arrowed to
     if (!swapping) {
       document.body.style.overflow = "";
+      $("#root").inert = false;
       if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
     }
     updateToast();
@@ -5954,6 +6080,11 @@ body.dragging .wrap {
   addEventListener("popstate", () => {
     if (IGNORE_POP) {
       IGNORE_POP = false;
+      if (AFTER_BACK) {
+        const f = AFTER_BACK;
+        AFTER_BACK = null;
+        f();
+      }
       return;
     }
     if (HIST_MODAL) {
@@ -5962,9 +6093,18 @@ body.dragging .wrap {
       hideModal(m);
       return;
     }
-    if (FILTER_PUSHED && FILTER) {
-      FILTER_PUSHED = false;
-      FILTER = null;
+    if (!ALL_BOOKS.length) return;
+    // the step Back landed on: its view (from the address) and the filter it had, if it's from this file
+    const st = history.state,
+      f = st && st.gen === LOAD_GEN ? st.filter || null : null,
+      ph = parseHash();
+    const changed = JSON.stringify(f) !== JSON.stringify(FILTER) || ph.v !== VIEW || (ph.y && ph.y !== YEAR);
+    FILTER = f;
+    FILTER_PUSHED = !!(f && st.pushed);
+    if (ph.y && YEARS.includes(ph.y)) YEAR = ph.y;
+    VIEW = ph.v;
+    if (changed) {
+      FOCUS_NEXT = "#main h1";
       render();
     }
   });
@@ -5974,6 +6114,7 @@ body.dragging .wrap {
     });
   });
   addEventListener("keydown", e => {
+    if (e.isComposing || e.keyCode === 229) return; // Escape here cancels a conversion, not the dialog
     if (e.key === "Escape") document.querySelectorAll(".modal:not([hidden])").forEach(closeModal);
   });
   // Keep Tab inside an open dialog instead of wandering into the page behind it.
@@ -5985,7 +6126,13 @@ body.dragging .wrap {
       ...m.querySelectorAll(
         'button,[href],input:not([type=hidden]),select,textarea,summary,[tabindex]:not([tabindex="-1"])'
       )
-    ].filter(x => !x.disabled && (x.offsetParent !== null || x instanceof SVGElement));
+    ].filter(
+      // not hidden, and not inside a closed section (whose contents still have a size in some browsers)
+      x =>
+        !x.disabled &&
+        (x.checkVisibility ? x.checkVisibility() : x.getClientRects().length > 0) &&
+        !x.closest("details:not([open]) > :not(summary)")
+    );
     if (!f.length) return;
     const first = f[0],
       last = f[f.length - 1];
@@ -6061,6 +6208,7 @@ body.dragging .wrap {
     NAV.i = j;
     openBook(b);
     $("#bookm .modal-box").scrollTop = 0;
+    announce(`${b.title}, ${displayAuthor(b.author)}`);
   });
   function openBook(b) {
     if (!b) return;
@@ -6357,7 +6505,32 @@ body.dragging .wrap {
   const toast = $("#looktoast");
   let toastDoneAt = 0,
     toastExpired = false;
+  /* Replaces what's inside el only when it changed, and keeps focus on the same control when it does, so a part that
+   updates on a timer never takes focus away or repeats itself to a screen reader. */
+  function setHTMLKeepFocus(el, html) {
+    if (el._html === html) return;
+    const a = el.contains(document.activeElement) ? document.activeElement : null,
+      key =
+        a &&
+        (a.id
+          ? `#${a.id}`
+          : a.dataset.t
+            ? `[data-t="${a.dataset.t}"]`
+            : a.tagName === "SUMMARY"
+              ? "summary"
+              : null);
+    el.innerHTML = html;
+    el._html = html;
+    if (key) el.querySelector(key)?.focus({ preventScroll: true });
+  }
+  // leaves room at the bottom of the page while the cover notice shows, so nothing is under it
+  const roomForToast = () =>
+    (document.body.style.paddingBottom = toast.hidden ? "" : `${toast.offsetHeight + 28}px`);
   function updateToast() {
+    updateToastInner();
+    roomForToast();
+  }
+  function updateToastInner() {
     if (store.get(KEYS.lookupToastOff) || !CFG.coverLookup || !lookupIds.size) {
       toast.hidden = true;
       return;
@@ -6390,15 +6563,23 @@ body.dragging .wrap {
     } else {
       toastDoneAt = 0;
       toastExpired = false;
+      // why some books are waiting: a service asked the page to slow down, or requests got no answer
+      const slow = Object.values(SERVICES).some(x => x.why === "slow" && servicePaused(x)),
+        when = retryTimer ? ` at about ${tm(retryAt)}` : " shortly";
       head =
         `<b>Finding covers…</b> ${done} of ${total} done.` +
         (retrying && !waiting
-          ? ` Some services asked the page to pause; it continues${retryTimer ? ` at about ${tm(retryAt)}` : " shortly"}.`
+          ? slow
+            ? ` Some services asked the page to pause; it continues${when}.`
+            : ` Some covers couldn't be fetched; the page tries again${when}.`
           : " Covers fill in as they're found. With a lot of books, the first visit can take a few minutes.");
     }
-    toast.innerHTML = `<div>${head}</div><div class="tbar"><span style="width:${Math.round((done / total) * 100)}%"></span></div>
+    setHTMLKeepFocus(
+      toast,
+      `<div>${head}</div><div class="tbar"><span style="width:${Math.round((done / total) * 100)}%"></span></div>
     <p class="thelp">Found covers are remembered in this browser, so this only happens once per book. You can check progress, or see what went wrong, anytime under <b>Settings → Cover lookup status</b>.</p>
-    <div class="row-btns"><button class="btn small" type="button" data-t="set">Open Settings</button><button class="btn small" type="button" data-t="off">Got it, don't show this again</button></div>`;
+    <div class="row-btns"><button class="btn small" type="button" data-t="set">Open Settings</button><button class="btn small" type="button" data-t="off">Got it, don't show this again</button></div>`
+    );
     toast.hidden = false;
   }
   toast.addEventListener("click", e => {
@@ -6407,6 +6588,7 @@ body.dragging .wrap {
     if (t === "off") {
       store.set(KEYS.lookupToastOff, "1");
       toast.hidden = true;
+      roomForToast();
     }
   });
   setInterval(updateToast, 700);
@@ -6550,11 +6732,13 @@ body.dragging .wrap {
             lines.push(
               s.why === "slow"
                 ? `${s.name} asked the page to slow down, so it's paused until ${tm(s.pauseUntil)}. That's normal on a first visit with many books.`
-                : `${s.name} isn't answering right now. The page will try it again at ${tm(s.pauseUntil)}${Object.values(SERVICES).every(servicePaused) ? "" : " and uses the other service meanwhile"}.`
+                : `${s.name} isn't answering right now. The page will try it again at ${tm(s.pauseUntil)}${Object.values(SERVICES).some(o => o !== s && (o.name !== "Google Books" || CFG.googleBooks) && !servicePaused(o)) ? " and uses the other service meanwhile" : ""}.`
             )
           );
       }
-      st.innerHTML = `<h4>Cover lookup status</h4><p class="h3sub" style="margin:0 0 6px">Covers are looked up through ${OL_LINK}${CFG.googleBooks ? ` and ${GB_LINK}` : ""}.</p>${lines.map(l => `<p>${l}</p>`).join("")}
+      setHTMLKeepFocus(
+        st,
+        `<h4>Cover lookup status</h4><p class="h3sub" style="margin:0 0 6px">Covers are looked up through ${OL_LINK}${CFG.googleBooks ? ` and ${GB_LINK}` : ""}.</p>${lines.map(l => `<p>${l}</p>`).join("")}
       ${failedIds.size && !waiting ? `<div class="row-btns"><button class="btn small" type="button" id="look-retry">Try ${failedIds.size === 1 ? "it" : `the ${failedIds.size}`} again now</button></div>` : ""}
       ${
         errs.length
@@ -6564,10 +6748,14 @@ body.dragging .wrap {
               .join("<br>")}</p>
         <p>HTTP 429 means "too many requests": the service is limiting how fast one visitor can search. "Failed to fetch" or "NetworkError" means a request got no answer: the service may be unreachable from your network, or something blocked it, such as an app's preview pane, a privacy extension, or a network filter.</p></details>`
           : ""
-      }`;
+      }`
+      );
       const d = st.querySelector("details");
-      if (d && st._open) d.open = true;
-      d?.addEventListener("toggle", () => (st._open = d.open));
+      if (d && st._open && !d.open) d.open = true;
+      if (d && !d._watched) {
+        d._watched = true;
+        d.addEventListener("toggle", () => (st._open = d.open));
+      }
     };
     st.addEventListener("click", e => {
       if (e.target.id === "look-retry") {
@@ -9159,6 +9347,16 @@ body.dragging .wrap {
     btns.innerHTML = "";
     box.hidden = !res.over;
     $("#card-fix-edit").hidden = true;
+    // after a one-click fix, focus goes to Download (or to the next fix, if the card still can't be saved)
+    if (CARD.focusAfterFix) {
+      CARD.focusAfterFix = false;
+      setTimeout(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        const to = res.over ? btns.querySelector("button") : $("#card-dl");
+        if (to && !to.disabled) to.focus();
+        else (to || $("#cardm [data-close]")).focus();
+      }, 0);
+    }
     if (!res.over) return;
     const why = res.why,
       lay = opts.layout,
@@ -9206,7 +9404,10 @@ body.dragging .wrap {
     CARD_FIX_TRY.width = CARD_FIX_TRY.height = 0; // let its memory go until it's needed again
     works.forEach(c => {
       const bt = htmlNode("button", { class: "btn small", type: "button" }, esc(c.label));
-      bt.onclick = c.apply;
+      bt.onclick = () => {
+        CARD.focusAfterFix = true; // the box may go away: focus goes to Download, or the next fix
+        c.apply();
+      };
       btns.appendChild(bt);
     });
     $("#card-fix-edit").hidden = !(opts.text && (why.includes("text") || why.includes("long")));
@@ -9354,13 +9555,21 @@ body.dragging .wrap {
       res.canvases.forEach((c, i) => {
         const bt = htmlNode(
           "button",
-          { type: "button", class: i === CARD.cur ? "on" : "", "aria-label": `Show card ${i + 1} of ${n}` },
+          {
+            type: "button",
+            class: i === CARD.cur ? "on" : "",
+            "aria-label": `Show card ${i + 1} of ${n}`,
+            ...(i === CARD.cur ? { "aria-current": "true" } : {})
+          },
           `<img alt="" src="${cardThumb(c)}">${i + 1} / ${n}`
         );
         bt.onclick = () => {
           CARD.cur = i;
           showCardPage(i);
-          th.querySelectorAll("button").forEach((x, j) => x.classList.toggle("on", j === i));
+          th.querySelectorAll("button").forEach((x, j) => {
+            x.classList.toggle("on", j === i);
+            x.toggleAttribute("aria-current", j === i);
+          });
           if (CARD.blobs) CARD.blob = CARD.blobs[i];
         };
         th.appendChild(bt);
@@ -11915,6 +12124,7 @@ body.dragging .wrap {
       MYB.cur = 0;
       saveMyb();
       drawMyb();
+      $("#w-list input")?.focus(); // the button hides itself; the list it restored is next
     };
     const un = ISSUES ? ISSUES.unassigned.length : 0;
     if (un && MYB.p.kind === "year")
@@ -12074,13 +12284,16 @@ body.dragging .wrap {
       drawMyb();
     });
   }
+  // at either end, focus moves to the other button instead of being lost on one that's turned off
   $("#w-prev").onclick = () => {
     MYB.cur--;
     drawMyb();
+    if ($("#w-prev").disabled) $("#w-next").focus();
   };
   $("#w-next").onclick = () => {
     MYB.cur++;
     drawMyb();
+    if ($("#w-next").disabled) $("#w-prev").focus();
   };
   /* Everything a set export uses, captured when it starts, so changing the dialog while it runs can't mix two sets
    of choices: the images and their pages, theme, resolution, handle and credit, headings, each image's own choices,
@@ -12210,6 +12423,7 @@ body.dragging .wrap {
     if (!here()) return;
     EXPORTING.zip = false;
     btn.disabled = $("#share-dl").disabled || !mybOutputs().length; // stays off while the preview is out of date
+    if (document.activeElement === document.body) (btn.disabled ? $("#share-dl") : btn).focus();
   };
 
   /* ================= loading and starting up ================= */
@@ -12226,7 +12440,7 @@ body.dragging .wrap {
     main.innerHTML = `<div class="welcome"><p class="kicker">Shelfprint</p><h1>Track once. Share anywhere.</h1>
     <p class="sub">Keep your reading in your own spreadsheet. Explore it with charts and cover galleries, then turn it into images to share wherever you like: a card for one book, a monthly wrap-up, or your year in books. No account required. Your file stays in this browser.</p>
     <div class="dropzone"><p>${TOUCH ? "Open your reading log (a CSV file)" : "Drop your reading log here (a CSV file)"}</p><button class="btn primary" type="button" data-pick>Choose a file…</button>
-      <p class="or">or <button class="linky" type="button" id="try-sample">try it with sample books</button></p>${msg ? `<p class="err">${esc(msg)}</p>` : ""}</div>
+      <p class="or">or <button class="linky" type="button" id="try-sample">try it with sample books</button></p>${msg ? `<p class="err" role="alert" tabindex="-1">${esc(msg)}</p>` : ""}</div>
     <details class="conn-card"><summary><b>Privacy &amp; outside connections</b><span class="h3sub" id="conn-sum">${connSummary()}</span></summary>
       <p class="h3sub" style="margin-top:10px">${LOCKED ? "These were set by whoever installed this page." : "Anything that would send information about your books somewhere else starts off. You can change these later under Settings."}</p><div id="w-conn"></div></details>
     <div class="wsec"><h3>How it works</h3>
@@ -12369,6 +12583,7 @@ body.dragging .wrap {
       if (!books.length) throw new Error("no rows with a Title.");
     } catch (e) {
       welcome("Couldn't read that file: " + e.message);
+      document.querySelector(".welcome .err")?.focus();
       return;
     }
     ALL_BOOKS = books;
@@ -12388,6 +12603,9 @@ body.dragging .wrap {
     coverCache.clear();
     exportImgCache.clear();
     FILTER = null;
+    FILTER_PUSHED = false;
+    LOAD_GEN++;
+    history.replaceState(stepState(), "");
     const hm = ph.v;
     VIEW =
       hm !== "year" && books.some(b => b.yr === YEAR && b.month === hm && b.status === "Finished")
@@ -12395,8 +12613,14 @@ body.dragging .wrap {
         : "year";
     if (save && !cfgSeen()) saveCfg();
     $("#bar").hidden = false;
+    padForBar();
     render();
   }
+  // a control focused with the keyboard is never hidden under the sticky top bar
+  function padForBar() {
+    document.documentElement.style.scrollPaddingTop = `${($("#bar")?.offsetHeight || 0) + 12}px`;
+  }
+  addEventListener("resize", padForBar);
   function readFile(f) {
     if (!f) return;
     f.text().then(t => {
