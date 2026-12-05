@@ -26,9 +26,10 @@ function instrument() {
   hook("setTransform", function (lg, [a]) { Object.assign(lg, { ops: [], path: null, depth: 0, clips: [], scale: a, W: this.canvas.width / a, H: this.canvas.height / a }); });
   const oFT = P.fillText, oMT = P.measureText;
   P.fillText = function (t, x, y, ...r) {
-    const lg = L(this), s = String(t), m = oMT.call(this, s), a = this.textAlign,
-      l = a === "center" ? x - m.width / 2 : a === "right" || a === "end" ? x - m.width : x;
-    lg.ops.push({ k: "text", t: s, x, y, l, r: l + m.width, top: y - (m.actualBoundingBoxAscent || 0), b: y + (m.actualBoundingBoxDescent || 0), font: this.font, clip: lg.clips.length > 0 });
+    // a maxWidth argument draws the text narrower, so its box is at most that wide
+    const lg = L(this), s = String(t), m = oMT.call(this, s), a = this.textAlign, mw = r[0] != null ? Math.min(m.width, r[0]) : m.width,
+      l = a === "center" ? x - mw / 2 : a === "right" || a === "end" ? x - mw : x;
+    lg.ops.push({ k: "text", t: s, x, y, l, r: l + mw, top: y - (m.actualBoundingBoxAscent || 0), b: y + (m.actualBoundingBoxDescent || 0), font: this.font, clip: lg.clips.length > 0, narrow: mw < m.width });
     return oFT.call(this, t, x, y, ...r);
   };
 }
@@ -121,7 +122,10 @@ module.exports = async ({ browser, HTML, bug, works }) => {
       const lg = await logOf(p, "#share-canvas"), pr = problems(lg, "single", fmt);
       const off = pr.filter(x => x[0] === "cover off the image").length;
       const id = (fmt === "square" && n < 115) || (fmt === "portrait" && n < 145) || (fmt === "story" && n < 185) ? "baseline" : "C-1";
-      check(id, `a year of ${n}, All, ${fmt}: every cover above the footer`, !pr.length, `${kinds(pr)}${off ? `; ${off} covers past the bottom edge` : ""}`);
+      // past what fits, that size is turned off for All (or, when no size fits, the top 20 is shown), and the status says why
+      const off2 = await p.$eval(`input[name=sfmt][value=${fmt}]`, i => i.disabled) || await p.$eval("input[name=scount][value='0']", i => i.disabled),
+        st = await p.$eval("#share-status", e => e.textContent);
+      check(id, `a year of ${n}, All, ${fmt}: every cover above the footer${id === "C-1" ? ", and All is off in this size, with the reason given" : ""}`, !pr.length && (id === "baseline" || (off2 && /don't fit on one image/.test(st))), `${kinds(pr)}${off ? `; ${off} covers past the bottom edge` : ""}; ${st.slice(0, 120)}`);
     }
     await p.context().close();
   }
