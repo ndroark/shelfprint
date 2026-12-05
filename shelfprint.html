@@ -2347,7 +2347,7 @@ body.dragging .wrap {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.15.4"; // see CHANGELOG.md
+  const VERSION = "1.15.5"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2378,6 +2378,11 @@ body.dragging .wrap {
       : `${avgWord} ${fmt1(r.reduce((a, b) => a + b, 0) / r.length)}`;
   };
   const plural = (n, w, p) => `${n} ${n === 1 ? w : p || w + "s"}`;
+  // listening time in words: hours from one hour up, minutes below it, and never 0 for some listening
+  const listenTime = h =>
+    Math.round(h * 60) >= 60
+      ? plural(Math.round(h).toLocaleString(), "hour")
+      : plural(String(Math.max(1, Math.round(h * 60))), "minute");
   const listOr = a =>
     a.length < 2
       ? a.join("")
@@ -4301,15 +4306,18 @@ body.dragging .wrap {
     const aud = fin.filter(b => b.audio),
       hrs = aud.reduce((a, b) => a + b.audio, 0),
       lhrs = aud.reduce((a, b) => a + b.listenHrs, 0);
-    if (aud.length)
+    if (aud.length) {
+      const [v, unit] = listenTime(hrs).split(" ");
       tiles.push({
-        v: Math.round(hrs).toLocaleString(),
-        l: "hours of audio",
+        v,
+        l: `${unit} of audio`,
         n:
           lhrs < hrs - 1
-            ? `about ${Math.round(lhrs).toLocaleString()} at your listening speeds`
+            ? // the unit is named only when it isn't the tile's own ("about 40 minutes")
+              `about ${listenTime(lhrs).endsWith(unit) ? listenTime(lhrs).split(" ")[0] : listenTime(lhrs)} at your listening speeds`
             : `${plural(aud.length, "audiobook")}`
       });
+    }
     const pr = fin.filter(b => b.kind !== "audio" && b.pages),
       pages = pr.reduce((a, b) => a + b.pages, 0),
       prComics = comicsSummary(pr), // the manga and comics among them, named for what they are
@@ -7036,7 +7044,7 @@ body.dragging .wrap {
       const hrs = all.reduce((a, b) => a + (b.audio || 0), 0),
         pages = all.reduce((a, b) => a + (b.kind !== "audio" && b.pages ? b.pages : 0), 0);
       const parts = [plural(all.length, "book")];
-      if (hrs) parts.push(`${Math.round(hrs).toLocaleString()} hours of audio`);
+      if (hrs) parts.push(`${listenTime(hrs)} of audio`);
       if (pages) parts.push(`${pages.toLocaleString()} pages`);
       if (avg != null) parts.push(`${ratingLabel(all)}/5`);
       if (FILTER && (!PERSONAL_KINDS.has(FILTER.kind) || $("#s-filter").checked))
@@ -9875,9 +9883,9 @@ body.dragging .wrap {
       ]);
     if (hrs > 0)
       m.push([
-        hrs >= 1 ? Math.round(hrs).toLocaleString() : String(Math.max(1, Math.round(hrs * 60))), // never a 0 for some listening
-        hrs >= 1 ? "hours listened" : "minutes listened",
-        `${hrs >= 1 ? "Hours" : "Minutes"} listened: Audio length divided by Listening speed, added up for ${plural(au.length, "audiobook")}${noA ? `; ${plural(noA, "more audiobook")} ${noA === 1 ? "has" : "have"} no Audio length` : ""}. ${sped ? `${sped} of them have a speed other than 1×; books with no speed count at 1×.` : "No books have a Listening speed, so this is the same as their total length."}`
+        listenTime(hrs).split(" ")[0],
+        `${listenTime(hrs).split(" ")[1]} listened`,
+        `${/minute/.test(listenTime(hrs)) ? "Minutes" : "Hours"} listened: Audio length divided by Listening speed, added up for ${plural(au.length, "audiobook")}${noA ? `; ${plural(noA, "more audiobook")} ${noA === 1 ? "has" : "have"} no Audio length` : ""}. ${sped ? `${sped} of them ${sped === 1 ? "has" : "have"} a speed other than 1×; books with no speed count at 1×.` : "No books have a Listening speed, so this is the same as their total length."}`
       ]);
     if (HAS_COLUMN.isNew && nw)
       m.push([

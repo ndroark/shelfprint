@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.15.5 — 2026-12-04
+
+Wording. From the stage 4 review (Pass B), which this finishes.
+
+### Fixed
+- **Listening under an hour is said in minutes** on the year and month pages' audio tile and on the month or year image ("20 minutes of audio", not "0 hours of audio"). One hour is "1 hour."
+- **"1 of them has a speed other than 1×"** in My month in numbers' notes, not "have."
+
+The BIPOC row on Who you read is unchanged: there, Bipoc author? is a yes-or-no box, so "1 of 4 · 25%" stands. My reading profile still counts books marked, with no percentage.
+
 ## 1.15.4 — 2026-12-04
 
 Notes and ties: no hidden tiebreaks, and the notes under each image say what was left out. Your sheet, saved choices, and the `SETTINGS` block are unchanged. From the stage 4 review (Pass B).
