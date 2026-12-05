@@ -158,34 +158,30 @@ S.picks = async () => {
 
 /* A-2: typing a heading (or a note), then Download all (ZIP) before the 350 ms pause is up */
 S.headzip = async () => {
-  console.log("\nA-2 ZIP during the heading/note pause uses the text from before");
+  console.log("\nA-2 ZIP during the heading pause");
   const log = csv([YH, ...yearRows(2025, 6, "Month Book").map(r => { r[7] = "2025-11-01"; r[8] = "2025-11-20"; return r; })]);
-  for (const how of ["synthetic", "mouse"]) {
-    const p = await open(log, { init: RECORD });
-    await go(p, "nov");
-    await p.click("#share-open"); await shareReady(p);
-    const zipOnWhileTyping = [];
-    await p.click("#w-head-in");
-    await p.keyboard.type("Brand new heading", { delay: 5 });
-    zipOnWhileTyping.push(await p.$eval("#share-zip", b => !b.disabled), await p.$eval("#share-dl", b => !b.disabled));
-    await p.evaluate(() => (window.__texts = []));
-    const dl = p.waitForEvent("download", { timeout: 60000 });
-    if (how === "synthetic") await p.evaluate(() => document.querySelector("#share-zip").click()); // a tap that doesn't move focus
-    else await p.click("#share-zip");
-    const d = await dl;
-    await p.waitForTimeout(600);
-    const texts = await p.evaluate(() => window.__texts);
-    const old = texts.includes("November 2025"), neu = texts.includes("Brand new heading");
-    console.log(`    [${how}] right after typing: ZIP enabled ${zipOnWhileTyping[0]}, Download enabled ${zipOnWhileTyping[1]} | drawn after click: old heading ${old}, new heading ${neu} | ${d.suggestedFilename()} | status: ${await status(p)}`);
-    console.log("    texts drawn after the click:", JSON.stringify([...new Set(texts)].slice(0, 12)));
-    if (how === "synthetic") report("A-2", zipOnWhileTyping[0] && old, "ZIP is on during the typing pause, and a ZIP started then has the old heading", { zipEnabled: zipOnWhileTyping[0], downloadEnabled: zipOnWhileTyping[1], oldHeadingDrawn: old });
-    await p.context().close();
-  }
+  const p = await open(log, { init: RECORD });
+  await go(p, "nov");
+  await p.click("#share-open"); await shareReady(p);
+  await p.click("#w-head-in");
+  await p.keyboard.type("Brand new heading", { delay: 5 });
+  const zipOn = await p.$eval("#share-zip", b => !b.disabled);
+  report("A-2", zipOn, "Download all (ZIP) is on while the typed heading isn't applied yet", { zipEnabled: zipOn });
+  // once it's back on, a ZIP has the new heading
+  await p.waitForFunction(() => !document.querySelector("#share-zip").disabled, null, { timeout: 30000 });
+  await p.evaluate(() => (window.__texts = []));
+  const dl = p.waitForEvent("download", { timeout: 60000 });
+  await p.evaluate(() => document.querySelector("#share-zip").click()); // a tap that doesn't move focus
+  await dl;
+  await p.waitForTimeout(600);
+  const texts = await p.evaluate(() => window.__texts);
+  report("A-2", !texts.includes("Brand new heading") || texts.includes("November 2025"), "a ZIP started once the button is back on doesn't have the new heading", [...new Set(texts)].slice(0, 6));
+  await p.context().close();
 };
 
 /* A-2b: the same with the note: typing the first words, then Download all (ZIP) */
 S.notezip = async () => {
-  console.log("\nA-2b ZIP during the note pause leaves the note out");
+  console.log("\nA-2b ZIP during the note pause");
   const log = csv([YH, ...yearRows(2025, 6, "Month Book").map(r => { r[7] = "2025-11-01"; r[8] = "2025-11-20"; return r; })]);
   const p = await open(log, { init: RECORD });
   await go(p, "nov");
@@ -193,14 +189,33 @@ S.notezip = async () => {
   const i = await p.$$eval("#w-list li .nm", b => b.findIndex(x => /Notes/.test(x.textContent)));
   await p.$$eval("#w-list li", (ls, i) => ls[i].querySelector("input").click(), i); await shareReady(p);
   await p.click("#w-note-in"); await p.keyboard.type("A month of rivers", { delay: 5 });
-  await p.evaluate(() => (window.__texts = []));
+  const zipOn = await p.$eval("#share-zip", b => !b.disabled);
+  report("A-2b", zipOn, "Download all (ZIP) is on while the typed note isn't applied yet", { zipEnabled: zipOn });
+  await p.waitForFunction(() => !document.querySelector("#share-zip").disabled, null, { timeout: 30000 });
   const dl = p.waitForEvent("download", { timeout: 60000 });
   await p.evaluate(() => document.querySelector("#share-zip").click());
   const d = await dl, entries = zipEntries(fs.readFileSync(await d.path()));
   await p.waitForTimeout(800);
   const pos = await p.$eval("#w-pos", e => e.textContent);
-  console.log(`    ZIP: ${entries.map(e => e.name).join(", ")} | preview now: ${pos}`);
-  report("A-2b", !entries.some(e => /-0[3-9]/.test(e.name)) && /of 3/.test(pos), "the ZIP has 2 images, without the note the preview now shows as image 3", entries.map(e => e.name));
+  report("A-2b", !(entries.length === 3 && /of 3/.test(pos)), "a ZIP started once the button is back on leaves the notes image out", { zip: entries.map(e => e.name), preview: pos });
+  await p.context().close();
+};
+
+/* A-10, A-11: a download's file is kept long enough for a slow answer to Safari's prompt; closed dialogs let go */
+S.release = async () => {
+  console.log("\nA-10 and A-11 a download's file, and what closed dialogs keep");
+  const log = csv([YH, ...yearRows(2025, 6, "Month Book").map(r => { r[7] = "2025-11-01"; r[8] = "2025-11-20"; return r; })]);
+  const p = await open(log, { init: () => { window.__revoked = []; const r = URL.revokeObjectURL; URL.revokeObjectURL = u => { window.__revoked.push([u, performance.now()]); return r.call(URL, u); }; } });
+  await go(p, "nov");
+  await p.click("#share-open"); await shareReady(p);
+  const t0 = await p.evaluate(() => performance.now());
+  const dl = p.waitForEvent("download"); await p.click("#share-dl"); await dl;
+  await p.waitForTimeout(6000);
+  const early = await p.evaluate(t0 => window.__revoked.filter(([u, t]) => u.startsWith("blob:") && t - t0 < 6000).length, t0);
+  report("A-10", early > 0, "the downloaded file's address is let go within 6 seconds, before a slow answer to Safari's download prompt", { revokedEarly: early });
+  await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  const share = await p.$eval("#share-canvas", c => `${c.width}×${c.height}`);
+  report("A-11", share !== "0×0", "the image dialog's preview canvas is kept after the dialog closes", share);
   await p.context().close();
 };
 
@@ -309,6 +324,7 @@ S.afterclose = async () => {
   const hidden = await p.$eval("#cardm", m => m.hidden), cv = await p.$eval("#card-canvas", c => `${c.width}×${c.height}`);
   console.log(`    dialog hidden: ${hidden} | thumbnails right after closing: ${right}, 2.5 s later: ${later} | preview canvas ${cv}`);
   report("A-4", hidden && right === 0 && later > 0, "the card set is redrawn into the closed dialog, and its pages are kept", { thumbsAfterClose: later, canvas: cv });
+  report("A-11", cv !== "0×0", "the book card's preview canvas is kept after the dialog closes", cv);
   await p.context().close();
 };
 

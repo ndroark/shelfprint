@@ -4,6 +4,27 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.15.6 — 2026-12-04
+
+Exports and image state: every export matches the choices it started with, and closed dialogs keep nothing. From the stage 4 review (Pass A).
+
+### Fixed
+- **Share all is never offered for images made before the books on them changed.** Picking a top read or saving a genre shelf while the images were being made used to leave the old set ready to share.
+- **Download all (ZIP) is off while a heading or note you've typed isn't applied yet,** like Download and Copy, so a ZIP can't leave out a new note or keep the old heading.
+- **Download this image (and Download this card) names the file at the click.** A quick Next used to give image 1 image 2's name.
+- **A ZIP or Share all reports only in its own dialog.** Closing the dialog while it runs lets it finish quietly. It no longer writes into the next month's dialog or holds that dialog's ZIP button off.
+- **Choosing One image while Share all is getting images ready** leaves the button reading Share…, and shares the one image.
+- **The heading box shows this year's heading** when a year's set opens, not the last one typed for another year.
+- **Words typed for a book card stay with that read.** A reread of the same book is another card, and no longer starts with the earlier read's words.
+- **Try cover through proxy reports only on the card it was tried for,** not on the next book's card.
+- **A Long-form card set isn't drawn after its dialog closes.** Typing in Edit for card and closing at once used to make the whole set anyway, and keep it.
+- **Downloads leave time to answer the browser's prompt.** The file is kept for two minutes instead of four seconds, for Safari on iPhone, which asks before it downloads.
+- **Closed dialogs let go** of their preview, PNG, a set made ready to share, and images chosen from your device.
+- **Set exports wait for the typeface,** so a ZIP or Share all started just after the dialog opens isn't partly in a fallback font.
+
+### Changed
+- **The month and year images remember their size and look** (Paper or Ink), as book cards do. The look is shared by the one image and both sets.
+
 ## 1.15.5 — 2026-12-04
 
 Wording. From the stage 4 review (Pass B), which this finishes.

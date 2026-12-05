@@ -20,8 +20,7 @@ const HTML = path.resolve(process.argv[2] || path.join(__dirname, "..", "shelfpr
 
 // prettier-ignore
 const KNOWN = new Set([
-  // Pass A: export and image state
-  "A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7", "A-8", "A-9",
+  // Pass A: export and image state (all fixed)
   // Pass B: data rules and privacy (all fixed or closed)
   // Pass C: layout and drawing
   "C-1", "C-2", "C-3", "C-4", "C-5", "C-6", "C-7",

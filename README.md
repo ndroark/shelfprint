@@ -321,8 +321,8 @@ Each book's cover comes from the first of these that has one:
 
 Month views have a **Create My Month in Books** button at the top of the page. Choose **One image** in that dialog for the single month image; the dialog opens the way you last left it. In the year view, the same single image is available as **One image** inside **Create My Year in Books**.
 
-- **Sizes:** post (4:5), square, or story (9:16)
-- **Look:** Paper (light) or Ink (dark)
+- **Sizes:** post (4:5), square, or story (9:16), remembered for next time
+- **Look:** Paper (light) or Ink (dark), remembered for next time and shared by the month image, the year image, and both sets
 - **Resolution:** **Standard** (1080 px wide) or **Double** (2160 px wide), for covers and text sharp enough to zoom into or print. Instagram shrinks images back to 1080 px wide, so Double matters most elsewhere. One choice, remembered and shared by every kind of image.
 - **Year images:** your top 10, top 20, or all books
 - **Options:** titles under covers, a stats line, rank numbers, your handle (optional and blank by default), and the word "Shelfprint" in small type (on by default; one choice shared with book cards)
@@ -451,6 +451,7 @@ All of these live in your browser's local storage, on that device only. Nothing 
 - Image card choices: size, look, what to include, and whether the "Shelfprint" credit shows. Personal details are never remembered.
 - My Year in Books choices for each year: image order, images switched off, top picks, and genre shelves
 - My Month in Books choices, one set for every month: image order and images switched off, and whether a month's share dialog opens as a set or one image
+- The month and year images' size, and their look (Paper or Ink), which My Year in Books and My Month in Books share
 
 Your sheet is the permanent record. To keep a picked cover for good, copy its link into your sheet's Cover URL column. To keep looked-up covers, use **Copy found covers**.
 
