@@ -4,6 +4,27 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.15.8 — 2026-12-05
+
+Keyboard and screen readers: focus goes somewhere useful after every action, and every control and chart mark has a name. From the stage 4 review (Pass D).
+
+### Fixed
+- **Focus no longer drops to the top of the page after a filter, a month, or a link.** After a filter, focus goes to the "Showing only books…" line, which a screen reader reads out. After a month or the year picker, focus stays on it, so the arrow keys in the year picker move year by year again. Clear filter, Dismiss, and ← All of [year] move focus to the view's heading.
+- **Back undoes one step at a time, newest first.** After a filter and then a month, Back returns to the filtered year, and then clears the filter. A filter picked inside a book's details, or before you loaded another file, no longer leaves Back stuck or skips a step.
+- **The Settings dialog keeps Tab inside it.** Shift+Tab from Close and Tab from the last control showing used to stop or leave the dialog, because of controls inside the closed Advanced section.
+- **Parts that update on a timer keep focus.** The cover notice and Settings' lookup status no longer take focus away from their buttons every second, or repeat themselves to a screen reader when nothing changed.
+- **The cover notice says why covers are waiting.** It says services asked the page to pause only when one did; when requests just went unanswered, it says covers couldn't be fetched and the page tries again. Settings says the page uses the other service meanwhile only when one is on and not paused.
+- **The cover notice is shorter on phones,** and the page leaves room under it, so it no longer covers the links at the bottom.
+- **Focus moves on when a button turns off or goes away:** Next on the last image moves to Previous (and back), Download all (ZIP) returns to its button, Restore the usual images and order moves to the list, and a one-click fix on a book card moves to Download.
+- **A screen reader is told about** the image dialog's status line, a file that couldn't be read, and the book you move to with the arrow keys.
+- **Every chart control has a name.** The matrix heatmap is one keyboard stop per row, named with all of its scores, instead of 72 unnamed stops. Gut vs. rubric's rows, and marks that only show details, are named; the two charts of where your copies came from and how you found them are named; and a focused bar's details are read as its description.
+- **The table sorts from the keyboard.** Its column headings are buttons, and focus stays on the column you sorted.
+- **A focused control is never hidden under the bar at the top.**
+- **The view buttons, the image's layout choice, the active filter, and the book card you're on** are marked for screen readers, not only by color. Keys pressed while composing Japanese or Chinese text go to the input method, not to the page. The page behind a dialog is left out until it closes, and an image's position at the top of My Year in Books wraps instead of being cut off on a phone.
+
+### Changed
+- **Forget the saved data asks first.** One tap used to delete your saved log right away.
+
 ## 1.15.7 — 2026-12-04
 
 Layout and drawing: nothing runs off an image, and words are drawn whole and in reading order. From the stage 4 review (Pass C).

@@ -258,8 +258,9 @@ The bar at the top switches between the year and each month, with the number of 
 - **Month view:** the month's shelf, ranked by your rating, with the same kinds of breakdowns for that month.
 - **Book details:** click any cover to see everything you logged about that book, choose its cover, and pick it for My Year in Books. With a book open, Left and Right move to the previous or next book in the same list. In the year's month-by-month strips, Up and Down move to the first book of the month before or after. In the table, the arrow keys move through the rows.
 - **Find a book:** in the year view, type part of a title or author in **Find a book in [year]** to open that book's details. Finding a book doesn't filter the page or change any numbers.
-- **Filters:** click a bar, a tag, an author, and so on to show only matching books. **Clear filter**, or your browser's back button, undoes it. In a month, **Show all of [year]** keeps the filter and opens the year view.
-- **Table:** every view ends with a collapsible table of its books.
+- **Filters:** click a bar, a tag, an author, and so on to show only matching books. **Clear filter**, or your browser's back button, undoes it. In a month, **Show all of [year]** keeps the filter and opens the year view. The back button undoes one step at a time, newest first: after a filter and then a month, the first Back returns to the filtered year, and the next clears the filter.
+- **Table:** every view ends with a collapsible table of its books. Click a column's heading to sort by it.
+- **Keyboard and screen readers:** everything you can click can also be reached with Tab and used with Enter, including chart bars, tags, and the table's column headings. The matrix heatmap is one stop per row (a month, or in a month view a book), named with all of its scores. After a filter, focus moves to the "Showing only books…" line, which a screen reader reads out; after you pick a month or a year, focus stays on it.
 
 If your file covers more than one year, a year picker appears next to the year.
 
