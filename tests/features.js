@@ -1423,6 +1423,23 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("naming the book", /Month Only/.test(await report(p)), await report(p));
   await p.context().close();
 
+  console.log("\nA title like a volume, but no Series");
+  // The same rule as the template's Checks tab (_ChecksData GM and GN): Vol., Volume, Book, or # just before 1 to 3 digits.
+  const VOLUMES = ["Heaven Official's Blessing Vol. 2", "Spy x Family, Vol. 3", "Berserk Volume 4", "The Way of Kings (Book 1)", "Mistborn: Book 2", "Wayward Souls #5", "The Untamed Vol.1", "Vol 6: Ashes", "Prequel Book 0.5", "VOLUME 10", "Saga [Vol. 12]", "Hollow Crown—Book 3", "The Wheel of Osheim (The Red Queen's War Book 3)", "Collection Vol. 2 & 3", "Grand Line, Vol. 105", "The Book Thief Book 2", "Night Watch  Book   4", "The Volume 0"];
+  const NOT_VOLUMES = ["Dune Part 2", "1984", "Catch-22", "Book of Night", "2001: A Space Odyssey", "The Book Thief", "The Notebook 3", "The Best Book 2026", "Volume Control", "Bookshop 3", "Book II", "C# 10 in a Nutshell", "Bk. 3", "No. 4", "Tower Nine 1", "E-book 2", "Volumes 1-3", "Vol. 1000", "Facebook 2.0"];
+  const HV = ["Title", "Author", "Status", "Start date", "End date", "Rating", "Series", "Series #"];
+  const vrow = (t, series = "", n = "") => [t, "Hale, Ann", "Finished", "2025-03-01", "2025-03-02", 4, series, n];
+  p = await open(csv([HV, ...VOLUMES.map(t => vrow(t)), ...NOT_VOLUMES.map(t => vrow(t)), vrow("Moon Courier Vol. 4", "Moon Courier", 4), ["Still Going Vol. 2", "Hale, Ann", "Reading", "2025-03-03", "", "", "", ""]]));
+  check("Check your sheet counts the books with a title like a volume and no Series, being read or finished", new RegExp(`${VOLUMES.length + 1} books have titles like a volume, but no Series`).test(await report(p)), await report(p));
+  await p.evaluate(() => [...document.querySelectorAll(".filterbar.report .btn")].find(b => b.textContent === "Show which").click()); await p.waitForTimeout(300);
+  const listed = await p.$$eval(".filterbar.report .report-list p", ps => { const q = ps.find(x => /like a volume/.test(x.textContent)); return q ? [...q.nextElementSibling.querySelectorAll("li")].map(l => l.textContent) : []; });
+  check("and lists exactly those books", show(listed.slice().sort()) === show([...VOLUMES, "Still Going Vol. 2"].sort()), show(listed));
+  check("a book with its Series filled in isn't listed", !listed.includes("Moon Courier Vol. 4"), show(listed));
+  await p.context().close();
+  p = await open(csv([HV.slice(0, 6), ...VOLUMES.slice(0, 3).map(t => vrow(t).slice(0, 6))]));
+  check("a sheet with no Series column gets no such line", !/like a volume/.test(await report(p)), await report(p));
+  await p.context().close();
+
   console.log("\nBook cards: personal details");
   const HP = ["Title", "Author", "Status", "Start date", "End date", "Rating", "Source", "How I found it", "Recommended by"];
   const ctxPD = await browser.newContext({ viewport: { width: 1280, height: 900 } });

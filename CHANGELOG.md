@@ -4,6 +4,17 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.16.0 — 2026-12-06
+
+A gentle check for a missing Series, on the page and in the spreadsheet template. Your saved choices and the `SETTINGS` block are unchanged, and no columns changed.
+
+### Added
+- **A title that looks like a volume, with no Series,** is listed under **Check your sheet** and on the template's **Checks** tab: "Titles that look like a volume (Vol. 2, Book 3, #4), with no Series." A title counts when "Vol.", "Vol", "Volume", "Book", or "#" comes just before a number of up to three digits (*Vol. 2*, *Vol.2*, *Volume 3*, *Book 0.5*, *#4*); "Part 2", *Book II*, *Book 1984*, and *Notebook 3* don't. It's an advisory: nothing is filled in, and a book that isn't part of a series can stay as it is. A book's Series lets its card show the earlier books in it.
+  - The page and the Checks tab use the same rule, step for step, so they list the same books. The page checks only when your sheet has a Series column.
+  - In the template, the check is row 29 of the Checks tab, worked out in two new columns (GM and GN) on the hidden `_ChecksData` tab. It works with deleted rows, like the other checks.
+
+If you copied the template before this version, your sheet works as it is. The check is only on the page until you copy the template again.
+
 ## 1.15.8 — 2026-12-05
 
 Keyboard and screen readers: focus goes somewhere useful after every action, and every control and chart mark has a name. From the stage 4 review (Pass D).

@@ -386,6 +386,7 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <li>titles logged twice without Reread? ticked</li>
 <li>repeated titles without Record IDs</li>
 <li>series names missing from the Series tab</li>
+<li>titles that look like a volume (Vol. 2, Book 3, #4) with no Series</li>
 <li>tag and author spelling variants</li>
 <li>TBR books not ticked Started?</li>
 <li>values that aren&#39;t on their dropdown lists</li>
@@ -468,8 +469,10 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <li>publication years it can&#39;t use</li>
 <li>duplicate Record IDs</li>
 <li>matrix scores outside 0.5–5</li>
+<li>titles that look like a volume (Vol. 2, Book 3, #4) with no Series, when your sheet has a Series column</li>
 </ul>
 <p>Nothing drops out of the counts without a mention.</p>
+<p><strong>Titles that look like a volume.</strong> A title counts when &quot;Vol.&quot;, &quot;Vol&quot;, &quot;Volume&quot;, &quot;Book&quot;, or &quot;#&quot; comes just before a number of up to three digits, such as <em>Vol. 2</em>, <em>Vol.2</em>, <em>Volume 3</em>, <em>Book 0.5</em>, or <em>#4</em>. &quot;Part 2&quot;, <em>Book II</em>, <em>Book 1984</em>, and <em>Notebook 3</em> don&#39;t. It&#39;s only a suggestion: if the book is part of a series, add its Series and Series #, so book cards can show the earlier books in it. If it isn&#39;t, nothing needs to change. The page never fills anything in. The Checks tab uses the same rule, so the two list the same books.</p>
 <h3 id="covers">Covers</h3>
 <p>Each book&#39;s cover comes from the first of these that has one:</p>
 <ol>
