@@ -1285,7 +1285,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   console.log("\nLong-form card sets: small thumbnails, and saving only once every card is ready");
   const para = k => `Paragraph ${k}. ` + "The river kept its own counsel, and the town learned to listen to it in the long evenings after the floods. ".repeat(6);
   const FL = csv([["Title", "Author", "Status", "Start date", "End date", "Rating", "Freeform thoughts"],
-    ["Long Review", "Hale, Ann", "Finished", "2025-03-01", "2025-03-09", 4, [1, 2, 3, 4, 5, 6].map(para).join("\n\n")]]);
+    ["Long Review", "Hale, Ann", "Finished", "2025-03-01", "2025-03-09", 4, [1, 2, 3, 4, 5, 6].map(para).join("\n\n")],
+    ["No Words", "Hale, Ann", "Finished", "2025-03-10", "2025-03-12", 4, ""]]);
   const ctxL = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   p = await ctxL.newPage();
   p.on("pageerror", e => check("no errors on the page", false, e.message));
@@ -1318,6 +1319,18 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await setReady();
   check("and once PNGs can be made again, the next change gets the set ready", !(await p.$eval("#card-zip", b => b.disabled)) && !/Couldn’t/.test(await p.$eval("#card-status", e => e.textContent)), await p.$eval("#card-status", e => e.textContent));
   await p.$eval("input[name=cres][value='1']", i => i.click()); await cardReady(p);
+  // Long-form with no text: one card, made and ready to save (it used to stay on "Making the card…")
+  const oneCard = async what => {
+    check(`${what}: Long-form makes one card`, /With no text to share, Long-form is one card/.test(await p.$eval("#card-status", e => e.textContent)), await p.$eval("#card-status", e => e.textContent));
+    check(`${what}: and it can be saved`, !(await p.$eval("#card-dl", b => b.disabled)) && (await p.$eval("#card-thumbs", t => t.hidden)));
+  };
+  await p.$eval("input[name=cwords][value=none]", i => i.click()); await cardReady(p);
+  check("with the text set to None, a card the page put in Long-form goes to Cover feature", (await p.$eval("input[name=clayout]:checked", i => i.value)) === "feature");
+  await p.$eval("input[name=clayout][value=long]", i => i.click()); await cardReady(p);
+  await oneCard("Text to share set to None");
+  await openBookCard(p, "No Words");
+  await p.$eval("input[name=clayout][value=long]", i => i.click()); await cardReady(p);
+  await oneCard("a book with no Freeform thoughts");
   await ctxL.close();
 
   console.log("\nThe whole shelf shares its books out evenly");

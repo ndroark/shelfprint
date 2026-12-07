@@ -15,6 +15,11 @@ A gentle check for a missing Series, on the page and in the spreadsheet template
 
 If you copied the template before this version, your sheet works as it is. The check is only on the page until you copy the template again.
 
+## 1.15.9 — 2026-12-06
+
+### Fixed
+- **Long-form with no text** no longer stays on "Making the card…" with the buttons greyed out. A card with no text (Text to share set to None, or a book with nothing in Freeform thoughts) can switch to Long-form, and makes one card: the book, and whatever goes at the end. The status says so. No quotation mark or credit is drawn without words.
+
 ## 1.15.8 — 2026-12-05
 
 Keyboard and screen readers: focus goes somewhere useful after every action, and every control and chart mark has a name. From the stage 4 review (Pass D).
