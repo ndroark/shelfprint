@@ -2374,7 +2374,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.15.8"; // see CHANGELOG.md
+  const VERSION = "1.15.9"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -8853,7 +8853,7 @@ th .thsort {
       ); // measured the way it's drawn
       const contTop = topY + 76 + (ck.length - 1) * 34,
         rest = footY - 68 - contTop;
-      const attr = quoteCredit(ctx, opts, tw),
+      const attr = words0.length ? quoteCredit(ctx, opts, tw) : null, // a quotation's credit goes with its words
         attrH = attr ? 14 + attr.length * ATTR_LINE_H : 0,
         band = bandBody(ctx, opts),
         tail = attrH + band;
@@ -8997,6 +8997,12 @@ th .thsort {
       const allH = height(layout(ctx, words0, tw, 36), 36, lh);
       if (allH > first + rest * (MAX_CARDS - 1)) return { tooLong: true };
       const out = (p, size) => ({ pages: p, size, words: p.words, tw, ind, mode, contTop, ck, attr });
+      // no text on this card (None, or nothing written): one card, the book and what goes at the end, with no words to divide
+      if (!words0.length)
+        return out(
+          Object.assign([{ a: 0, b: 0 }], { mid: false, clause: false, words: [], cost: 0, even: 1 }),
+          36
+        );
       const base = plan(36, MAX_CARDS);
       if (!base) return { tooLong: true };
       // the largest size with that many cards; a smaller one only if it keeps a sentence whole that the larger one breaks
@@ -9057,7 +9063,7 @@ th .thsort {
             noteLabel(frame, opts.label, PAD, y);
             y += LABEL_H;
           }
-          if (opts.kind === "quote") {
+          if (opts.kind === "quote" && words.length) {
             ctx.font = `400 170px ${SERIF}`;
             ctx.fillStyle = th.accent;
             ctx.fillText("“", PAD - 10, y + 112);
@@ -9611,7 +9617,9 @@ th .thsort {
     if (multi && !res.over)
       notes.push(
         n === 1
-          ? "It all fits on one card."
+          ? text
+            ? "It all fits on one card."
+            : "With no text to share, Long-form is one card."
           : `${n} cards in ${res.size} px type. ` +
               (res.mid
                 ? "A passage too long for one card continues onto the next; other breaks fall between sentences."
