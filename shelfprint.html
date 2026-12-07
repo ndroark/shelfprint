@@ -2374,7 +2374,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.15.9"; // see CHANGELOG.md
+  const VERSION = "1.16.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2855,8 +2855,31 @@ th .thsort {
     badRating: [],
     badPubYear: [],
     badScore: [],
-    dupIds: []
+    dupIds: [],
+    volumeNoSeries: []
   });
+  /* A title that looks like a volume in a series, for the advisory "a title like a volume, but no Series." The
+   template's Checks tab uses the same rule, step for step (_ChecksData columns GM and GN), so the two agree:
+   1. lower-case the title; turn ( ) [ ] , : ; / – — into spaces; run spaces together; a space at each end;
+   2. write every digit as 0;
+   3. it's a volume when "vol." "vol. " "vol " "volume " or "book " (each after a space), or "#", comes just before
+      1 to 3 digits: Vol. 2, Vol.2, Volume 3, Book 4, Book 0.5, #5. Not Book 1984, Part 2, Book II, or Notebook 3.
+   Counting each mark followed by "0" against the same mark followed by "0000" is how the sheet finds 1 to 3 digits
+   without regular expressions, which Excel, LibreOffice, and Google Sheets don't share. */
+  const VOLUME_MARKS = [" vol.", " vol. ", " vol ", " volume ", " book ", "#"];
+  function looksLikeVolume(title) {
+    const t = (
+      " " +
+      String(title)
+        .toLowerCase()
+        .replace(/[()[\],:;/–—]/g, " ")
+        .replace(/ +/g, " ")
+        .replace(/^ | $/g, "") +
+      " "
+    ).replace(/[1-9]/g, "0");
+    const count = s => t.split(s).length - 1;
+    return VOLUME_MARKS.some(m => count(m + "0") > count(m + "0000"));
+  }
   // part: an End date with only a year and month, or a year ({y, m})
   function resolveYear(b, end, mRead, yTxt, part) {
     b.yr = null;
@@ -3037,6 +3060,8 @@ th .thsort {
         ISSUES.badPubYear.push(`${title} (“${cell("pubYear")}”)`);
         b.pubYear = null;
       }
+      // a title like a volume with no Series, when the sheet has a Series column: reported, never filled in
+      if (col.series > -1 && !b.series && looksLikeVolume(title)) ISSUES.volumeNoSeries.push(title);
       const has = month != null || !!end || !!part || b.rating != null;
       b.status = col.status > -1 ? normStatus(cell("status"), has) : has ? "Finished" : "Unknown";
       if (b.status === null) {
@@ -4273,6 +4298,11 @@ th .thsort {
         [...new Set(ISSUES.badScore)],
         k => (k === 1 ? "book has" : "books have") + " a matrix score outside 0.5 to 5",
         "Those scores are left out, so the matrix for those books is incomplete."
+      ],
+      [
+        ISSUES.volumeNoSeries,
+        k => (k === 1 ? "book has a title" : "books have titles") + " like a volume, but no Series",
+        "Their titles have Vol., Volume, Book, or # and a number, such as Vol. 2, Book 3, or #4. If a book is part of a series, add its Series and Series # in your sheet. If it isn't, nothing needs to change."
       ]
     ].filter(g => g[0].length);
     if (

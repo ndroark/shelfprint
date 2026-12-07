@@ -202,6 +202,7 @@ The Checks tab lists problems the page would trip over, with a count, a severity
   - titles logged twice without Reread? ticked
   - repeated titles without Record IDs
   - series names missing from the Series tab
+  - titles that look like a volume (Vol. 2, Book 3, #4) with no Series
   - tag and author spelling variants
   - TBR books not ticked Started?
   - values that aren't on their dropdown lists
@@ -301,8 +302,11 @@ After each load, the page lists anything it couldn't settle, with a **Show which
 - publication years it can't use
 - duplicate Record IDs
 - matrix scores outside 0.5–5
+- titles that look like a volume (Vol. 2, Book 3, #4) with no Series, when your sheet has a Series column
 
 Nothing drops out of the counts without a mention.
+
+**Titles that look like a volume.** A title counts when "Vol.", "Vol", "Volume", "Book", or "#" comes just before a number of up to three digits, such as *Vol. 2*, *Vol.2*, *Volume 3*, *Book 0.5*, or *#4*. "Part 2", *Book II*, *Book 1984*, and *Notebook 3* don't. It's only a suggestion: if the book is part of a series, add its Series and Series #, so book cards can show the earlier books in it. If it isn't, nothing needs to change. The page never fills anything in. The Checks tab uses the same rule, so the two list the same books.
 
 ### Covers
 
