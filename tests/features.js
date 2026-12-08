@@ -1453,6 +1453,42 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("a sheet with no Series column gets no such line", !/like a volume/.test(await report(p)), await report(p));
   await p.context().close();
 
+  console.log("\nShort titles keep a volume, and aren't cut to a letter");
+  // The short title (grids, charts, images) is the title before its subtitle, but a volume at the end stays.
+  const SHORT = [
+    ["7th Time Loop: The Villainess Enjoys a Carefree Life Married to her Worst Enemy!, Vol 2", "7th Time Loop, Vol 2"],
+    ["D: Heavy Water", "D: Heavy Water"],
+    ["Furious Minds: The Making of the MAGA New Right", "Furious Minds"],
+    ["Mistborn: The Final Empire (Book 1)", "Mistborn (Book 1)"],
+    ["Annual: Best Stories Book 1984", "Annual"],
+    ["Dune: Part 2", "Dune"],
+    ["Solo: Vol. 3", "Solo: Vol. 3"],
+    ["The Guy She Was Interested In Wasn't a Guy at All, Vol. 1", "The Guy She Was Interested In Wasn't a Guy at All, Vol. 1"],
+    ["The Guy She Was Interested In Wasn't a Guy at All, Not Even a Little, Vol. 2", "The Guy She Was Interested In Wasn't a Guy at All, Not Even a Little, Vol. 2"]];
+  const ctxT = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctxT.addInitScript(() => {
+    window.__texts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+  });
+  p = await ctxT.newPage();
+  p.on("pageerror", e => check("no errors on the page", false, e.message));
+  await p.route(/^https?:\/\//, r => r.abort());
+  await p.goto("file://" + HTML);
+  await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([["Title", "Author", "Status", "Start date", "End date", "Rating"],
+    ...SHORT.map(([t], i) => [t, "Arai, Sumiko", "Finished", "2025-12-01", `2025-12-${String(i + 2).padStart(2, "0")}`, 4])])) });
+  await p.waitForTimeout(700);
+  await month(p, "2025-dec");
+  const shortTiles = await p.$$eval("button.book", bs => bs.map(b => b.getAttribute("aria-label").replace(/ by (Arai, Sumiko|Sumiko Arai).*$/, "")));
+  for (const [t, want] of SHORT.slice(0, 7)) check(`“${t}” is “${want}”`, shortTiles.includes(want), show(shortTiles));
+  await p.evaluate(() => (window.__texts = []));
+  await p.click("#share-open"); await shareReady(p);
+  const shelfText = await p.evaluate(() => window.__texts.slice());
+  const cutEnds = shelfText.filter(x => /…/.test(x));
+  check("on the month image, a title cut at three lines keeps its volume", cutEnds.some(x => /…, Vol\. 1$/.test(x)) && cutEnds.some(x => /…, Vol\. 2$/.test(x)), show(cutEnds));
+  check("and nothing is cut at the end instead", !cutEnds.some(x => /…$/.test(x)), show(cutEnds));
+  await ctxT.close();
+
   console.log("\nBook cards: personal details");
   const HP = ["Title", "Author", "Status", "Start date", "End date", "Rating", "Source", "How I found it", "Recommended by"];
   const ctxPD = await browser.newContext({ viewport: { width: 1280, height: 900 } });
