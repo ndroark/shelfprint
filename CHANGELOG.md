@@ -8,7 +8,7 @@ Shelfprint uses [semantic versioning](https://semver.org): the middle number goe
 
 ### Fixed
 - **Short titles keep their volume.** Grids, charts, and images use a title without its subtitle, which also dropped a volume that came after it: *7th Time Loop: The Villainess Enjoys a Carefree Life Married to her Worst Enemy!, Vol 2* was "7th Time Loop," the same as Vol 1. It's now "7th Time Loop, Vol 2." A volume is "Vol.", "Vol", "Volume", "Book", or "#" and a number of up to three digits, as in the Series check.
-- **Short titles aren't cut down to a letter.** When the part before the colon is one or two characters, the whole title is used: *D: Heavy Water* instead of "D."
+- **Short titles stay whole when there's room.** A title of 40 characters or fewer is shown whole, subtitle and all: *D: Heavy Water* instead of "D," and *Mistborn: The Final Empire*. A longer title is never cut down to one or two characters either.
 - **A title cut at three lines under a cover keeps its volume.** The cut comes in the middle instead of at the end, so two volumes of one series don't look the same: "…Wasn't a…, Vol. 1." The same goes for titles shortened in the page's charts.
 
 ## 1.16.0 — 2026-12-06

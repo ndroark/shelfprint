@@ -1453,16 +1453,20 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("a sheet with no Series column gets no such line", !/like a volume/.test(await report(p)), await report(p));
   await p.context().close();
 
-  console.log("\nShort titles keep a volume, and aren't cut to a letter");
-  // The short title (grids, charts, images) is the title before its subtitle, but a volume at the end stays.
+  console.log("\nShort titles: whole up to 40 characters, keep a volume, and aren't cut to a letter");
+  // The short title (grids, charts, images): whole up to 40 characters; past that, the title before its subtitle,
+  // with a volume at the end kept, and never one or two characters.
   const SHORT = [
     ["7th Time Loop: The Villainess Enjoys a Carefree Life Married to her Worst Enemy!, Vol 2", "7th Time Loop, Vol 2"],
     ["D: Heavy Water", "D: Heavy Water"],
+    ["Mistborn: The Final Empire of the Lord Ruler", "Mistborn"],
     ["Furious Minds: The Making of the MAGA New Right", "Furious Minds"],
-    ["Mistborn: The Final Empire (Book 1)", "Mistborn (Book 1)"],
-    ["Annual: Best Stories Book 1984", "Annual"],
-    ["Dune: Part 2", "Dune"],
-    ["Solo: Vol. 3", "Solo: Vol. 3"],
+    ["Elantris: A Long Tale of the Fallen City (Book 1)", "Elantris (Book 1)"],
+    ["Annual: The Year's Best Science Fiction, Book 1984", "Annual"],
+    ["Dune: The Second Half of a Very Long Story, Part 2", "Dune"],
+    ["D: A Novel of the Long War Between Two Families", "D: A Novel of the Long War Between Two Families"],
+    ["Firebrand: Vol. 3", "Firebrand: Vol. 3"],
+    ["The Cloud Road: A Thousand Miles, Vol. 2", "The Cloud Road: A Thousand Miles, Vol. 2"],
     ["The Guy She Was Interested In Wasn't a Guy at All, Vol. 1", "The Guy She Was Interested In Wasn't a Guy at All, Vol. 1"],
     ["The Guy She Was Interested In Wasn't a Guy at All, Not Even a Little, Vol. 2", "The Guy She Was Interested In Wasn't a Guy at All, Not Even a Little, Vol. 2"]];
   const ctxT = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -1480,13 +1484,13 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.waitForTimeout(700);
   await month(p, "2025-dec");
   const shortTiles = await p.$$eval("button.book", bs => bs.map(b => b.getAttribute("aria-label").replace(/ by (Arai, Sumiko|Sumiko Arai).*$/, "")));
-  for (const [t, want] of SHORT.slice(0, 7)) check(`“${t}” is “${want}”`, shortTiles.includes(want), show(shortTiles));
+  for (const [t, want] of SHORT.slice(0, 10)) check(`“${t}” is “${want}”`, shortTiles.includes(want), show(shortTiles));
   await p.evaluate(() => (window.__texts = []));
   await p.click("#share-open"); await shareReady(p);
   const shelfText = await p.evaluate(() => window.__texts.slice());
   const cutEnds = shelfText.filter(x => /…/.test(x));
   check("on the month image, a title cut at three lines keeps its volume", cutEnds.some(x => /…, Vol\. 1$/.test(x)) && cutEnds.some(x => /…, Vol\. 2$/.test(x)), show(cutEnds));
-  check("and nothing is cut at the end instead", !cutEnds.some(x => /…$/.test(x)), show(cutEnds));
+  check("and a long title without a volume is still cut at the end", cutEnds.filter(x => /…$/.test(x)).length === 1 && cutEnds.some(x => /Between Two…$/.test(x)), show(cutEnds));
   await ctxT.close();
 
   console.log("\nBook cards: personal details");
