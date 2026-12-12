@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.18.0 — 2026-12-12
+
+My Year in Books' Gut vs. rubric says more about a year than a month can. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and My Month in Books' Gut vs. rubric is the same as before.
+
+### Changed
+- **Gut vs. rubric for a year is two images.**
+  - **The first** keeps your average matrix scores and the highest matrix average. Under them, across the books with both a rating and every matrix score, it sets **your average rating beside their average matrix score**, and shows **what share you rated above, the same as, or below** their matrix averages, compared to one decimal as they're shown. Percentages are whole numbers that add up to 100.
+  - **The second** shows the books you rated **furthest above** their matrix averages and **furthest below**, each with how far ("+0.8", "−0.7"). Before, the year showed only one side.
+- **Ties are shown, not hidden.** Books the same distance off, as rounded, are all shown: one large with its title and both scores; two or three side by side; four to six as a row of small covers; seven or more counted ("8 books tied, each rated 1.0 above its matrix average"). Before, three or more tied books meant none was shown.
+
 ## 1.17.0 — 2026-12-12
 
 Three of My Month in Books' images come to My Year in Books, and The whole shelf becomes the set's appendix. Your sheet and the `SETTINGS` block are unchanged.
