@@ -10382,8 +10382,9 @@ th .thsort {
     const y = period.y,
       fin = ranked(books),
       n = fin.length,
+      W = periodWords(period, label),
       tag = label ? ` · ${label.toUpperCase()}` : "", // the filter, when there is one, on every image
-      kicker = `MY ${y} IN BOOKS${tag}`,
+      kicker = W.kicker,
       cards = [];
     /* 1. The year */
     {
@@ -10401,7 +10402,7 @@ th .thsort {
         ok: n > 0,
         why: "No finished books in this year.",
         basis: [
-          `Books: every book marked Finished whose year is ${y}, from its End date, or from Year read when there's no End date. A book with Month read December and an End date in January counts in December's year.`,
+          W.when,
           ...m.map(x => x[2]),
           fk1.length
             ? `Covers: the first ${plural(covers.length, "book")} you picked.`
@@ -10999,13 +11000,12 @@ th .thsort {
     const { y, m } = period,
       fin = ranked(books),
       n = fin.length,
-      mName = `${MONTHS[m]} ${y}`,
+      W = periodWords(period, label),
+      P = { ...W, period, fin, n }, // what the cards built for any period need
+      { name: mName, when, started } = W,
       tag = label ? ` · ${label.toUpperCase()}` : "",
       cards = [];
     let numbersChart = null; // what My month in numbers charts ("genre" or "format"), so the profile doesn't repeat it
-    const when = `Books: every book marked Finished in ${mName}, by its Month read, or the month of its End date when Month read is blank.`,
-      started =
-        "Figures describe the books finished this month; a book finished this month may have been started earlier.";
     /* 1. The shelf: every book, rated first, with its rating and title, over more images if it needs them */
     {
       const rated = fin.filter(b => b.rating != null),
@@ -11328,8 +11328,46 @@ th .thsort {
         lead: [when]
       })
     );
-    /* 5. My reading profile (optional): a closer look at the month's books (format, publication decades, languages), in two or three
-     sections the month can support. Author gender and BIPOC authors only when the reader switches them on. */
+    /* 5. My reading profile, 6. Standouts, and 7. Notes (optional): built for any period (periodWords, below) */
+    cards.push(profileCard(P, numbersChart), standoutsCard(P), notesCard(P));
+    return cards;
+  }
+  /* The words a set's images use for their period, so a card written once reads right for a month or a year. pfx starts
+   the ids of the cards built for any period (mprofile in a month, yprofile in a year), so their saved choices stay
+   apart. */
+  function periodWords(period, label = "") {
+    const { y, m } = period,
+      tag = label ? ` · ${label.toUpperCase()}` : ""; // the filter, when there is one, on every image
+    return period.kind === "month"
+      ? {
+          unit: "month",
+          pfx: "m",
+          name: `${MONTHS[m]} ${y}`,
+          short: MONTHS[m],
+          kicker: `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
+          notesTitle: "Notes from my reading life",
+          when: `Books: every book marked Finished in ${MONTHS[m]} ${y}, by its Month read, or the month of its End date when Month read is blank.`,
+          started:
+            "Figures describe the books finished this month; a book finished this month may have been started earlier."
+        }
+      : {
+          unit: "year",
+          pfx: "y",
+          name: String(y),
+          short: String(y),
+          kicker: `MY ${y} IN BOOKS${tag}`,
+          notesTitle: "Notes from my reading year",
+          when: `Books: every book marked Finished whose year is ${y}, from its End date, or from Year read when there's no End date. A book with Month read December and an End date in January counts in December's year.`,
+          started:
+            "Figures describe the books finished this year; a book finished this year may have been started the year before."
+        };
+  }
+  /* My reading profile (optional): a closer look at the period's books (format, publication decades, languages), in two
+   or three sections the period can support. Author gender and BIPOC authors only when the reader switches them on.
+   numbersChart: what the period's numbers image charts ("genre" or "format"), so this doesn't repeat it. */
+  function profileCard(P, numbersChart = null) {
+    const { fin, n, when, started } = P,
+      id = P.pfx + "profile";
     {
       const P_MIN = 5;
       const recorded = (bs, f) => bs.filter(b => f(b) != null && f(b) !== "");
@@ -11399,7 +11437,7 @@ th .thsort {
             "BIPOC authors: books with Bipoc author? ticked. An unticked box isn't read as a no. Shown only because you switched it on."
         }
       ];
-      const opts = () => setState()?.cardOpts?.mprofile || {};
+      const opts = () => setState()?.cardOpts?.[id] || {};
       // the sections this image shows now: each the month supports, opt-ins only when on, and Format only when My month
       // in numbers isn't already charting formats
       const avail = () =>
@@ -11434,8 +11472,8 @@ th .thsort {
           x => !shown().includes(x) && !(x.key === "bipoc" && shown().some(y => y.key === "gender"))
         );
       const could = all.filter(x => x.can).length;
-      cards.push({
-        id: "mprofile",
+      return {
+        id,
         name: "My reading profile",
         heading: "My reading profile",
         optional: true,
@@ -11444,8 +11482,8 @@ th .thsort {
         empty: () => shown().length < 2,
         emptyWhy: () =>
           all.some(x => x.optIn && x.can && !opts()[x.key])
-            ? "This month has only one section to show on its own. Switch on one below to make the image."
-            : "This month has only one section to show, because My month in numbers already charts formats.",
+            ? `This ${P.unit} has only one section to show on its own. Switch on one below to make the image.`
+            : `This ${P.unit} has only one section to show, because My ${P.unit} in numbers already charts formats.`,
         options: all.filter(x => x.optIn && x.can).map(x => ({ key: x.key, label: x.optIn })),
         optionsHelp:
           "Off unless you switch them on. Either one takes the place of one of the other sections. Saved with this set's other choices.",
@@ -11462,7 +11500,7 @@ th .thsort {
                     .basis.replace("BIPOC authors:", "BIPOC authors (under Authors):")
                 ]
               : []),
-            "A section appears only when the month has enough to show in it. A list too long for the room ends with the rest added together (Earlier, Other).",
+            `A section appears only when the ${P.unit} has enough to show in it. A list too long for the room ends with the rest added together (Earlier, Other).`,
             l.length
               ? `Left out for room: ${listAnd(l.map(x => x.title))}. The image has room for three sections, or two with Authors.`
               : ""
@@ -11473,8 +11511,8 @@ th .thsort {
           const top = mybHeader(
               ctx,
               th,
-              `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
-              setHeading("mprofile", "My reading profile"),
+              P.kicker,
+              setHeading(id, "My reading profile"),
               `A closer look at the ${plural(n, "book")} I finished`
             ),
             aw = MYB_W - 2 * MYB_PAD,
@@ -11582,15 +11620,19 @@ th .thsort {
             }
           });
         }
-      });
+      };
     }
-    /* 6. Standouts (optional): a few books that stood apart this month, each with the plain fact that sets it apart:
+  }
+  /* Standouts (optional): a few books that stood apart in the period, each with the plain fact that sets it apart:
      the reader's own pick, the longest read, the longest listen, and the oldest. Nothing about ratings (The shelf and
      Gut vs. rubric show those) and nothing about speed. A book stands out once; a tie is said on the image. */
+  function standoutsCard(P) {
+    const { fin, n, when } = P,
+      id = P.pfx + "super";
     {
-      const pid = periodId(period),
-        PICK = `pick:${pid}`, // the pick is kept for its own month only
-        ro = readOrder(fin, y),
+      const pid = periodId(P.period),
+        PICK = `pick:${pid}`, // the pick is kept for its own period only
+        ro = readOrder(fin, P.period.y),
         byRead = (a, b) => ro.indexOf(a) - ro.indexOf(b); // ties are shown in the order they were read
       // "12 hours", "45 minutes"; short drops the unit after hours ("8 at 1.5×")
       const lenText = (h, short = false) =>
@@ -11629,11 +11671,11 @@ th .thsort {
           fact: b => lenText(b.audio),
           // the listening time at the reader's speed, on a line of its own, unless they hide it
           sub: b =>
-            b.speed && b.speed !== 1 && !setState()?.cardOpts?.msuper?.hideSpeed
+            b.speed && b.speed !== 1 && !setState()?.cardOpts?.[id]?.hideSpeed
               ? `${lenText(b.listenHrs)} at ${fmtSpeed(b.speed)}×`
               : "",
           basis: `Longest audiobook: the longest Audio length among ${plural(heard.length, "audiobook")}, whatever speed it was heard at. ${
-            setState()?.cardOpts?.msuper?.hideSpeed
+            setState()?.cardOpts?.[id]?.hideSpeed
               ? "Listening speed is hidden, as you chose."
               : "When it was heard at another speed, the listening time (Audio length divided by Listening speed) is shown under it."
           }`
@@ -11670,7 +11712,7 @@ th .thsort {
         }
       ];
       const pickOf = () => {
-        const k = setState()?.cardOpts?.msuper?.[PICK];
+        const k = setState()?.cardOpts?.[id]?.[PICK];
         return k ? fin.find(b => bookKey(b) === k) || null : null;
       };
       // the slots as shown: the pick first, then the others in order, each with the first of its tied books not
@@ -11680,7 +11722,14 @@ th .thsort {
           out = [],
           pk = pickOf();
         if (pk) {
-          const sl = { key: "pick", label: "MY PICK OF THE MONTH", b: pk, fact: "", others: [], also: [] };
+          const sl = {
+            key: "pick",
+            label: `MY PICK OF THE ${P.unit.toUpperCase()}`,
+            b: pk,
+            fact: "",
+            others: [],
+            also: []
+          };
           used.set(pk, sl);
           out.push(sl);
         }
@@ -11711,8 +11760,8 @@ th .thsort {
         return out;
       };
       const could = AUTO.filter(x => x.ties.length).length;
-      cards.push({
-        id: "msuper",
+      return {
+        id,
         name: "Standouts",
         heading: "Standouts",
         optional: true,
@@ -11720,7 +11769,7 @@ th .thsort {
         why: "Needs at least two books with page counts, two audiobooks with a length, two books with a publication year, or two books with a Series #.",
         empty: () => slots().length < 2,
         emptyWhy: () =>
-          "Only one book stands out on its own this month. Choose a pick of the month to add another.",
+          `Only one book stands out on its own this ${P.unit}. Choose a pick of the ${P.unit} to add another.`,
         optionsTitle: "Standouts",
         get options() {
           return [
@@ -11729,7 +11778,7 @@ th .thsort {
               : []),
             {
               key: PICK,
-              label: `My pick for ${MONTHS[m]}`,
+              label: `My pick for ${P.short}`,
               choices: [
                 { value: "", label: "None" },
                 ...[...fin]
@@ -11739,13 +11788,13 @@ th .thsort {
             }
           ];
         },
-        optionsHelp: `Optional. Shown first, as your pick; kept for ${MONTHS[m]} only.`,
+        optionsHelp: `Optional. Shown first, as your pick; kept for ${P.short} only.`,
         get basis() {
           const sl = slots();
           return [
             when,
             ...(sl.some(x => x.key === "pick")
-              ? ["My pick of the month: the book you chose under the list."]
+              ? [`My pick of the ${P.unit}: the book you chose under the list.`]
               : []),
             ...sl.flatMap(x => [x.basis, ...(x.alsoBasis || [])]).filter(Boolean),
             "A book is shown once. When two books share a top spot, the first read is shown and the other is named under it; when three or more do, nothing stands out and the spot is left out. When the book at the top is shown already, the fact is added under it (\u201cAlso my oldest book\u201d) rather than another book taking the spot.",
@@ -11757,8 +11806,8 @@ th .thsort {
           const top0 = mybHeader(
               ctx,
               th,
-              `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
-              setHeading("msuper", "Standouts"),
+              P.kicker,
+              setHeading(id, "Standouts"),
               `From the ${plural(n, "book")} I finished`
             ),
             sl = slots().slice(0, 6),
@@ -11839,38 +11888,36 @@ th .thsort {
             });
           });
         }
-      });
+      };
     }
-    /* 7. Notes from my reading life (optional): the reader's own words, typed in the panel, kept for the session only */
+  }
+  /* Notes (optional): the reader's own words, typed in the panel, kept for the session only */
+  function notesCard(P) {
+    const id = P.pfx + "notes";
     {
-      const pid = periodId(period),
+      const pid = periodId(P.period),
         note = () => setNotes().get(pid) || "",
-        DEF = "Notes from my reading life";
-      cards.push({
-        id: "mnotes",
+        DEF = P.notesTitle;
+      return {
+        id,
         name: DEF,
         heading: DEF,
         optional: true,
         note: true,
-        ok: n > 0,
-        why: "No finished books this month.",
+        ok: P.n > 0,
+        why: `No finished books this ${P.unit}.`,
         empty: () => !note().trim(),
         get pages() {
           return noteLayout(note()).pages.length;
         },
         basis: [
           "Your own words, typed in the box under the list of images. Nothing is worked out from your sheet.",
-          `Kept only while this page is open, for ${mName} alone: it isn't saved in your browser or your sheet, and it isn't carried into another month.`,
+          `Kept only while this page is open, for ${P.name} alone: it isn't saved in your browser or your sheet, and it isn't carried into another ${P.unit}.`,
           "Set as large as fits. A long note continues onto more images rather than being cut off."
         ],
         books: () => [],
         draw(ctx, th, imgs, p) {
-          mybHeader(
-            ctx,
-            th,
-            `${MONTHS[m].toUpperCase()} ${y} · MY MONTH IN BOOKS${tag}`,
-            setHeading("mnotes", DEF, p)
-          );
+          mybHeader(ctx, th, P.kicker, setHeading(id, DEF, p));
           const L = noteLayout(note()),
             lines = L.pages[p] || [],
             // a note that fits on one image sits in the middle of the space below the heading
@@ -11882,9 +11929,8 @@ th .thsort {
           ctx.font = `400 ${L.size}px ${SERIF}`;
           lines.forEach(l => ctx.fillText(l.t, MYB_PAD, l.y + dy));
         }
-      });
+      };
     }
-    return cards;
   }
   /* What a set's images read while they're drawn: the choices as they are now, or, while an export is drawing one of
    its images, the choices captured when that export started (EXPORT_SNAP is set only for that moment). */
