@@ -2374,7 +2374,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.16.2"; // see CHANGELOG.md
+  const VERSION = "1.16.3"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -3114,7 +3114,7 @@ th .thsort {
   tag:{label:"tagged",test:(b,v)=>b.tags.includes(v)}, persp:{label:"told with",test:(b,v)=>b.persp.includes(v)}, genre:{label:"genre",test:(b,v)=>b.genre===v},
   kind:{label:"format",test:(b,v)=>(KIND_LABEL[b.kind]||"Unrecorded")===v}, source:{label:"source",test:(b,v)=>b.source===v},
   gender:{label:"author gender",test:(b,v)=>(b.gender||"Unrecorded")===v}, author:{label:"by",test:(b,v)=>b.author===v},
-  series:{label:"series",test:(b,v)=>b.series===v}, found:{label:"found via",test:(b,v)=>b.found===v}, rec:{label:"recommended by",test:(b,v)=>b.rec===v},
+  series:{label:"series",test:(b,v)=>!!b.series&&seriesKey(b.series)===seriesKey(v)}, found:{label:"found via",test:(b,v)=>b.found===v}, rec:{label:"recommended by",test:(b,v)=>b.rec===v},
   narrator:{label:"narrated by",test:(b,v)=>b.narrator.split(", ").includes(v)}, publisher:{label:"publisher",test:(b,v)=>b.publisher===v},
   audience:{label:"audience",test:(b,v)=>b.audience===v}, form:{label:"form",test:(b,v)=>b.form===v},
   flag:{label:"",test:(b,v)=>!!b[v]}, stars:{label:"rated",test:(b,v)=>b.rating!=null && Math.round(b.rating*2)/2===+v},
@@ -4562,6 +4562,12 @@ th .thsort {
       .normalize("NFD")
       .replace(/\p{M}/gu, "")
       .toLowerCase(); // "élégance" finds "Élégance"
+  /* One series, everywhere on the page: books are in the same series when their Series is the same, ignoring capitals,
+   accents, and spacing. The author isn't compared: a comic with several writers, or a shared world, is still one
+   series, as the reader wrote it. Used by the Series section and its filter, the kindred pair, and a card's earlier
+   books in the series. */
+  const seriesKey = t => fold(t).replace(/\s+/g, " ").trim();
+  const sameSeries = (x, y) => !!x.series && !!y.series && seriesKey(x.series) === seriesKey(y.series);
   function findHits(q) {
     const t = fold(q).trim();
     if (!t) return [];
@@ -5192,7 +5198,6 @@ th .thsort {
     // kindred pair
     let best = null;
     const sets = fin.map(b => new Set(b.tags));
-    const sameSeries = (x, y) => !!x.series && x.series.toLowerCase() === y.series.toLowerCase();
     for (let i = 0; i < fin.length; i++)
       for (let j = i + 1; j < fin.length; j++) {
         if (sameSeries(fin[i], fin[j])) continue;
@@ -5851,8 +5856,40 @@ th .thsort {
     });
     return runs.map(([a, b]) => (a === b ? a : `${a}–${b}`)).join(", ");
   }
+  /* The year's series, one row each (see sameSeries). A series written two ways in the sheet ("The Expanse" and "the
+   expanse") is one row, named the way most of its books write it (in a tie, the way that comes first). Its authors
+   are named when there are one or two, and counted when there are more. */
+  function seriesGroups(fin) {
+    const m = new Map();
+    fin.forEach(b => {
+      if (!b.series) return;
+      const k = seriesKey(b.series);
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(b);
+    });
+    return [...m.values()]
+      .map(bs => {
+        const ways = new Map(); // each way of writing it, in the order first seen, with its number of books
+        bs.forEach(b => ways.set(b.series, (ways.get(b.series) || 0) + 1));
+        let name = bs[0].series;
+        ways.forEach((k, w) => {
+          if (k > ways.get(name)) name = w;
+        });
+        return [name, bs];
+      })
+      .sort((a, b) => b[1].length - a[1].length || String(a[0]).localeCompare(String(b[0])));
+  }
+  function seriesAuthors(bs) {
+    const m = new Map();
+    bs.forEach(b => {
+      const k = seriesKey(b.author);
+      if (k && !m.has(k)) m.set(k, b.author);
+    });
+    const names = [...m.values()];
+    return names.length > 2 ? `${names.length} authors` : listAnd(names);
+  }
   function renderSeries(fin) {
-    const g = countBy(fin, b => b.series);
+    const g = seriesGroups(fin);
     if (!g.length) return;
     const s = section("Series", "Series you read in this year. Click one to see its books.");
     const c = card(s);
@@ -5866,7 +5903,8 @@ th .thsort {
       bt.onclick = () => setFilter("series", name);
       const left = htmlNode("span");
       left.append(bt);
-      left.insertAdjacentHTML("beforeend", ` · ${esc(bs[0].author)}`);
+      const au = seriesAuthors(bs);
+      if (au) left.insertAdjacentHTML("beforeend", ` · ${esc(au)}`);
       li.appendChild(left);
       li.insertAdjacentHTML(
         "beforeend",
@@ -7918,29 +7956,20 @@ th .thsort {
   // the original language is worth a mention only when it isn't the language the book was read in
   const cardOrigLang = b =>
     !!b.origLang && (!b.langRead || b.origLang.trim().toLowerCase() !== b.langRead.trim().toLowerCase());
-  /* Earlier books in the same series, from the whole log (not just this year or the filter): finished books with the
-   same Series and the same author, as written in the sheet (ignoring capitals, accents, and spacing), other than this
-   book. A volume read more than once is offered once, at its latest reading. When this book and others have Series
+  /* Earlier books in the same series, from the whole log (not just this year or the filter): finished books in the
+   same series (see sameSeries: the Series as written, ignoring capitals, accents, and spacing, by any author), other
+   than this book. A book is its title and author: a volume read more than once is offered once, at its latest reading,
+   and another author's book with the same title is a book of its own. When this book and others have Series
    numbers, the ones numbered lower are offered first, the nearest of them as "the one before"; books without a number
    follow. Nothing is placed in order by its title or dates: without numbers, there's no "one before". */
-  const seriesKey = t => fold(t).replace(/\s+/g, " ").trim();
   function seriesEarlier(b) {
     if (!b.series) return { list: [], before: null };
-    const key = seriesKey(b.series),
-      au = seriesKey(b.author),
-      seen = new Map();
+    const seen = new Map();
     ALL_BOOKS.forEach(x => {
-      if (
-        x === b ||
-        x.status !== "Finished" ||
-        !x.series ||
-        seriesKey(x.series) !== key ||
-        seriesKey(x.author) !== au
-      )
-        return;
-      if (seriesKey(x.title) === seriesKey(b.title)) return; // this book itself, read before
-      const k = seriesKey(x.title),
+      if (x === b || x.status !== "Finished" || !sameSeries(x, b)) return;
+      const k = seriesKey(x.title) + "|" + seriesKey(x.author),
         had = seen.get(k);
+      if (k === seriesKey(b.title) + "|" + seriesKey(b.author)) return; // this book itself, read before
       if (!had || (x.end || 0) > (had.end || 0)) seen.set(k, x);
     });
     const all = [...seen.values()],
@@ -7954,7 +7983,10 @@ th .thsort {
       rest = all
         .filter(x => !lower.includes(x) && (num == null || x.seriesNum == null))
         .sort((x, y) => (y.end || 0) - (x.end || 0));
-    return { list: [...lower, ...rest], before: lower[0] || null };
+    // "the one before" only when one book alone has the nearest lower number: two by different authors at #2 are
+    // both offered, and neither is picked for the reader
+    const before = lower[0] && !(lower[1] && lower[1].seriesNum === lower[0].seriesNum) ? lower[0] : null;
+    return { list: [...lower, ...rest], before };
   }
   // how an earlier book is named in the dialog: its place in the series, when the sheet has it, and its title
   const seriesPlace = x =>
@@ -9233,7 +9265,7 @@ th .thsort {
       `<option value="">Don’t show one</option>`,
       ...earlier.list.map(
         (x, i) =>
-          `<option value="${i}">${esc([seriesPlace(x), x.short].filter(Boolean).join(" · "))}${x === earlier.before ? " (the one before)" : ""}</option>`
+          `<option value="${i}">${esc([seriesPlace(x), x.short, seriesKey(x.author) !== seriesKey(b.author) ? x.author : ""].filter(Boolean).join(" · "))}${x === earlier.before ? " (the one before)" : ""}</option>`
       )
     ].join("");
     $("#c-prev").value = "";
