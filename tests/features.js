@@ -1246,6 +1246,60 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("a spot three books share is left out, and a series standout needs book 3 or later", so.includes("LONGEST READ") && so.includes("OLDEST BOOK") && !so.includes("NEWEST BOOK") && !so.some(t => /SERIES|Book 2 of/.test(t)), show(so));
   await ctxS.close();
 
+  console.log("\nMy Year in Books: the month's profile, Standouts, and notes");
+  {
+    const HY = ["Title", "Author", "Status", "Genre", "Format", "Page count", "Audio length", "Publication year", "Original language", "Start date", "End date"];
+    const YR = [
+      ["Y One", "Hale, Ann", "Finished", "Fantasy", "Print", 640, "", 2024, "English", "2025-01-02", "2025-01-10"],
+      ["Y Two", "Sato, Ren", "Finished", "Fantasy", "Audiobook", "", 14, 2013, "Japanese", "2025-02-02", "2025-02-10"],
+      ["Y Three", "Okoro, Bea", "Finished", "Literary", "Ebook", 250, "", 2006, "Igbo", "2025-03-02", "2025-03-10"],
+      ["Y Four", "Lind, Mo", "Finished", "Literary", "Print", 410, "", 1994, "Swedish", "2025-04-02", "2025-04-10"],
+      ["Y Five", "Roe, Sam", "Finished", "Literary", "Print", 180, "", 1983, "Korean", "2025-05-02", "2025-05-10"],
+      ["Y Six", "Poe, Tess", "Finished", "Literary", "Audiobook", "", 8, 1975, "Spanish", "2025-06-02", "2025-06-10"],
+      ["Y Seven", "Park, Min", "Finished", "Literary", "Print", 220, "", 1962, "German", "2025-07-02", "2025-07-10"],
+      ["Y Eight", "Vale, Io", "Finished", "Literary", "Print", 300, "", 1951, "English", "2025-08-02", "2025-08-10"],
+      ["Y Nine", "Ash, Al", "Finished", "Literary", "Print", 330, "", 1946, "English", "2025-09-02", "2025-09-10"]];
+    const ctxY = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctxY.addInitScript(() => {
+      window.__texts = [];
+      const f = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+    });
+    p = await ctxY.newPage();
+    p.on("pageerror", e => check("no errors on the page", false, e.message));
+    await p.route(/^https?:\/\//, r => r.abort());
+    await p.goto("file://" + HTML);
+    await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HY, ...YR])) });
+    await p.waitForTimeout(700);
+    await p.click("#wrap-open"); await shareReady(p);
+    const yList = () => p.$$eval("#w-list li", ls => ls.map(l => ({ name: l.querySelector(".nm").textContent.trim(), on: l.querySelector("input").checked })));
+    const yIdx = async name => (await yList()).findIndex(x => x.name.startsWith(name)); // the name may run on into "2 images"
+    let yl = await yList();
+    const tail = yl.slice(-3);
+    check("the year offers My reading profile, Standouts, and Notes from my reading year, after its own images and off", ["My reading profile", "Standouts", "Notes from my reading year"].every((t, i) => tail[i].name.startsWith(t)) && tail.every(x => !x.on), show(yl));
+    const turnOn = async name => { await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").click(), await yIdx(name)); await shareReady(p); };
+    const showY = async name => { await p.evaluate(() => (window.__texts = [])); await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector(".nm").click(), await yIdx(name)); await shareReady(p); return p.evaluate(() => window.__texts.slice()); };
+    const nextY = async () => { await p.evaluate(() => (window.__texts = [])); await p.click("#w-next"); await shareReady(p); return p.evaluate(() => window.__texts.slice()); };
+    await turnOn("My reading profile");
+    let yt = await showY("My reading profile");
+    check("the year's profile has the year's top line", yt.some(t => /^MY 2025 IN BOOKS/.test(t)), show(yt));
+    check("it shows every format, and eight rows of decades before adding the rest together", ["Print", "Ebook", "Audiobook", "2020s", "2010s", "2000s", "1990s", "1980s", "1970s", "1960s", "Earlier"].every(t => yt.includes(t)) && !yt.includes("Other") && !yt.includes("1950s"), show(yt));
+    check("languages that don't fit continue onto a second image", !yt.includes("ORIGINALLY WRITTEN IN") && /2 images/.test((await p.$$eval("#w-list li", ls => ls.map(l => l.textContent)))[await yIdx("My reading profile")]), show(yt));
+    yt = await nextY();
+    check("headed “My reading profile, continued,” with every language", yt.includes("My reading profile, continued") && yt.includes("ORIGINALLY WRITTEN IN") && ["English", "Japanese", "Igbo", "Swedish", "Korean", "Spanish", "German"].every(t => yt.includes(t)), show(yt));
+    await turnOn("Standouts");
+    await p.selectOption("#w-copts select", { label: "Y Two · Ren Sato" }); await shareReady(p);
+    yt = await showY("Standouts");
+    check("Standouts in the year offers a pick of the year", yt.includes("MY PICK OF THE YEAR") && yt.includes("Y Two") && yt.includes("LONGEST READ"), show(yt));
+    check("kept for the year, apart from any month's", await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("wrapup:wrapped:2025")).opts.ysuper).filter(k => k.startsWith("pick")).join() === "pick:2025"), await p.evaluate(() => localStorage.getItem("wrapup:wrapped:2025")));
+    await turnOn("Notes from my reading year");
+    check("the note box names the year", (await p.$eval("#w-note label", e => e.textContent)) === "Your note for 2025" && /for this year alone/.test(await p.$eval("#w-note", e => e.textContent)), await p.$eval("#w-note", e => e.textContent));
+    await p.fill("#w-note-in", "A year of long listens."); await p.waitForTimeout(500); await shareReady(p);
+    yt = await p.evaluate(() => window.__texts.slice());
+    check("a note adds Notes from my reading year to the set", yt.includes("Notes from my reading year") && yt.some(t => /A year of long listens/.test(t)), show(yt));
+    await ctxY.close();
+  }
+
   // PNG sizes inside a stored ZIP, read from each file's header
   const zipPngSizes = buf => {
     const out = [];

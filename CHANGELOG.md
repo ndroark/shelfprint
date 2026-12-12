@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.17.0 — 2026-12-12
+
+Three of My Month in Books' images come to My Year in Books. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and the usual year images are the same as before.
+
+### Added
+- **My reading profile, Standouts, and Notes from my reading year** can be added to My Year in Books. They're off until you tick them in the list of images, after the year's own.
+  - **My reading profile** has more room in a year: each list shows up to eight rows before adding the rest together (five in a month), so every format and more publication decades get their own rows. Sections that don't all fit on one image continue onto a second, "My reading profile, continued."
+  - **Standouts** offers **your pick of the year**, kept for that year only and apart from any month's pick.
+  - **Notes from my reading year** works like a month's notes: typed in the box under the list, kept only while the page is open, for that year alone.
+
 ## 1.16.3 — 2026-12-11
 
 One series, everywhere on the page. Your saved choices and the `SETTINGS` block are unchanged, and no columns changed.
