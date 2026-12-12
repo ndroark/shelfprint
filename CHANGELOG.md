@@ -4,6 +4,15 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.16.2 — 2026-12-08
+
+### Fixed
+- **The template's Fields tab no longer says the TBR is used for matching.** Nothing reads the TBR's Author, Genre, Form, Tags, ISBN, or Cover URL, and the Shelfprint page reads only the Reading Log. Those rows said "Matching," "covers," or "Exact cover," and Tags said "They improve matching."
+  - Author, Genre, Form, and Tags are now for "Finding books on your list." Tags suggests a setting (Ireland) or a theme, and filtering the column to find them later.
+  - ISBN and Cover URL are for "Copying to the log": copy them to the Reading Log when you start a book, for an exact cover.
+  - The TBR's introduction says the page reads only the Reading Log, so the TBR is for you, and for the Reading Log and Series tab, which look up a few of its columns.
+  - The template's columns and formulas are unchanged. A copy made from an earlier template works as it is; only its Fields tab has the old wording.
+
 ## 1.16.1 — 2026-12-08
 
 ### Fixed
