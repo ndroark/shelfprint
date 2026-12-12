@@ -378,10 +378,10 @@ In the year view, click **Create My Year in Books** to make a set of images abou
 | **Genres, sub-genres, and tags** | Top genres with bars, plus the sub-genres and tags that came up on at least two books | At least two genres, sub-genres, or tags repeat |
 | **Month by month** | Books finished each month, naming the busiest month only when it clearly stands out | At least six books across three or more months |
 | **Gut vs. rubric** | Your average matrix scores, the book with the highest matrix average, and the book whose rating differs most from its matrix average | At least five books with every matrix score |
-| **The whole shelf** | Every book you finished, in reading order. Continues onto further images past 60 covers. | Always |
-| **My reading profile** *(optional)* | As in My Month in Books, for the year. Each list shows up to eight rows before adding the rest together, and sections that don't fit on one image continue onto another. | At least five books, and two sections to show |
-| **Standouts** *(optional)* | As in My Month in Books, with **your pick of the year**, kept for that year only | At least two books with page counts, audiobooks with a length, publication years, or Series numbers |
+| **My reading profile** *(optional)* | As in My Month in Books, for the year, on one image. Each list shows up to eight rows before adding the rest together; rows close up so all three sections fit. | At least five books, and two sections to show |
+| **Standouts** *(optional)* | As in My Month in Books, with **your pick of the year**, kept for that year only. Instead of how far into a series a book was, the year names its **most-read series**: the series with the most books finished that year (at least three), shown with its latest book's cover. | At least two books with page counts, audiobooks with a length, or publication years, or three books in one series |
 | **Notes from my reading year** *(optional)* | Your own words about the year, as for a month. A long note continues onto more images. | You've written something |
+| **The whole shelf** | Every book you finished, in reading order, at the end of the set, after the story of the year. Up to 60 covers fit one image; past that, each image holds 48, eight across and six down, with the rest on the last. | Always |
 
 **How the top images choose books.** There's no hidden ranking:
 

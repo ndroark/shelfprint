@@ -6,13 +6,17 @@ Shelfprint uses [semantic versioning](https://semver.org): the middle number goe
 
 ## 1.17.0 — 2026-12-12
 
-Three of My Month in Books' images come to My Year in Books. Your sheet, saved choices, and the `SETTINGS` block are unchanged, and the usual year images are the same as before.
+Three of My Month in Books' images come to My Year in Books, and The whole shelf becomes the set's appendix. Your sheet and the `SETTINGS` block are unchanged.
 
 ### Added
 - **My reading profile, Standouts, and Notes from my reading year** can be added to My Year in Books. They're off until you tick them in the list of images, after the year's own.
-  - **My reading profile** has more room in a year: each list shows up to eight rows before adding the rest together (five in a month), so every format and more publication decades get their own rows. Sections that don't all fit on one image continue onto a second, "My reading profile, continued."
-  - **Standouts** offers **your pick of the year**, kept for that year only and apart from any month's pick.
+  - **My reading profile** has more room in a year: each list shows up to eight rows before adding the rest together (five in a month), so every format and more publication decades get their own rows. Its rows close up so all three sections fit on one image.
+  - **Standouts** offers **your pick of the year**, kept for that year only and apart from any month's pick. In place of "Furthest into a series," which says little about a year, it names your **most-read series**: the series with the most books finished that year, at least three, with its latest book's cover. Two series with the most share the spot; three or more, and it's left out. A month's Standouts are unchanged.
   - **Notes from my reading year** works like a month's notes: typed in the box under the list, kept only while the page is open, for that year alone.
+
+### Changed
+- **The whole shelf comes last in My Year in Books,** after the images that tell the story of the year. Images new to the list join before it. If you've moved it elsewhere, it stays where you put it.
+- **The whole shelf's images are full grids.** Up to 60 books still fit on one image. Past that, each image holds 48 covers, eight across and six down, a little larger than before, and the last image shares out the rest evenly across its rows. Before, the books were split evenly, so 137 books made three images of 46 with one book alone on the last row.
 
 ## 1.16.3 — 2026-12-11
 
