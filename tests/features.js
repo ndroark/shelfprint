@@ -676,16 +676,16 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   const c4 = () => p.evaluate(() => (window.__texts = []));
   const ok4 = async () => !(await p.$eval("#card-dl", b => b.disabled));
   await openAnyCard(p, "Cat Saga 3");
-  check("earlier finished books by the same author are offered, lower numbers first, then unnumbered",
-    show(await prevOpts()) === show(["Don’t show one", "#2 · Cat Saga 2 (the one before)", "#1 · Cat Saga 1", "Cat Saga Extra"]), show(await prevOpts()));
-  check("(a later volume, another author's “Cat Saga,” a DNF, and a second reading of #2 aren't offered again)", (await prevOpts()).length === 4, "");
+  check("earlier finished books in the series, by any author, are offered, lower numbers first, then unnumbered",
+    show(await prevOpts()) === show(["Don’t show one", "#2 · Cat Saga 2 (the one before)", "#1 · Cat Saga 1", "#1 · Cat Saga 1 · Sam Roe", "Cat Saga Extra"]), show(await prevOpts()));
+  check("(a later volume, a DNF, and a second reading of #2 aren't offered; another author's “Cat Saga 1” is a book of its own, named with its author)", (await prevOpts()).length === 5, "");
   check("a book from last year counts, whatever year is showing", (await prevOpts()).some(o => /Cat Saga 1/.test(o)), "");
   check("nothing is shown until one is chosen", (await p.$eval("#c-prev", s => s.value)) === "" && !(await t4()).includes("Previously read"), "");
   check("it starts in Cover feature (no words), where it can be chosen", (await layoutNow()) === "feature" && !(await p.$eval("#c-prev", s => s.disabled)), "");
   await c4(); await p.selectOption("#c-prev", "0"); await cardReady(p);
   check("choosing #2 draws its cover beside this one, captioned “#2 · Previously read”", (await t4()).includes("#2 · Previously read") && (await ok4()), show(await t4()));
   check("#2 has no rating, so there's no rating to show", !(await shown("#c-prev-rating")), "");
-  await c4(); await p.selectOption("#c-prev", "2"); await cardReady(p);
+  await c4(); await p.selectOption("#c-prev", "3"); await cardReady(p);
   check("a book without a Series # is captioned just “Previously read”", (await t4()).includes("Previously read") && !(await t4()).some(t => /· Previously read/.test(t)), show(await t4()));
   await c4(); await p.selectOption("#c-prev", "1"); await cardReady(p);
   check("#1 has a rating, offered but off", (await shown("#c-prev-rating")) && !(await p.$eval("#c-prev-rating", i => i.checked)) && !(await t4()).includes("4.5/5"), "");
@@ -712,6 +712,43 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("without Series numbers, earlier books are offered with none called “the one before”",
     show(await prevOpts()) === show(["Don’t show one", "Dog Saga A"]), show(await prevOpts()));
   await ctx4.close();
+
+  console.log("\nOne series, however it's written and whoever wrote it");
+  {
+    const ONE = csv([HEAD,
+      book("Expanse One", "Corey, James", "2025-01-01", "2025-01-10", "The Expanse", 1, "", "Prose", "Print", 500),
+      book("Expanse Two", "Corey, James", "2025-02-01", "2025-02-10", "the  expanse", 2, "", "Prose", "Print", 500),
+      book("Expanse Three", "Corey, James", "2025-03-01", "2025-03-10", "The Expanse", 3, "", "Prose", "Print", 500),
+      book("Élan One", "Dor, Kit", "2025-01-11", "2025-01-12", "Élan", 1, "", "Prose", "Print", 200),
+      book("Elan Two", "Dor, Kit", "2025-01-13", "2025-01-14", "Elan", 2, "", "Prose", "Print", 200),
+      book("Rift A", "Lee, Ana", "2025-04-01", "2025-04-02", "Riftverse", 1, "", "Comics", "Print", 100),
+      book("Rift B", "Mora, Tom", "2025-04-03", "2025-04-04", "Riftverse", 2, "", "Comics", "Print", 100),
+      book("Gathered 1", "Ash, Io", "2025-05-01", "2025-05-02", "Gathered", 1, "", "Prose", "Print", 150),
+      book("Gathered 2", "Birch, Al", "2025-05-03", "2025-05-04", "Gathered", 2, "", "Prose", "Print", 150),
+      book("Gathered 3", "Cole, Ed", "2025-05-05", "2025-05-06", "Gathered", 3, "", "Prose", "Print", 150)]);
+    p = await open(ONE);
+    const rows = await p.$$eval("#main ul.list li", ls => ls.map(l => l.innerText.replace(/\s+/g, " ")));
+    check("a series written two ways is one row, named the way most of its books write it",
+      rows.some(r => /^The Expanse · James Corey books 1–3 /.test(r)) && !rows.some(r => /^the expanse/.test(r)), show(rows));
+    check("accents don't split a series", rows.filter(r => /^[EÉ]lan · Kit Dor books 1–2 /.test(r)).length === 1, show(rows));
+    check("a series by two authors names both", rows.some(r => /^Riftverse · Ana Lee and Tom Mora vols\. 1–2 /.test(r)), show(rows));
+    check("a series by more than two authors counts them", rows.some(r => /^Gathered · 3 authors books 1–3 /.test(r)), show(rows));
+    await p.evaluate(() => [...document.querySelectorAll("#main ul.list li button")].find(b => b.textContent === "The Expanse").click());
+    await p.waitForTimeout(400);
+    check("its filter shows every book in it, however the Series is written", /The Expanse/.test(await filterNote(p)) && (await tiles(p))[0].v === "3", (await filterNote(p)) + show((await tiles(p))[0]));
+    await p.context().close();
+
+    const TIE = csv([HEAD,
+      book("Twin Two", "Hale, Ann", "2025-01-01", "2025-01-10", "Twin Saga", 2, "", "Prose", "Print", 300),
+      book("Twin Two Retold", "Roe, Sam", "2025-02-01", "2025-02-10", "Twin Saga", 2, "", "Prose", "Print", 300),
+      book("Twin Three", "Hale, Ann", "2025-03-01", "2025-03-10", "Twin Saga", 3, "", "Prose", "Print", 300)]);
+    p = await open(TIE);
+    await openAnyCard(p, "Twin Three");
+    const tieOpts = await p.$$eval("#c-prev option", os => os.map(o => o.textContent));
+    check("when two books share the nearest lower number, both are offered and neither is called “the one before”",
+      show(tieOpts) === show(["Don’t show one", "#2 · Twin Two", "#2 · Twin Two Retold · Sam Roe"]), show(tieOpts));
+    await p.context().close();
+  }
 
   console.log("\nBook cards that can't be saved: what's wrong, and changes that fix it");
   const H6 = ["Title", "Author", "Status", "Start date", "End date", "Genre", "Sub-genre(s)", "Rating", "Series", "Series #", "Tags", "Freeform thoughts"];

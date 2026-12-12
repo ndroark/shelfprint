@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.16.3 — 2026-12-11
+
+One series, everywhere on the page. Your saved choices and the `SETTINGS` block are unchanged, and no columns changed.
+
+### Changed
+- **Books are in the same series when their Series is the same, ignoring capitals, accents, and spacing, whoever wrote them.** The page used three slightly different rules: the year's Series section matched the Series exactly as written, a card's earlier books in the series also needed the same author, and the most kindred pair ignored only capitals. All three now use this one.
+- **The year's Series section** lists a series written two ways ("The Expanse" and "the expanse") once, named the way most of its books write it, and its filter finds every book in it. A series by two authors names both; by more, it says how many ("3 authors").
+- **A card's earlier books in the series** now include books by other authors in the same series, as for a comic with several writers. Each is listed with its author's name. Another author's book with the same title counts as a book of its own, not a second reading.
+- **"The one before"** is no longer picked when two books share the nearest Series number. Both are offered, and neither is called "the one before."
+
 ## 1.16.2 — 2026-12-08
 
 ### Fixed
