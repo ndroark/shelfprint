@@ -1845,7 +1845,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
         check("on June 15, the period is January 1 to June 15", mt.includes("January 1 to June 15"), show(mt));
         check("each chart is headed with its total: books, pages (print and ebook), hours at the reader's speed", mt.some(t => /^BOOKS FINISHED · 8$/.test(t)) && mt.some(t => /^PAGES READ · 1,520$/.test(t)) && mt.some(t => /^HOURS LISTENED · 11$/.test(t)), show(mt));
         check("June is marked so far, and the months after it have no numbers", mt.includes("so far") && mt.includes("DEC") && times2(mt, "0") === 7, show(mt));
-        check("manga and comics are shown apart, with a legend", mt.includes("Manga and comics") && mt.includes("Prose and other books"), show(mt));
+        check("manga and comics are shown apart, with a legend", mt.includes("Manga and comics") && mt.includes("Other books"), show(mt));
         await p.$eval("#w-copts input[type=checkbox]", i => i.click()); await shareReady(p);
         mt = await show1("Month by month");
         check("Count manga and comics with other books: one color, no legend", !mt.includes("Manga and comics") && mt.some(t => /^BOOKS FINISHED · 8$/.test(t)), show(mt));

@@ -11100,7 +11100,7 @@ th .thsort {
             ctx.font = `400 22px ${SANS}`;
             let x = MYB_PAD;
             [
-              ["Prose and other books", bar],
+              ["Other books", bar],
               ["Manga and comics", th.accent]
             ].forEach(([l, c]) => {
               ctx.fillStyle = c;
@@ -11151,7 +11151,7 @@ th .thsort {
           ].filter(Boolean);
           // books get the most height; the others share what's left equally, after the month names at the bottom
           const HEAD = 24,
-            GAP = 26,
+            GAP = 40, // above each chart after the first: room to breathe under the one before
             labelsH = under ? 70 : 44,
             fixed = rows.reduce((a, r, k) => a + (k ? GAP : 0) + HEAD + r.size + 22, 0),
             room = MYB_BOTTOM - labelsH - y - fixed,
@@ -11174,7 +11174,8 @@ th .thsort {
               if (under && i > cur && !tot) return; // a month still to come: nothing to show
               const x = xOf(i);
               let top = base;
-              ctx.globalAlpha = partial ? 0.45 : 1;
+              // the month under way is lighter; its dashed outline says the rest, so Ink fades it less
+              ctx.globalAlpha = partial ? (th === SHARE_THEME.dark ? 0.65 : 0.45) : 1;
               r.parts.forEach((vals, j) => {
                 const ph = vals[i] * scale;
                 if (!ph) return;
