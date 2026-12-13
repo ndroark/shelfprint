@@ -4,6 +4,18 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.19.0 — 2026-12-13
+
+Volumes of one series can stack on a month's covers. Your sheet and the `SETTINGS` block are unchanged, and My Year in Books' covers are the same as before.
+
+### Added
+- **Stacking volumes of a series** on the month image and My Month in Books' shelf. Books of one series finished in the month take one place: the last finished in front, up to two earlier covers behind it, and a count ("×3"). Under it, the series name and the numbers read ("Vols. 1–3"), and the ratings: diamonds when they're all the same, otherwise each one ("4 · 4.5 · 5"), or the range past four ("3.5–5"). Every book still counts in every figure, and a volume read twice is in the stack twice.
+  - **Manga and comics stack to start with;** novels and other series stack only when you tick **Stack other books in the same series**. Each choice is offered only when the month has something to stack, and is remembered.
+  - **Rank numbers are off** while there's a stack, and the status line under the preview says how many books are in stacks and how many places they take.
+
+### Changed
+- **The year's most-read series names all three when three series tie,** in words without a cover ("Newford, Terra Ignota, and Dungeon Crawler Carl · 4 books each this year"). Before, the spot was left out. Four or more tied still leave it out.
+
 ## 1.18.0 — 2026-12-12
 
 My Year in Books' Gut vs. rubric says more about a year than a month can, over two images. Your sheet and the `SETTINGS` block are unchanged, and My Month in Books' Gut vs. rubric is the same as before.

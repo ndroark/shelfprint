@@ -1662,6 +1662,99 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("and a long title without a volume is still cut at the end", cutEnds.filter(x => /…$/.test(x)).length === 1 && cutEnds.some(x => /Between Two…$/.test(x)), show(cutEnds));
   await ctxT.close();
 
+  console.log("\nStacking volumes of a series on a month's covers");
+  {
+    const HSt = ["Title", "Author", "Status", "Start date", "End date", "Rating", "Series", "Series #", "Form", "Page count"];
+    const row = (t, a, end, r, se = "", n = "", f = "Prose") => [t, a, "Finished", end, end, r, se, n, f, 200];
+    const ST = [
+      row("Solo A", "Ash, Al", "2025-11-01", 5), row("Solo B", "Bo, Bea", "2025-11-02", 4.5), row("Solo C", "Cy, Cal", "2025-11-03", 3),
+      row("Lamp 1", "Minase, Aya", "2025-11-03", 4, "Lantern Keeper", 1, "Manga"),
+      row("Lamp 3", "Minase, Aya", "2025-11-21", 5, "Lantern Keeper", 3, "Manga"),
+      row("Lamp 2", "Minase, Aya", "2025-11-09", 4.5, "Lantern Keeper", 2, "Manga"),
+      row("Tide 1", "Osei, R. K.", "2025-11-06", 4, "The Tidewright", 1, "Graphic novel"),
+      row("Tide 2", "Okon, Lu", "2025-11-17", 4, "the tidewright", 2, "Graphic novel"),
+      row("Mist 1", "Sanderson, Brandon", "2025-11-04", 4, "Mistborn", 1),
+      row("Mist 2", "Sanderson, Brandon", "2025-11-24", 4.5, "Mistborn", 2),
+      ...[3.5, 4, 5, 4, 4.5].map((r, i) => row(`Harbor ${i + 1}`, "Tanabe, Rei", `2025-11-${10 + i}`, r, "Harbor of Ash", i + 1, "Manga")),
+      row("Harbor 2 again", "Tanabe, Rei", "2025-11-28", 4, "Harbor of Ash", 2, "Manga")];
+    const ctxSt = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctxSt.addInitScript(() => {
+      window.__texts = [];
+      const f = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+    });
+    p = await ctxSt.newPage();
+    p.on("pageerror", e => check("no errors on the page", false, e.message));
+    await p.route(/^https?:\/\//, r => r.abort());
+    await p.goto("file://" + HTML);
+    await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HSt, ...ST])) });
+    await p.waitForTimeout(700);
+    const boxes = () => p.$$eval("#s-pop-opts label[id^=s-stack]", ls => ls.map(l => `${l.querySelector("input").checked ? "on" : "off"}: ${l.textContent}`));
+    const texts = () => p.evaluate(() => window.__texts.slice());
+    const redraw = async sel => { await p.evaluate(() => (window.__texts = [])); await p.$eval(sel, i => i.click()); await shareReady(p); return texts(); };
+    await month(p, "2025-nov");
+    await openMonthShare(p);
+    check("the dialog offers stacking manga and comics, on, and other series, off", show(await boxes()) === show(["on: Stack manga and comics volumes in the same series", "off: Stack other books in the same series"]), show(await boxes()));
+    // a volume's title is on its title card; with its own place, under its cover too
+    const times = (st, t) => st.filter(x => x === t).length;
+    let st = await redraw("#s-titles"); st = await redraw("#s-titles"); // drawn again, with titles
+    check("a series' volumes take one place: its name, the volumes read, and how many books", st.includes("Lantern Keeper") && st.includes("Vols. 1–3") && st.includes("×3") && times(st, "Lamp 1") === 1 && times(st, "Lamp 2") === 1, show(st));
+    check("the last finished volume is in front (Vol. 3, finished last, though listed second)", st.indexOf("Lamp 1") < st.indexOf("Lamp 2") && st.indexOf("Lamp 2") < st.indexOf("Lamp 3"), show(st));
+    check("different ratings are shown each, in volume order", st.includes("4 · 4.5 · 5"), show(st));
+    check("the same rating throughout is shown as diamonds, and the series is named however most of it is written", st.includes("The Tidewright") && st.includes("Vols. 1–2") && st.includes("×2") && !st.some(t => /^4 · 4$/.test(t)), show(st));
+    check("a reread is in the stack and counted, its volume listed once; more than four ratings show as a range", st.includes("×6") && st.includes("Vols. 1–5") && st.includes("3.5–5") && !st.includes("Harbor 1"), show(st));
+    check("a series of novels isn't stacked unless the reader asks", times(st, "Mist 1") === 2 && times(st, "Mist 2") === 2 && !st.includes("Books 1–2"), show(st));
+    check("every book still counts in the stats line", st.some(t => /^16 books/.test(t)), show(st.filter(t => /books/.test(t))));
+    check("rank numbers are off while there's a stack", await p.$eval("#s-ranks", i => i.disabled), "enabled");
+    check("and the note says what stacking did", /11 books are in 3 stacks, so 16 books take 8 places\. The count still says 16 books\./.test(await shareStatus(p)), await shareStatus(p));
+    await p.evaluate(() => (window.__texts = []));
+    await p.$eval("#s-ranks", i => { i.disabled = false; i.click(); }); await shareReady(p);
+    check("with rank numbers ticked, the note says why there are none", /Rank numbers are off while volumes are stacked/.test(await shareStatus(p)) && !(await texts()).includes("1"), await shareStatus(p));
+    st = await redraw("#s-stack-o");
+    check("stacking other series puts Mistborn in one place too", st.includes("Mistborn") && st.includes("Books 1–2") && times(st, "Mist 1") === 1, show(st));
+    check("and the choice is remembered", (await p.evaluate(() => localStorage.getItem("wrapup:stack"))) === '{"comics":true,"other":true}', await p.evaluate(() => localStorage.getItem("wrapup:stack")));
+    await p.$eval("#s-stack-o", i => i.click()); await shareReady(p);
+    st = await redraw("#s-stack-c");
+    check("with stacking off, every volume has its own place, and rank numbers are back", times(st, "Lamp 1") === 2 && st.includes("Harbor 1") && !st.some(t => /^×\d/.test(t)) && !(await p.$eval("#s-ranks", i => i.disabled)) && st.includes("1"), show(st));
+    await p.$eval("#s-stack-c", i => i.click()); await shareReady(p);
+    await closeShare(p);
+    await p.evaluate(() => (window.__texts = []));
+    await p.click("#share-open"); await shareReady(p);
+    await p.$eval("input[name=smode][value=wrapped]", i => i.click()); await shareReady(p);
+    await p.evaluate(() => (window.__texts = []));
+    await p.$$eval("#w-list li", ls => ls[0].querySelector(".nm").click()); await shareReady(p);
+    st = await texts();
+    check("My Month in Books' shelf stacks the same way", st.includes("Lantern Keeper") && st.includes("Vols. 1–3") && st.includes("×3") && st.includes("4 · 4.5 · 5") && st.includes("×6") && times(st, "Lamp 1") === 1 && !st.includes("Harbor 1"), show(st));
+    check("and its notes say which series are stacked", /Stacked: Harbor of Ash \(6\), Lantern Keeper \(3\), and The Tidewright \(2\)\. .*Every book still counts\./.test(await p.$eval("#w-basis", e => e.textContent)), await p.$eval("#w-basis", e => e.textContent));
+    await closeShare(p);
+    await month(p, "2025-year");
+    await p.click("#wrap-open"); await shareReady(p);
+    check("the year doesn't offer stacking yet", !(await boxes()).length, show(await boxes()));
+    await closeShare(p);
+
+    // the year's most-read series, when three series share it, and when four do
+    const tri = n => ["Alder", "Birch", "Cedar", "Dogwood"].slice(0, n).flatMap((se, k) => [1, 2, 3].map(i => row(`${se} ${i}`, `Writer${k}, A`, `2025-0${k + 1}-1${i}`, 4, se, i)));
+    for (const [n, want] of [[3, true], [4, false]]) {
+      await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HSt, ...tri(n), [...row("Long One", "Lo, Ng", "2025-06-01", 4).slice(0, 9), 900], row("Short One", "Sh, Ort", "2025-06-02", 4)])) });
+      await p.waitForTimeout(700);
+      await month(p, "2025-year");
+      await p.click("#wrap-open"); await shareReady(p);
+      const k = await p.$$eval("#w-list li", ls => ls.findIndex(l => l.querySelector(".nm").textContent.trim().startsWith("Standouts")));
+      if (!(await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").checked, k))) { await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").click(), k); await shareReady(p); }
+      await p.evaluate(() => (window.__texts = []));
+      await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector(".nm").click(), k); await shareReady(p);
+      st = await texts();
+      if (want) check("three series tied for most-read are all named, in the order begun, with no cover", st.includes("MOST-READ SERIES") && st.some(t => /^Alder, Birch, and/.test(t)) && st.join(" ").includes("3 books each this year") && !st.some(t => /^(Alder|Birch|Cedar) 3$/.test(t)), show(st));
+      else {
+        // the longest read is then the only standout, too few for the image, so it isn't in the set
+        const pos = await p.$eval("#w-pos", e => e.textContent);
+        check("four tied, and the spot is left out", !st.includes("MOST-READ SERIES") && !/Standouts/.test(pos), pos + show(st));
+      }
+      await closeShare(p);
+    }
+    await ctxSt.close();
+  }
+
   console.log("\nBook cards: personal details");
   const HP = ["Title", "Author", "Status", "Start date", "End date", "Rating", "Source", "How I found it", "Recommended by"];
   const ctxPD = await browser.newContext({ viewport: { width: 1280, height: 900 } });
