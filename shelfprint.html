@@ -11085,7 +11085,9 @@ th .thsort {
         },
         books: () => [],
         draw(ctx, th) {
-          const two = split(),
+          // bars in a soft grey, not the ink of the text, a clear step in lightness from the manga color
+          const bar = th === SHARE_THEME.dark ? "#6e6c66" : "#8b887f",
+            two = split(),
             t = mybHeader(ctx, th, kicker, setHeading(id, "Month by month"), period),
             gw = MYB_W - 2 * MYB_PAD,
             slot = gw / 12,
@@ -11098,7 +11100,7 @@ th .thsort {
             ctx.font = `400 22px ${SANS}`;
             let x = MYB_PAD;
             [
-              ["Prose and other books", th.ink],
+              ["Prose and other books", bar],
               ["Manga and comics", th.accent]
             ].forEach(([l, c]) => {
               ctx.fillStyle = c;
@@ -11172,12 +11174,12 @@ th .thsort {
               if (under && i > cur && !tot) return; // a month still to come: nothing to show
               const x = xOf(i);
               let top = base;
-              ctx.globalAlpha = partial ? 0.38 : 1;
+              ctx.globalAlpha = partial ? 0.45 : 1;
               r.parts.forEach((vals, j) => {
                 const ph = vals[i] * scale;
                 if (!ph) return;
                 top -= ph;
-                ctx.fillStyle = j ? th.accent : th.ink;
+                ctx.fillStyle = j ? th.accent : bar;
                 ctx.fillRect(x, top, bw, ph);
               });
               ctx.globalAlpha = 1;
