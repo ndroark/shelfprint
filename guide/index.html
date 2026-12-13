@@ -448,6 +448,7 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <p>In images, they count in the same way, and get a few additions of their own:</p>
 <ul>
 <li><strong>Share images</strong> offer an <strong>Include manga and comics</strong> checkbox (named for what&#39;s there, such as &quot;Include 2 manga&quot;) when some of the books are. It starts ticked. Untick it to leave them off that image (or, in My Year in Books, every image in the set): its stats line and other counts then cover only the books shown. Your page and your sheet don&#39;t change, and the checkbox is ticked again the next time you open the dialog. A month of nothing but manga and comics has no checkbox, since leaving them off would leave nothing.</li>
+<li><strong>Volumes of one series stack</strong> on a month&#39;s covers, so a run of volumes doesn&#39;t fill the image. See <a href="#stacking-volumes-of-a-series">Stacking volumes of a series</a>.</li>
 <li><strong>Genre shelves</strong> in My Year in Books can include <strong>Form</strong> values, such as Manga, alongside genres and sub-genres. They&#39;re listed in a group of their own, headed Form. Nothing is added for you: a manga shelf exists only if you make one.</li>
 <li><strong>Book cards</strong> can show <strong>Art by</strong> under the author, from the <strong>Illustrator / artist</strong> column, when it names someone other than the author. Names match however they&#39;re written, so &quot;Sato, Ren&quot; and &quot;Ren Sato&quot; are one person. It&#39;s one of the <strong>Include</strong> choices, on to start with and remembered like the others.</li>
 </ul>
@@ -493,6 +494,17 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <li><strong>Year images:</strong> your top 10, top 20, or all books. All is offered only in the sizes where every cover fits; for a big year, My Year in Books&#39; whole shelf continues onto more images.</li>
 <li><strong>Options:</strong> titles under covers, a stats line, rank numbers, your handle (optional and blank by default), and the word &quot;Shelfprint&quot; in small type (on by default; one choice shared with book cards)</li>
 <li><strong>Include manga and comics:</strong> only when some of the books are manga or comics. See <a href="#manga-and-comics">Manga and comics</a>.</li>
+<li><strong>Stack volumes of a series:</strong> month images only, when the month has two or more books in one series. See <a href="#stacking-volumes-of-a-series">Stacking volumes of a series</a>.</li>
+</ul>
+<h4 id="stacking-volumes-of-a-series">Stacking volumes of a series</h4>
+<p>When you finish several books of one series in a month, they can take one place among the covers instead of one place each. The month image and My Month in Books&#39; shelf both stack the same way.</p>
+<ul>
+<li><strong>What stacks:</strong> books whose <strong>Series</strong> is the same, ignoring capitals, accents, and spacing (the author isn&#39;t compared). <strong>Stack manga and comics volumes in the same series</strong> (named for what&#39;s there, such as &quot;Stack manga volumes&quot;) is offered when the month has two or more volumes of a manga or comics series, and starts ticked. <strong>Stack other books in the same series</strong>, for novels and everything else, is offered when the month has two or more of them, and starts unticked. Both are remembered.</li>
+<li><strong>How a stack looks:</strong> the cover of the book you finished last is in front, the same size as every other cover, with up to two earlier ones peeking out above and beside it, and the number of books in the stack (&quot;×3&quot;). The stack sits where its highest-rated book would. Under it, the series name and the numbers you read (&quot;Vols. 1–3,&quot; or &quot;Books 1–2&quot; for novels), with a gap shown as a gap (&quot;Vols. 1, 3&quot;).</li>
+<li><strong>Ratings under a stack:</strong> diamonds when every rated book in it has the same rating; otherwise each rating, in series order (&quot;4 · 4.5 · 5&quot;), or the lowest and highest when more than four are rated (&quot;3.5–5&quot;).</li>
+<li><strong>Every book still counts.</strong> The stats line, the average, and every figure count each book. A volume you read twice in the month is in the stack twice, and counted twice, but its number is listed once. The status line under the preview says how many books are in stacks and how many places they take.</li>
+<li><strong>Rank numbers are off</strong> while there&#39;s a stack, since a stack holds books of more than one rank.</li>
+<li>My Year in Books doesn&#39;t stack yet.</li>
 </ul>
 <p><strong>Download PNG</strong>, <strong>Copy image</strong>, or on phones, <strong>Share…</strong>. Images use the largest copy of each cover the host offers: Google Books, Amazon, Goodreads, Open Library, and WordPress (many publishers&#39; sites) links are asked for a bigger size first (directly, or through the Share-image fallback when it&#39;s on), with the link as you pasted it as the fallback. The status line under the preview says how many covers made it in, and how many use a different image than the one you chose. Some image hosts don&#39;t allow their covers to be copied into an image. Those books show title cards, and the optional <strong>Share-image fallback</strong> in Settings can usually fix that.</p>
 <h3 id="image-cards-for-one-book">Image cards for one book</h3>
@@ -570,7 +582,7 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 </tr>
 <tr>
 <td><strong>Standouts</strong> <em>(optional)</em></td>
-<td>As in My Month in Books, with <strong>your pick of the year</strong>, kept for that year only. Instead of how far into a series a book was, the year names its <strong>most-read series</strong>: the series with the most books finished that year (at least three), shown with its latest book&#39;s cover.</td>
+<td>As in My Month in Books, with <strong>your pick of the year</strong>, kept for that year only. Instead of how far into a series a book was, the year names its <strong>most-read series</strong>: the series with the most books finished that year (at least three), shown with its latest book&#39;s cover. Two series tied share the spot, as two books do; three tied are all named, in words without a cover (&quot;4 books each this year&quot;); four or more, and the spot is left out.</td>
 <td>At least two books with page counts, audiobooks with a length, or publication years, or three books in one series</td>
 </tr>
 <tr>
@@ -619,7 +631,7 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 </thead>
 <tbody><tr>
 <td><strong>The shelf</strong></td>
-<td>Every book you finished that month, highest rated first, each with its rating and title. The line under the month gives the number of books and your average rating, noting how many were rated when some weren&#39;t. Continues onto further images when the covers would get too small to recognize.</td>
+<td>Every book you finished that month, highest rated first, each with its rating and title. The line under the month gives the number of books and your average rating, noting how many were rated when some weren&#39;t. Volumes of one series can <a href="#stacking-volumes-of-a-series">stack</a>. Continues onto further images when the covers would get too small to recognize.</td>
 <td>You finished at least one book that month</td>
 </tr>
 <tr>
