@@ -2374,7 +2374,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.21.0"; // see CHANGELOG.md
+  const VERSION = "1.21.1"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -10703,6 +10703,37 @@ th .thsort {
             : ""
         ].filter(Boolean)
       : [];
+  /* k places spread evenly through bs, chosen by book, so stacking changes how a chosen book is drawn and never which
+   books are chosen: the k evenly spaced books, as spread() picks them, each shown as its stack when its series stacks
+   (see stackCells). When two of them fall in one stack, the place it frees goes to the book furthest from those
+   already chosen (the earlier one when two are as far), so there are still k when there are k places to fill. In
+   reading order, each place where its first chosen book is. */
+  function spreadPlaces(bs, k) {
+    const items = stackCells(bs, stackOpts()),
+      placeOf = new Map();
+    items.forEach(x => (x.stack ? x.stack : [x]).forEach(b => placeOf.set(b, x)));
+    const want = Math.min(k, items.length),
+      chosen = []; // book indices
+    const taken = () => new Set(chosen.map(i => placeOf.get(bs[i])));
+    spread(
+      bs.map((_, i) => i),
+      k
+    ).forEach(i => {
+      if (!taken().has(placeOf.get(bs[i]))) chosen.push(i);
+    });
+    while (taken().size < want) {
+      const t = taken();
+      let best = -1,
+        bestD = -1;
+      bs.forEach((b, i) => {
+        if (t.has(placeOf.get(b))) return;
+        const d = Math.min(...chosen.map(c => Math.abs(c - i)));
+        if (d > bestD) [best, bestD] = [i, d];
+      });
+      chosen.push(best);
+    }
+    return chosen.sort((a, b) => a - b).map(i => placeOf.get(bs[i]));
+  }
   /* The images a set can include, for a period and its finished books. */
   function setCards(period, books, label = "") {
     if (period.kind === "month") return monthCards(period, books, label);
@@ -10720,10 +10751,11 @@ th .thsort {
           .map(k => fin.find(b => bookKey(b) === k))
           .filter(Boolean),
         rt1 = fin.filter(b => b.rating != null);
-      // six places: a series that stacks is one of them (see stackCells)
+      // six places: your picks, a series that stacks being one of them (see stackCells); otherwise six books spread
+      // through the year, chosen the same way whether or not stacking is on (see spreadPlaces)
       const covers = fk1.length
         ? stackCells(fk1, stackOpts(), 6)
-        : spread(stackCells(readOrder(rt1.length ? topTier(rt1).books : fin, y), stackOpts()), 6);
+        : spreadPlaces(readOrder(rt1.length ? topTier(rt1).books : fin, y), 6);
       cards.push({
         id: "year",
         name: "The year",

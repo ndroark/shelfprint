@@ -1860,6 +1860,51 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     }
   }
 
+  console.log("\nThe year's six covers don't change with stacking");
+  {
+    const HC2 = ["Title", "Author", "Status", "Start date", "End date", "Rating", "Series", "Series #"];
+    // eighteen five-star books in reading order; "Book 09", "Book 10", and "Book 15" are one series, as are 01 and 04 in the second log
+    const log = series => Array.from({ length: 18 }, (_, i) => {
+      const t = `Book ${String(i + 1).padStart(2, "0")}`, d = `2025-${String(Math.floor(i / 2) + 1).padStart(2, "0")}-${i % 2 ? 20 : 5}`;
+      const sr = series[i];
+      return [t, `Writer${i}, A`, "Finished", d, d, 5, sr ? sr[0] : "", sr ? sr[1] : ""];
+    });
+    const ctxC = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctxC.addInitScript(() => {
+      window.__texts = [];
+      const f = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+    });
+    p = await ctxC.newPage();
+    p.on("pageerror", e => check("no errors on the page", false, e.message));
+    await p.route(/^https?:\/\//, r => r.abort());
+    await p.goto("file://" + HTML);
+    const yearCovers = async () => {
+      await p.evaluate(() => (window.__texts = []));
+      await p.$$eval("#w-list li", ls => [...ls].find(l => l.querySelector(".nm").textContent.trim().startsWith("The year")).querySelector(".nm").click());
+      await shareReady(p);
+      return p.evaluate(() => window.__texts.filter(t => /^Book \d\d$/.test(t) || /^×\d$/.test(t)));
+    };
+    const load = async rows => {
+      await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HC2, ...rows])) });
+      await p.waitForTimeout(700);
+      await month(p, "2025-year");
+      await p.click("#wrap-open"); await shareReady(p);
+    };
+    await load(log({ 8: ["Terra", 1], 9: ["Terra", 2], 14: ["Terra", 3] }));
+    const off = await yearCovers();
+    await p.$eval("#s-stack-o", i => i.click()); await shareReady(p);
+    const on = await yearCovers();
+    const solo = xs => xs.filter(t => /^Book/.test(t) && !["Book 09", "Book 10", "Book 15"].includes(t));
+    check("stacking other series changes no book on The year, only how a series book is drawn", show(solo(off)) === show(["Book 01", "Book 04", "Book 08", "Book 11", "Book 18"]) && show(solo(on)) === show(solo(off)) && off.includes("Book 15") && on.includes("×3"), show(off) + " → " + show(on));
+    await closeShare(p);
+    await load(log({ 0: ["Duo", 1], 3: ["Duo", 2] }));
+    const duo = await yearCovers();
+    check("two chosen books in one stack free a place, which goes to the book furthest from the others", duo.includes("×2") && show(duo.filter(t => /^Book/.test(t) && !["Book 01", "Book 04"].includes(t))) === show(["Book 05", "Book 08", "Book 11", "Book 15", "Book 18"]), show(duo));
+    await p.$eval("#s-stack-o", i => i.click()); await shareReady(p);
+    await ctxC.close();
+  }
+
   console.log("\nBook cards: personal details");
   const HP = ["Title", "Author", "Status", "Start date", "End date", "Rating", "Source", "How I found it", "Recommended by"];
   const ctxPD = await browser.newContext({ viewport: { width: 1280, height: 900 } });
