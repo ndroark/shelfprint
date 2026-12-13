@@ -1246,6 +1246,69 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("a spot three books share is left out, and a series standout needs book 3 or later", so.includes("LONGEST READ") && so.includes("OLDEST BOOK") && !so.includes("NEWEST BOOK") && !so.some(t => /SERIES|Book 2 of/.test(t)), show(so));
   await ctxS.close();
 
+  console.log("\nMy Year in Books: the month's profile, Standouts, and notes");
+  {
+    const HY = ["Title", "Author", "Status", "Genre", "Format", "Form", "Page count", "Audio length", "Publication year", "Original language", "Series", "Series #", "Start date", "End date"];
+    const YR = [
+      ["Y One", "Hale, Ann", "Finished", "Fantasy", "Print", "Prose", 640, "", 2024, "English", "", "", "2025-01-02", "2025-01-10"],
+      ["Y Two", "Sato, Ren", "Finished", "Fantasy", "Audiobook", "Prose", "", 14, 2013, "Japanese", "", "", "2025-02-02", "2025-02-10"],
+      ["Y Three", "Okoro, Bea", "Finished", "Literary", "Ebook", "Prose", 250, "", 2006, "Igbo", "", "", "2025-03-02", "2025-03-10"],
+      ["Y Four", "Lind, Mo", "Finished", "Literary", "Print", "Prose", 410, "", 1994, "Swedish", "", "", "2025-04-02", "2025-04-10"],
+      ["Y Five", "Roe, Sam", "Finished", "Literary", "Print", "Prose", 180, "", 1983, "Korean", "", "", "2025-05-02", "2025-05-10"],
+      ["Y Six", "Poe, Tess", "Finished", "Literary", "Audiobook", "Prose", "", 8, 1975, "Spanish", "", "", "2025-06-02", "2025-06-10"],
+      ["Y Seven", "Park, Min", "Finished", "Literary", "Print", "Prose", 220, "", 1962, "German", "", "", "2025-07-02", "2025-07-10"],
+      ["Y Eight", "Vale, Io", "Finished", "Literary", "Print", "Prose", 300, "", 1951, "English", "", "", "2025-08-02", "2025-08-10"],
+      ["Y Nine", "Ash, Al", "Finished", "Literary", "Print", "Prose", 330, "", 1946, "English", "Long Road", 9, "2025-09-02", "2025-09-10"],
+      ["Moth 1", "Kiri, Jun", "Finished", "Fantasy", "Print", "Manga", 180, "", 2023, "Japanese", "Moth Road", 1, "2025-10-01", "2025-10-02"],
+      ["Moth 2", "Kiri, Jun", "Finished", "Fantasy", "Print", "Manga", 180, "", 2023, "Japanese", "Moth Road", 2, "2025-10-03", "2025-10-04"],
+      ["Moth 3", "Kiri, Jun", "Finished", "Fantasy", "Print", "Manga", 180, "", 2023, "Japanese", "moth road", 3, "2025-10-05", "2025-10-06"]];
+    const ctxY = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctxY.addInitScript(() => {
+      window.__texts = [];
+      const f = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+    });
+    p = await ctxY.newPage();
+    p.on("pageerror", e => check("no errors on the page", false, e.message));
+    await p.route(/^https?:\/\//, r => r.abort());
+    await p.goto("file://" + HTML);
+    await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HY, ...YR])) });
+    await p.waitForTimeout(700);
+    await p.click("#wrap-open"); await shareReady(p);
+    const yList = () => p.$$eval("#w-list li", ls => ls.map(l => ({ name: l.querySelector(".nm").textContent.trim(), on: l.querySelector("input").checked })));
+    const yIdx = async name => (await yList()).findIndex(x => x.name.startsWith(name)); // the name may run on into "2 images"
+    let yl = await yList();
+    const tail = yl.slice(-4);
+    check("the year offers My reading profile, Standouts, and Notes from my reading year, off, before The whole shelf, which comes last", ["My reading profile", "Standouts", "Notes from my reading year", "The whole shelf"].every((t, i) => tail[i].name.startsWith(t)) && tail.slice(0, 3).every(x => !x.on) && tail[3].on, show(yl));
+    const turnOn = async name => { await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").click(), await yIdx(name)); await shareReady(p); };
+    const showY = async name => { await p.evaluate(() => (window.__texts = [])); await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector(".nm").click(), await yIdx(name)); await shareReady(p); return p.evaluate(() => window.__texts.slice()); };
+    await turnOn("My reading profile");
+    let yt = await showY("My reading profile");
+    check("the year's profile has the year's top line", yt.some(t => /^MY 2025 IN BOOKS/.test(t)), show(yt));
+    check("on one image, it shows every format, eight rows of decades before adding the rest together, and every language",
+      ["Print", "Ebook", "Audiobook", "2020s", "2010s", "2000s", "1990s", "1980s", "1970s", "1960s", "Earlier", "ORIGINALLY WRITTEN IN", "English", "Japanese", "Igbo", "Swedish", "Korean", "Spanish", "German"].every(t => yt.includes(t)) && !yt.includes("Other") && !yt.includes("1950s") && !/images/.test((await yList())[await yIdx("My reading profile")].name), show(yt));
+    await turnOn("Standouts");
+    yt = await showY("Standouts");
+    check("the year's Standouts name its most-read series, with its latest book's cover, counting volumes, however the Series is written", yt.includes("MOST-READ SERIES") && yt.includes("Moth Road") && yt.join(" ").includes("3 volumes this year") && yt.includes("Moth 3") && yt.includes("Jun Kiri"), show(yt));
+    check("and not how far into a series a book is", !yt.includes("FURTHEST INTO A SERIES") && !yt.some(t => /Book 9 of/.test(t)), show(yt));
+    await p.selectOption("#w-copts select", { label: "Y Two · Ren Sato" }); await shareReady(p);
+    yt = await showY("Standouts");
+    check("Standouts in the year offers a pick of the year", yt.includes("MY PICK OF THE YEAR") && yt.includes("Y Two") && yt.includes("LONGEST READ"), show(yt));
+    check("kept for the year, apart from any month's", await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("wrapup:wrapped:2025")).opts.ysuper).filter(k => k.startsWith("pick")).join() === "pick:2025"), await p.evaluate(() => localStorage.getItem("wrapup:wrapped:2025")));
+    await turnOn("Notes from my reading year");
+    check("the note box names the year", (await p.$eval("#w-note label", e => e.textContent)) === "Your note for 2025" && /for this year alone/.test(await p.$eval("#w-note", e => e.textContent)), await p.$eval("#w-note", e => e.textContent));
+    await p.fill("#w-note-in", "A year of long listens."); await p.waitForTimeout(500); await shareReady(p);
+    yt = await p.evaluate(() => window.__texts.slice());
+    check("a note adds Notes from my reading year to the set", yt.includes("Notes from my reading year") && yt.some(t => /A year of long listens/.test(t)), show(yt));
+    // a set saved before these images existed, with The whole shelf last: they join before it, switched off
+    await closeShare(p);
+    await p.evaluate(() => localStorage.setItem("wrapup:wrapped:2025", JSON.stringify({ order: ["year", "top", "themes", "months", "matrix", "shelf"], off: [] })));
+    await p.click("#wrap-open"); await shareReady(p);
+    yl = await yList();
+    check("in a set saved with The whole shelf last, new images join before it, off", yl[yl.length - 1].name.startsWith("The whole shelf") && yl.slice(-4, -1).every(x => !x.on), show(yl));
+    await ctxY.close();
+  }
+
   // PNG sizes inside a stored ZIP, read from each file's header
   const zipPngSizes = buf => {
     const out = [];
@@ -1370,7 +1433,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await oneCard("a book with no Freeform thoughts");
   await ctxL.close();
 
-  console.log("\nThe whole shelf shares its books out evenly");
+  console.log("\nThe whole shelf: full images of 48, then the rest");
   const FW = csv([["Title", "Author", "Status", "Start date", "End date"], ...Array.from({ length: 61 }, (_, i) => [`Shelf Book ${i + 1}`, "Hale, Ann", "Finished", "2025-01-01", `2025-${String(1 + (i % 12)).padStart(2, "0")}-10`])]);
   const ctxW = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await ctxW.addInitScript(() => {
@@ -1392,7 +1455,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     if (k) { await p.evaluate(() => (window.__texts = [])); await p.click("#w-next"); await shareReady(p); }
     subs.push((await p.evaluate(() => window.__texts.slice())).find(t => /^Books \d/.test(t)));
   }
-  check("61 books are split 31 and 30, not 60 and 1", show(subs) === show(["Books 1–31 of 61", "Books 32–61 of 61"]), show(subs));
+  check("61 books are 48 on a full image, then 13", show(subs) === show(["Books 1–48 of 61", "Books 49–61 of 61"]), show(subs));
   await ctxW.close();
 
   console.log("\nFilters named on images the way a person would say them");
