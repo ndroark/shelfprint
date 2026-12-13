@@ -11,7 +11,7 @@ My Year in Books' Month by month shows more than the book count, and says when t
 ### Changed
 - **Month by month is three charts on the same months,** each headed with its total: "BOOKS FINISHED · 138," "PAGES READ · 16,267," and "HOURS LISTENED · 736." Pages are the print and ebook books' Page count; hours are at your listening speed, as on The year. A chart is left out when the year has no pages or no audiobooks.
 - **The line under the heading gives the period,** "January 1 to December 31," in place of the busiest month.
-- **The bars are a soft warm grey** rather than the ink of the text, so the charts sit more quietly on the page; the numbers stay in ink.
+- **The bars are narrower,** about a third of each month's width, in the same ink as the numbers, so the charts sit more lightly on the page.
 - **Manga and comics have their own color** in books finished and pages read, with a legend for both. Tick **Count manga and comics with other books** under the list for one color.
 - **A year that isn't over is shown as one.** By the date on your device, the period ends today ("January 1 to December 13"), the month under way is lighter, outlined, and marked "so far," and the months still to come are left empty rather than shown as zero. The year says "I've finished 138 books so far."
 
