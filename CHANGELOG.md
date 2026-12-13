@@ -4,6 +4,19 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.20.0 — 2026-12-13
+
+Volumes of one series stack in My Year in Books and on the year image, as they do for a month. Your sheet and the `SETTINGS` block are unchanged.
+
+### Added
+- **Stacking in the year:** The year's covers, your top reads or picks, genre shelves, The whole shelf, and the year image. The same two choices as the month (manga and comics, and other series), remembered once for both.
+  - **A stack holds only the books on its image.** Top reads stacks just the volumes that made it, and The whole shelf stacks every volume. The year image's top 10 or 20 counts places, so a stack is one of the ten, holding only the volumes ranked ahead of the eleventh place.
+- **The year's most-read series, when three series tie,** shows each as a small stack of its books this year, above their names. Before, it was words alone.
+
+### Changed
+- **A stack puts a cover in front of title cards.** The front is the last finished book whose cover loaded, so a series where only Vol. 1 has a cover shows Vol. 1 in front rather than a title card. A title card is in front only when no book in the stack has a cover. Months and years alike.
+- **"Take 1 place,"** not "1 places," in the status line under the preview.
+
 ## 1.19.0 — 2026-12-13
 
 Volumes of one series can stack on a month's covers. Your sheet and the `SETTINGS` block are unchanged, and My Year in Books' covers are the same as before.
