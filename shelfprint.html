@@ -2374,7 +2374,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.19.0"; // see CHANGELOG.md
+  const VERSION = "1.20.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -5884,11 +5884,12 @@ th .thsort {
   }
   /* ---------- stacks: volumes of one series on a month's covers ----------
    With stacking on, the books of one series (sameSeries) finished in the period take one place in the grid instead
-   of one each: up to three covers, the last finished on top, with a count. The stack sits where its highest-ranked
+   of one each: up to three covers, the last finished with a cover in front (see stackShown), with a count. The stack sits where its highest-ranked
    book would. Series whose books here are all manga or comics stack when opts.comics is on; other series when
    opts.other is. Two entries for one volume (a reread) are both in the stack and both counted, as the book count
    counts them. Nothing else changes: every book is still a book in every figure. */
-  function stackCells(bs, opts = {}) {
+  function stackCells(bs, opts = {}, limit = 0) {
+    if (limit) bs = topPlaces(bs, opts, limit);
     const groups = new Map();
     bs.forEach(b => {
       const k = b.series ? seriesKey(b.series) : "";
@@ -5913,6 +5914,39 @@ th .thsort {
       }
     });
     return out;
+  }
+  /* The books in the first `limit` places of bs, in order, when the books of a series that stacks share one place: a
+   book joins its series' place when it comes before the place after the last, so every book shown is ahead of every
+   book left out. (A top 10 is ten places; a stack in it holds only the volumes that made the cut.) */
+  function topPlaces(bs, opts, limit) {
+    const kinds = new Map(); // series key → whether it stacks, from all of bs
+    bs.forEach(b => {
+      const k = b.series ? seriesKey(b.series) : "";
+      if (k) kinds.set(k, [...(kinds.get(k) || []), b]);
+    });
+    const stacks = k =>
+      k && kinds.get(k).length > 1 && (kinds.get(k).every(b => b.comics) ? opts.comics : opts.other);
+    const placed = new Set(),
+      out = [];
+    for (const b of bs) {
+      const k = b.series ? seriesKey(b.series) : "",
+        key = stacks(k) ? k : b;
+      if (!placed.has(key)) {
+        if (placed.size >= limit) break;
+        placed.add(key);
+      }
+      out.push(b);
+    }
+    return out;
+  }
+  /* The covers a stack draws, back to front: in front, the last finished book whose cover loaded (a title card goes in
+   front only when no book in the stack has a cover); behind it, up to two of the others, the last finished nearest. */
+  function stackShown(s, imgOf) {
+    const v = s.stack,
+      withCover = v.filter(b => imgOf(b)),
+      front = withCover.length ? withCover[withCover.length - 1] : v[v.length - 1],
+      behind = v.filter(b => b !== front).slice(-2);
+    return [...behind, front];
   }
   function makeStack(g, order) {
     // first finished … last finished (on top); without a finish date, in Series # order, then as ranked
@@ -7301,7 +7335,7 @@ th .thsort {
     ctx.fillRect(x, y, w * 0.08, h);
     ctx.restore();
   }
-  /* A stack in a grid of covers: the last finished volume's cover in front, full size, in the book's own place; up to
+  /* A stack in a grid of covers: the last finished volume with a cover in front (see stackShown), full size, in the book's own place; up to
    two earlier ones behind it, up and a little to the right, reaching into the space above it and the gap beside it
    (gap: the space between columns; rowGap: between rows), leaving most of the gap clear so the stack doesn't run
    into its neighbour. A grid with a stack keeps that much room clear above its first row. A light edge along each front cover's top and right sets it apart from the one behind; the covers
@@ -7309,7 +7343,7 @@ th .thsort {
   function stackTile(ctx, s, imgOf, x, y, w, h, gap, rowGap) {
     const dx = Math.min(w * 0.035, gap * 0.3),
       dy = Math.min(w * 0.06, rowGap * 0.45), // the two behind rise no more than 0.9 of the space between rows
-      shown = s.stack.slice(-3),
+      shown = stackShown(s, imgOf),
       rad = [w * 0.02, w * 0.04, w * 0.04, w * 0.02];
     shown.forEach((b, i) => {
       const depth = shown.length - 1 - i,
@@ -7469,10 +7503,11 @@ th .thsort {
       $("#s-pop-opts").prepend(l);
       $("#s-comics").addEventListener("change", drawShare);
     }
-    /* Stacking volumes of a series (a month only, for now): a choice for each kind of series the month has two or more
-     books of. Manga and comics stack unless the reader said not to; other series only when they say to. Remembered. */
+    /* Stacking volumes of a series: a choice for each kind of series the month or year has two or more books of. Manga
+     and comics stack unless the reader said not to; other series only when they say to. Remembered, one choice for
+     months and years. */
     ["#s-stack-cf", "#s-stack-of"].forEach(id => $(id)?.remove());
-    if (VIEW !== "year") {
+    {
       const kinds = { comics: [], other: [] },
         groups = new Map(),
         pref = store.json(KEYS.stack, {});
@@ -7579,11 +7614,10 @@ th .thsort {
     // everything on the image, its counts included, is about the books shown on it
     const leftOut = SHARE.comics && !$("#s-comics").checked ? SHARE.comics : null;
     const all = leftOut ? SHARE.books.filter(b => !b.comics) : SHARE.books,
-      books = lim ? all.slice(0, lim) : all,
-      // the places in the grid: a book, or a stack of one series' books (see stackCells)
-      items = stackCells(books, stackOpts()),
-      stacks = items.filter(x => x.stack),
-      drawn = items.flatMap(x => (x.stack ? x.stack.slice(-3) : [x])); // the covers that are drawn
+      // the places in the grid: a book, or a stack of one series' books (see stackCells); a top 10 is ten places
+      items = stackCells(all, stackOpts(), lim),
+      books = items.flatMap(x => (x.stack ? x.stack : [x])), // the books on the image
+      stacks = items.filter(x => x.stack);
     // a stack holds books of more than one rank, so rank numbers are off while there is one
     $("#s-ranks").disabled = !!stacks.length;
     const showTitles = $("#s-titles").checked,
@@ -7602,8 +7636,11 @@ th .thsort {
     status.textContent = "Gathering covers…";
     await fontsReady("400 96px Newsreader", "italic 400 30px Newsreader");
     if (token !== drawShare.token) return;
-    const imgs = await Promise.all(drawn.map(exportImage)),
-      imgOf = new Map(drawn.map((b, i) => [b, imgs[i]]));
+    // every book's cover is fetched, so a stack can put one with a cover in front (see stackShown)
+    const got = await Promise.all(books.map(exportImage)),
+      imgOf = new Map(books.map((b, i) => [b, got[i]])),
+      drawn = items.flatMap(x => (x.stack ? stackShown(x, b => imgOf.get(b)) : [x])), // the covers that are drawn
+      imgs = drawn.map(b => imgOf.get(b));
     if (token !== drawShare.token) return;
     const ctx = sizeCanvas(cv, W, Hh); // resize (which clears) only once everything is ready to draw
     ctx.fillStyle = th.bg;
@@ -7613,7 +7650,7 @@ th .thsort {
     ctx.fillStyle = th.sec;
     ctx.font = `600 22px ${SANS}`;
     ctx.textBaseline = "alphabetic";
-    spacedText(ctx, SHARE.kicker + (lim && all.length > lim ? ` · TOP ${lim}` : ""), pad, y + 22);
+    spacedText(ctx, SHARE.kicker + (lim && books.length < all.length ? ` · TOP ${lim}` : ""), pad, y + 22);
     const { handle, credit } = shareFooter();
     let mSize = fmt === "square" ? 84 : 100;
     ctx.font = `400 ${mSize}px ${SERIF}`;
@@ -7817,7 +7854,7 @@ th .thsort {
     if (stacks.length) {
       const inS = stacks.reduce((a, x) => a + x.stack.length, 0);
       notes.push(
-        `${inS} books are in ${plural(stacks.length, "stack")}, so ${plural(books.length, "book")} take ${n} places. ${showStats ? `The count still says ${plural(all.length, "book")}.` : "Every book still counts."}`
+        `${inS} books are in ${plural(stacks.length, "stack")}, so ${plural(books.length, "book")} take ${plural(n, "place")}. ${showStats ? `The count still says ${plural(all.length, "book")}.` : "Every book still counts."}`
       );
       if ($("#s-ranks").checked)
         notes.push("Rank numbers are off while volumes are stacked: a stack holds more than one rank.");
@@ -10641,6 +10678,31 @@ th .thsort {
       ]);
     return m;
   }
+  /* A set image's covers as places (see stackCells), shared out over images of `per` places each: the places on image
+   p, the books on it (all of a stack's, for its covers: see stackShown), and the first and last book's number. */
+  function stackPages(bs, per) {
+    const items = stackCells(bs, stackOpts()),
+      on = p => items.slice(p * per, p * per + per),
+      count = xs => xs.reduce((a, x) => a + (x.stack ? x.stack.length : 1), 0);
+    return {
+      items,
+      stacks: items.filter(x => x.stack),
+      on,
+      books: p => on(p).flatMap(x => (x.stack ? x.stack : [x])),
+      from: p => count(items.slice(0, p * per)) + 1,
+      to: p => count(items.slice(0, p * per + per))
+    };
+  }
+  // what a set image's notes say about its stacks, if it has any; ratings: whether the image shows them
+  const stackBasis = (stacks, ratings = false) =>
+    stacks.length
+      ? [
+          `Stacked: ${listAnd(stacks.map(x => `${x.short} (${x.stack.length})`))}. Books in one series take one place, the last finished with a cover in front. Every book still counts.`,
+          ratings
+            ? "Under a stack: its rating when all of its books have the same one; otherwise each rating, in series order, or the lowest and highest when more than four are rated."
+            : ""
+        ].filter(Boolean)
+      : [];
   /* The images a set can include, for a period and its finished books. */
   function setCards(period, books, label = "") {
     if (period.kind === "month") return monthCards(period, books, label);
@@ -10658,9 +10720,10 @@ th .thsort {
           .map(k => fin.find(b => bookKey(b) === k))
           .filter(Boolean),
         rt1 = fin.filter(b => b.rating != null);
+      // six places: a series that stacks is one of them (see stackCells)
       const covers = fk1.length
-        ? fk1.slice(0, 6)
-        : spread(readOrder(rt1.length ? topTier(rt1).books : fin, y), 6);
+        ? stackCells(fk1, stackOpts(), 6)
+        : spread(stackCells(readOrder(rt1.length ? topTier(rt1).books : fin, y), stackOpts()), 6);
       cards.push({
         id: "year",
         name: "The year",
@@ -10675,7 +10738,7 @@ th .thsort {
               ? `Covers: ${plural(covers.length, "book")} from the top reads image, spread through the year.`
               : `Covers: ${plural(covers.length, "book")} spread through the year.`
         ],
-        books: () => covers,
+        books: () => covers.flatMap(x => (x.stack ? x.stack : [x])),
         draw(ctx, th, imgs) {
           let t = mybHeader(ctx, th, `MY YEAR IN BOOKS${tag}`);
           ctx.fillStyle = th.ink;
@@ -10701,7 +10764,19 @@ th .thsort {
             step = k > 1 ? Math.min(w + 24, (MYB_W - 2 * MYB_PAD - w) / (k - 1)) : 0,
             x0 = (MYB_W - (w + step * (k - 1))) / 2;
           covers.forEach((b, i) =>
-            coverTile(ctx, b, imgs.get(b.id), x0 + i * step, MYB_BOTTOM - h - (i % 2 ? 0 : 40), w, h)
+            b.stack
+              ? stackTile(
+                  ctx,
+                  b,
+                  v => imgs.get(v.id),
+                  x0 + i * step,
+                  MYB_BOTTOM - h - (i % 2 ? 0 : 40),
+                  w,
+                  h,
+                  24,
+                  40
+                )
+              : coverTile(ctx, b, imgs.get(b.id), x0 + i * step, MYB_BOTTOM - h - (i % 2 ? 0 : 40), w, h)
           );
         }
       });
@@ -10749,7 +10824,10 @@ th .thsort {
           "Add ratings, or pick books below."
         ];
       }
-      const pages = Math.max(1, Math.ceil(pick.length / per));
+      // a series that stacks takes one place, holding only its books that are here (see stackCells)
+      const sp = stackPages(pick, per),
+        pages = Math.max(1, Math.ceil(sp.items.length / per));
+      basis.push(...stackBasis(sp.stacks));
       cards.push({
         id: "top",
         name: heading,
@@ -10761,15 +10839,15 @@ th .thsort {
         picker: true,
         pickShelf: "",
         pickBooks: fin,
-        books: p => pick.slice(p * per, p * per + per),
+        books: sp.books,
         draw(ctx, th, imgs, p) {
-          const bs = pick.slice(p * per, p * per + per);
+          const bs = sp.on(p);
           const t = mybHeader(
             ctx,
             th,
             kicker,
             setHeading("top", heading, p),
-            pages > 1 ? `${sub}. Books ${p * per + 1}–${p * per + bs.length}` : sub
+            pages > 1 ? `${sub}. Books ${sp.from(p)}–${sp.to(p)}` : sub
           );
           gridCovers(ctx, th, bs, imgs, t, titles);
         }
@@ -10811,7 +10889,9 @@ th .thsort {
           "None of these books have a rating, so the image shows all of them. To feature some, pick them below."
         );
       }
-      const pages = Math.max(1, Math.ceil(pick.length / per));
+      const sp = stackPages(pick, per),
+        pages = Math.max(1, Math.ceil(sp.items.length / per));
+      basis.push(...stackBasis(sp.stacks));
       cards.push({
         id: "g-" + sh.id,
         name: nm,
@@ -10823,9 +10903,9 @@ th .thsort {
         picker: true,
         pickShelf: sh.id,
         pickBooks: bs,
-        books: p => pick.slice(p * per, p * per + per),
+        books: sp.books,
         draw(ctx, th, imgs, p) {
-          const b2 = pick.slice(p * per, p * per + per),
+          const b2 = sp.on(p),
             t = mybHeader(ctx, th, kicker, p ? `${heading}, continued` : heading, sub);
           gridCovers(ctx, th, b2, imgs, t, true);
         }
@@ -11015,8 +11095,10 @@ th .thsort {
       // up to 60 covers fit one image; past that, 48 an image, eight across and six down, so every image but the last
       // is a full grid with no lone book on a row of its own, and the covers are a little larger
       const ro = readOrder(fin, y),
-        per = ro.length <= 60 ? Math.max(1, ro.length) : 48,
-        pages = Math.max(1, Math.ceil(ro.length / per));
+        nI = stackCells(ro, stackOpts()).length, // places: a series that stacks is one (see stackCells)
+        per = nI <= 60 ? Math.max(1, nI) : 48,
+        sp = stackPages(ro, per),
+        pages = Math.max(1, Math.ceil(nI / per));
       cards.push({
         id: "shelf",
         name: "The whole shelf",
@@ -11029,13 +11111,14 @@ th .thsort {
           pages > 1
             ? `Over ${pages} images, 48 covers each in eight columns, with the rest on the last, so covers stay readable.`
             : "",
+          ...stackBasis(sp.stacks),
           "A book without a cover image shows a title card."
         ].filter(Boolean),
-        books: p => ro.slice(p * per, p * per + per),
+        books: sp.books,
         draw(ctx, th, imgs, p) {
-          const bs = ro.slice(p * per, p * per + per),
-            a = p * per + 1,
-            z = p * per + bs.length;
+          const bs = sp.on(p),
+            a = sp.from(p),
+            z = sp.to(p);
           const t = mybHeader(
             ctx,
             th,
@@ -11634,16 +11717,11 @@ th .thsort {
           rated.length
             ? `Average: the mean of the ${plural(rated.length, "rating")} recorded${rated.length < n ? `; ${n - rated.length} ${n - rated.length === 1 ? "book has" : "books have"} none and ${n - rated.length === 1 ? "isn't" : "aren't"} counted` : ""}.`
             : "No ratings recorded, so there's no average.",
-          stacks.length
-            ? `Stacked: ${listAnd(stacks.map(x => `${x.short} (${x.stack.length})`))}. Books in one series take one place, the last finished on top. Every book still counts.`
-            : "",
-          stacks.length
-            ? "Under a stack: its rating when all of its books have the same one; otherwise each rating, in series order, or the lowest and highest when more than four are rated."
-            : "",
+          ...stackBasis(stacks, true),
           pages > 1 ? `Split over ${pages} images, so every cover stays recognizable.` : "",
           "A book without a cover image shows a title card."
         ].filter(Boolean),
-        books: p => onPage(p).flatMap(x => (x.stack ? x.stack.slice(-3) : [x])),
+        books: p => onPage(p).flatMap(x => (x.stack ? x.stack : [x])), // all of a stack's covers: see stackShown
         draw(ctx, th, imgs, p) {
           const bs = onPage(p),
             before = count(items.slice(0, p * per)),
@@ -12270,8 +12348,8 @@ th .thsort {
       /* A year's series standout: the series with the most books finished in the year (sameSeries), at least three, shown
        with the cover of its latest book here and named as the series. How far into a series a book is says little about
        a year, so a year has this instead of "Furthest into a series." Two series with the most share the spot, as two
-       books do. Three are all named, in words without a cover, since one cover would stand for only one of them; four
-       or more, and nothing stands out. */
+       books do. Three are all named, each shown as a small stack of its books, since one cover would stand for only one
+       of them; four or more, and nothing stands out. */
       const mostSeries = () => {
         const g = seriesGroups(fin),
           most = g.length ? g[0][1].length : 0,
@@ -12291,12 +12369,14 @@ th .thsort {
           ties: three ? [...all].sort(byRead).reverse() : [...bs].sort(byRead).reverse(), // the latest book first
           single: true, // one series, whichever of its books has the cover
           noCover: three,
+          // three tied: each series as a small stack of its books this year, whether or not stacking is on
+          stacks: three ? tied.map(([, x]) => makeStack(x, ro)) : null,
           title: () => (three ? names : name),
           byline: () => (three ? "" : seriesAuthors(bs)),
           fact: () => count,
           alsoFact: () => `${three ? names : name}, ${count}`,
           tied: tied.length === 2 ? `Tied with ${tied[1][0]}` : "",
-          basis: `Most-read series: the series with the most books finished this year, at least three, counting books whose Series is the same, ignoring capitals, accents, and spacing. Its latest book's cover is shown. When two series tie, the one begun first this year is shown and the other is named; when three tie, all three are named, without a cover; when four or more do, the spot is left out.`
+          basis: `Most-read series: the series with the most books finished this year, at least three, counting books whose Series is the same, ignoring capitals, accents, and spacing. Its latest book's cover is shown. When two series tie, the one begun first this year is shown and the other is named; when three tie, all three are named, each shown as a small stack of its books this year (the last finished with a cover in front); when four or more do, the spot is left out.`
         };
       };
       const AUTO = [
@@ -12392,6 +12472,7 @@ th .thsort {
               title: x.title ? x.title(b) : "",
               byline: x.byline ? x.byline(b) : "",
               noCover: !!x.noCover,
+              stacks: x.stacks || null,
               fact: x.fact(b),
               sub: x.sub ? x.sub(b) : "",
               others: x.single ? [] : x.ties.filter(t => t !== b),
@@ -12456,9 +12537,7 @@ th .thsort {
           ];
         },
         books: () =>
-          slots()
-            .filter(x => !x.noCover)
-            .map(x => x.b),
+          slots().flatMap(x => (x.stacks ? x.stacks.flatMap(st => st.stack) : x.noCover ? [] : [x.b])),
         draw(ctx, th, imgs) {
           const top0 = mybHeader(
               ctx,
@@ -12540,6 +12619,28 @@ th .thsort {
             ctx.fillStyle = x.key === "pick" ? th.accent : th.sec;
             ctx.font = `600 ${Math.round(18 * Math.max(1, k))}px ${SANS}`;
             spacedText(ctx, x.label, cx, cy + 20, 4);
+            if (x.stacks) {
+              // three small stacks in a row, then the words under them, across the whole cell
+              const ws = words(x),
+                h = ws.reduce((a, w) => a + w.lh + w.after, 0),
+                G = 20,
+                RISE = 18, // room for the covers behind each stack
+                room = top0 + Math.floor(i / cols) * (cellH + GAPY) + cellH - (cy + LBL),
+                sw = Math.min(coverW, (cellW - 2 * G - 10) / 3, (room - RISE - 24 - h) / 1.5),
+                sh = sw * 1.5,
+                sy = cy + LBL + RISE;
+              x.stacks.forEach((st, j) =>
+                stackTile(ctx, st, v => imgs.get(v.id), cx + j * (sw + G), sy, sw, sh, G, RISE / 0.9)
+              );
+              let yy = sy + sh + 24;
+              ws.forEach(w => {
+                ctx.font = w.font;
+                ctx.fillStyle = w.color;
+                ctx.fillText(w.t, cx, yy + w.lh * 0.78, cellW);
+                yy += w.lh + w.after;
+              });
+              return;
+            }
             const ty = cy + LBL,
               ch = coverW * 1.5,
               tx = x.noCover ? cx : cx + textX; // words alone start where the cover would
