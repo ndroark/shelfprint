@@ -1309,17 +1309,18 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await ctxY.close();
   }
 
-  console.log("\nMy Year in Books: Gut vs. rubric for a year");
+  console.log("\nMy Year in Books: Gut vs. rubric, and When gut and rubric disagree");
   {
     const HG = ["Title", "Author", "Status", "Rating", "Character pressure", "Style & Voice", "Conceptual Charge", "Structure & Form", "Affective Afterlife", "Matrix Average", "Start date", "End date"];
     const gb = (t, a, r, avg, i) => [t, a, "Finished", r, avg, avg, avg, avg, avg, avg, `2025-${String(1 + (i % 12)).padStart(2, "0")}-01`, `2025-${String(1 + (i % 12)).padStart(2, "0")}-05`];
-    const logOf = (up, down) => {
+    const logOf = (up, down, extra = []) => {
       const rows = [];
       let i = 0;
       for (let k = 1; k <= up; k++) rows.push(gb(`Above Book ${k}`, "Hale, Ann", 5, 4, i++));
       for (let k = 1; k <= down; k++) rows.push(gb(`Below Book ${k}`, "Sato, Ren", 2, 3, i++));
       for (let k = 1; k <= 6; k++) rows.push(gb(`Even Book ${k}`, "Okoro, Bea", 4, 4, i++));
       rows.push(gb("Near Book", "Lind, Mo", 4, 3.7, i++));
+      extra.forEach(([t, r, avg]) => rows.push(gb(t, "Park, Min", r, avg, i++)));
       return csv([HG, ...rows]);
     };
     const ctxG = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -1328,39 +1329,52 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
       const f = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
     });
-    const gvr = async (up, down) => {
+    const gvr = async (up, down, extra, saved) => {
       const pg = await ctxG.newPage();
       pg.on("pageerror", e => check("no errors on the page", false, e.message));
       await pg.route(/^https?:\/\//, r => r.abort());
       await pg.goto("file://" + HTML);
-      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(logOf(up, down)) });
+      if (saved) await pg.evaluate(v => localStorage.setItem("wrapup:wrapped:2025", v), saved);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(logOf(up, down, extra)) });
       await pg.waitForTimeout(700);
       await pg.click("#wrap-open"); await shareReady(pg);
-      const li = await pg.$$eval("#w-list li", ls => ls.map(l => l.textContent));
-      const k = li.findIndex(t => /Gut vs\. rubric/.test(t));
-      await pg.evaluate(() => (window.__texts = []));
-      await pg.$$eval("#w-list li", (ls, k) => ls[k].querySelector(".nm").click(), k); await shareReady(pg);
-      const one = await pg.evaluate(() => window.__texts.slice());
-      await pg.evaluate(() => (window.__texts = [])); await pg.click("#w-next"); await shareReady(pg);
-      const two = await pg.evaluate(() => window.__texts.slice());
+      const li = await pg.$$eval("#w-list li", ls => ls.map(l => l.querySelector(".nm").textContent.trim()));
+      const shot = async name => {
+        const k = li.findIndex(t => t.startsWith(name));
+        if (k < 0) return [];
+        await pg.evaluate(() => (window.__texts = []));
+        await pg.$$eval("#w-list li", (ls, k) => ls[k].querySelector(".nm").click(), k); await shareReady(pg);
+        return pg.evaluate(() => window.__texts.slice());
+      };
+      const one = await shot("Gut vs. rubric"), two = await shot("When gut and rubric disagree");
       await pg.close();
-      return { li: li[k], one, two };
+      return { li, one, two };
     };
     let g = await gvr(2, 5);
-    check("a year's Gut vs. rubric is two images", /2 images/.test(g.li), g.li);
-    check("the first compares my average rating with the average matrix score across the same books",
-      g.one.includes("ACROSS THE 14 BOOKS WITH BOTH") && g.one.includes("3.4") && g.one.includes("my average rating") && g.one.includes("3.6") && g.one.includes("their average matrix score"), show(g.one));
-    check("and says how many I rated above, the same as, and below their matrix averages, to one decimal, in percentages that add up to 100",
+    const gi = g.li.findIndex(t => t.startsWith("Gut vs. rubric"));
+    check("a year has Gut vs. rubric, then When gut and rubric disagree as its own image in the list", gi > -1 && g.li[gi + 1].startsWith("When gut and rubric disagree"), show(g.li));
+    check("Gut vs. rubric leads with my average rating beside the average rubric score, across the same books",
+      g.one.includes("Across the 14 books with both a rating and every rubric score") && g.one.includes("3.4") && g.one.includes("my average rating") && g.one.includes("3.6") && g.one.includes("average rubric score") && g.one.indexOf("my average rating") < g.one.indexOf("Character pressure"), show(g.one));
+    check("then how many I rated above, the same as, and below their rubric scores, in percentages that add up to 100",
       ["21%", "43%", "36%", "Rated above · 3", "Rated the same · 6", "Rated below · 5"].every(t => g.one.includes(t)), show(g.one));
-    check("the second shows the books rated furthest above and below, with how far",
-      g.two.includes("Gut vs. rubric, continued") && g.two.includes("RATED FURTHEST ABOVE MY MATRIX AVERAGE") && g.two.includes("+1.0") && g.two.includes("RATED FURTHEST BELOW MY MATRIX AVERAGE") && g.two.includes("\u22121.0"), show(g.two));
-    check("two tied books are shown side by side, each with both scores", g.two.includes("Above Book 1") && g.two.includes("Above Book 2") && g.two.filter(t => t === "5 vs. 4").length === 2, show(g.two));
+    check("its scores show one decimal, and its labels are in capitals throughout", g.one.includes("Highest rubric score, 4.0: 8 books") && g.one.includes("AVERAGE RUBRIC SCORES · 14 BOOKS"), show(g.one));
+    check("When gut and rubric disagree shows the books furthest above and below, with how far",
+      g.two.includes("When gut and rubric disagree") && g.two.includes("GUT ABOVE RUBRIC") && g.two.includes("+1.0") && g.two.includes("GUT BELOW RUBRIC") && g.two.includes("\u22121.0"), show(g.two));
+    check("two tied books are shown side by side, each with both scores to one decimal", g.two.includes("Above Book 1") && g.two.includes("Above Book 2") && g.two.filter(t => t === "5.0 vs. 4.0").length === 2, show(g.two));
     check("five tied books are a row of covers, counted", g.two.some(t => /^5 books tied, each 1\.0 below/.test(t)), show(g.two));
+    g = await gvr(0, 0, [["Close Call", 4, 3.96], ["Far Off", 5, 3.96], ["Not Quite", 5, 4.04]]);
+    check("“the same” is exact: a 4 against 3.96 is rated above, not the same, though both show as 4.0", g.one.includes("Rated above · 4") && g.one.includes("Rated the same · 6"), show(g.one));
+    check("a tie is exact: 1.04 and 0.96 off both show as 1.0, but only the further one is shown", g.two.includes("Far Off") && !g.two.includes("Not Quite") && g.two.includes("My rating: 5.0") && g.two.includes("Rubric score: 4.0"), show(g.two));
     g = await gvr(8, 3);
-    check("eight tied books are counted in words", g.two.join(" ").includes("8 books tied, each rated 1.0 above its matrix average."), show(g.two));
+    check("eight tied books are counted in words", g.two.join(" ").includes("8 books tied, each rated 1.0 above its rubric score."), show(g.two));
     g = await gvr(1, 0);
-    check("one book is shown large with my rating and its matrix average", g.two.includes("My rating: 5") && g.two.includes("Matrix average: 4") && g.two.includes("Ann Hale"), show(g.two));
-    check("a side with no book half a point off says so", g.two.join(" ").includes("No book was rated half a point or more below its matrix average."), show(g.two));
+    check("one book is shown large with my rating and its rubric score", g.two.includes("My rating: 5.0") && g.two.includes("Rubric score: 4.0") && g.two.includes("Ann Hale"), show(g.two));
+    check("a side with no book half a point off says so", g.two.join(" ").includes("No book was rated half a point or more below its rubric score."), show(g.two));
+    g = await gvr(0, 0);
+    check("with no book half a point off either way, When gut and rubric disagree isn't offered", !g.two.length || !g.two.includes("GUT ABOVE RUBRIC"), show(g.two));
+    g = await gvr(2, 5, [], JSON.stringify({ order: ["year", "top", "matrix", "themes", "months", "shelf"], off: [] }));
+    const gm = g.li.findIndex(t => t.startsWith("Gut vs. rubric"));
+    check("in a saved list, When gut and rubric disagree joins right after Gut vs. rubric", g.li[gm + 1].startsWith("When gut and rubric disagree"), show(g.li));
     await ctxG.close();
   }
 
