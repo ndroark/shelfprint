@@ -10205,7 +10205,10 @@ th .thsort {
       y += 18 + s * 0.95;
     }
     if (sub) {
-      ctx.font = `400 28px ${SANS}`;
+      // the subtitle, whole on one line: a little smaller type before anything is cut (28 px, down to 24)
+      let ss = 28;
+      ctx.font = `400 ${ss}px ${SANS}`;
+      while (ctx.measureText(sub).width > MYB_W - 2 * MYB_PAD && ss > 24) ctx.font = `400 ${--ss}px ${SANS}`;
       ctx.fillStyle = th.sec;
       ctx.fillText(fitText(ctx, sub, MYB_W - 2 * MYB_PAD), MYB_PAD, y + 46);
       y += 46;
@@ -10984,8 +10987,8 @@ th .thsort {
       MINUS = "−",
       f1 = v => (Math.round(v * 10) / 10).toFixed(1), // every score to one decimal: "4.0"
       signed = d => `${d > 0 ? "+" : MINUS}${f1(Math.abs(d))}`,
-      // the reader's own matrix columns, counted in words for someone who doesn't know the rubric: "five categories"
-      cats = `${["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][DIMS.length] || DIMS.length} ${DIMS.length === 1 ? "category" : "categories"}`,
+      // the reader's own matrix columns, counted in words: "five scoring criteria"
+      cats = `${["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][DIMS.length] || DIMS.length} scoring ${DIMS.length === 1 ? "criterion" : "criteria"}`,
       n = gaps.length,
       higher = gaps.filter(x => x.d > EPS).length,
       lower = gaps.filter(x => x.d < -EPS).length,
@@ -11024,10 +11027,10 @@ th .thsort {
       topLine = !mb.length
         ? ""
         : topA.length === 1
-          ? `Highest category average: ${topA[0].short}, ${f1(maxA)}`
+          ? `Highest rubric score: ${topA[0].short}, ${f1(maxA)}`
           : topA.length <= 3
-            ? `Highest category average, ${f1(maxA)}: ${listAnd(topA.map(b => b.short))}`
-            : `Highest category average, ${f1(maxA)}: ${plural(topA.length, "book")}`;
+            ? `Highest rubric score, ${f1(maxA)}: ${listAnd(topA.map(b => b.short))}`
+            : `Highest rubric score, ${f1(maxA)}: ${plural(topA.length, "book")}`;
     const shownOf = g => (g && g.ties.length <= 6 ? g.ties.map(x => x.b) : []);
     const why = `Needs at least ${["", "one", "two", "three", "four", "five"][min] || min} finished ${min === 1 ? "book" : "books"} with every matrix score filled in.`;
     const sideBasis = (g, word) =>
@@ -11044,7 +11047,7 @@ th .thsort {
         ctx.font = `italic 400 32px ${SERIF}`;
         wrapLines(
           ctx,
-          `No book's overall rating was half a point or more ${word} its category average.`,
+          `No book's overall rating was half a point or more ${word} its rubric score.`,
           w,
           2
         ).forEach((l, i) => ctx.fillText(l, x, y + 90 + i * 42));
@@ -11059,7 +11062,7 @@ th .thsort {
         k = t.length,
         cy = y + 58,
         ch = h - 58,
-        scores = b => `Rating ${f1(b.rating)} · categories ${f1(b.avg)}`;
+        scores = b => `Rating ${f1(b.rating)} · Rubric ${f1(b.avg)}`;
       if (k === 1) {
         const b = t[0].b,
           cw = Math.min(200, ch / 1.5),
@@ -11079,7 +11082,7 @@ th .thsort {
         ctx.fillStyle = th.ink;
         ctx.font = `400 32px ${SERIF}`;
         ctx.fillText(`My rating: ${f1(b.rating)}`, tx, ty);
-        ctx.fillText(`Category average: ${f1(b.avg)}`, tx, ty + 44);
+        ctx.fillText(`Rubric score: ${f1(b.avg)}`, tx, ty + 44);
         return;
       }
       if (k <= 3) {
@@ -11121,7 +11124,7 @@ th .thsort {
       ctx.font = `italic 400 34px ${SERIF}`;
       wrapLines(
         ctx,
-        `${k} books tied, each rated ${f1(Math.abs(g.d))} ${word} its category average.`,
+        `${k} books tied, each rated ${f1(Math.abs(g.d))} ${word} its rubric score.`,
         w,
         3
       ).forEach((l, i) => ctx.fillText(l, x, cy + 40 + i * 44));
@@ -11138,7 +11141,7 @@ th .thsort {
         compare
           ? `My rating and the rubric: the ${plural(n, "book")} with both a Rating and every matrix score, so both averages are of the same books. Rated above, the same, or below compares each Rating with its Matrix Average exactly, as recorded (or as calculated from the scores when the column is empty); nothing is rounded first. Percentages are whole numbers that add up to 100.`
           : "My rating and the rubric: fewer than two books have both a Rating and every matrix score, so they aren't compared.",
-        `My ${cats}: the ${plural(DIMS.length, "matrix column")} left of Matrix Average, each averaged over the ${plural(mb.length, "book")} that have every score. A book's category average is its Matrix Average.`,
+        `My ${cats}: the ${plural(DIMS.length, "matrix column")} left of Matrix Average, each averaged over the ${plural(mb.length, "book")} that have every score. A book's rubric score is its Matrix Average.`,
         `${topLine}. Books whose scores round to the same number are listed together.`
       ],
       books: () => [],
@@ -11150,15 +11153,15 @@ th .thsort {
           kicker,
           setHeading(id, "Gut vs. rubric"),
           compare
-            ? `My overall rating vs. my ${cats.replace(/categor(y|ies)$/, m => (m === "category" ? "category score" : "category scores"))}, for ${plural(n, "book")}`
+            ? `Comparing my overall ratings with my ${cats} across ${plural(n, "book")}`
             : `My ${cats}, averaged across ${plural(mb.length, "book")}`
         );
         if (compare) {
           // the two averages, side by side, then the split as one bar, each part named under it with its count
           const col = aw / 2;
           [
-            [f1(gut), "my overall rating, on average"],
-            [f1(rub), "my category average"]
+            [f1(gut), "Average overall rating"],
+            [f1(rub), "Average rubric score"]
           ].forEach(([v, l], i) => {
             ctx.fillStyle = th.ink;
             ctx.font = `400 84px ${SERIF}`;
@@ -11263,7 +11266,7 @@ th .thsort {
             th,
             kicker,
             setHeading("gutgap", "When gut and rubric disagree"),
-            "Where my overall rating and my category scores differed most"
+            "Where my overall ratings and rubric scores differed most"
           ),
           half = (MYB_BOTTOM - 16 - top - 62) / 2;
         drawSide(ctx, th, imgs, up, "above", MYB_PAD, top, aw, half);

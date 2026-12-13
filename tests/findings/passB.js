@@ -291,7 +291,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     // side, each with both scores
     const gs = (await images(p)).filter(x => /gut/i.test(x.pos)),
       g = gs.find(x => x.texts.includes("Zebra Road")) || gs[0];
-    bug("B-10", "the image features Zebra Road (5 vs. 4) without naming Apple Lane (4 vs. 3), which ties", !(g && g.texts.includes("Zebra Road") && g.texts.includes("Apple Lane") && g.texts.includes("Rating 5.0 · categories 4.0") && g.texts.includes("Rating 4.0 · categories 3.0")), show(g?.texts));
+    bug("B-10", "the image features Zebra Road (5 vs. 4) without naming Apple Lane (4 vs. 3), which ties", !(g && g.texts.includes("Zebra Road") && g.texts.includes("Apple Lane") && g.texts.includes("Rating 5.0 · Rubric 4.0") && g.texts.includes("Rating 4.0 · Rubric 3.0")), show(g?.texts));
     await p.context().close();
   }
 
