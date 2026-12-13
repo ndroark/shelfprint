@@ -2374,7 +2374,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.20.0"; // see CHANGELOG.md
+  const VERSION = "1.21.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -10745,7 +10745,14 @@ th .thsort {
           ctx.font = `400 230px ${SERIF}`;
           ctx.fillText(String(y), MYB_PAD - 10, t + 190);
           ctx.font = `400 64px ${SERIF}`;
-          ctx.fillText(`I finished ${plural(n, "book")}`, MYB_PAD - 2, t + 278);
+          // in a year that isn't over (by this device's clock), the count so far
+          ctx.fillText(
+            y === new Date().getFullYear()
+              ? `I've finished ${plural(n, "book")} so far`
+              : `I finished ${plural(n, "book")}`,
+            MYB_PAD - 2,
+            t + 278
+          );
           const colW = (MYB_W - 2 * MYB_PAD) / 2;
           m.slice(0, 4).forEach((x, i) => {
             const cx = MYB_PAD + (i % 2) * colW,
@@ -11024,61 +11031,194 @@ th .thsort {
         }
       });
     }
-    /* 4. Month by month */
+    /* 4. Month by month: books finished, pages read, and hours listened, on the same twelve months, each headed with
+     its total. Manga and comics are shown apart unless the reader counts them with other books. In a year that isn't
+     over (by the reader's own clock), the month under way is marked "so far" and the months after it are left empty. */
     {
-      const counts = MONTHS.map((_, i) => fin.filter(b => b.month === i).length),
+      const id = "months",
+        TOGETHER = "together", // the option: count manga and comics with other books
+        now = new Date(),
+        under = y === now.getFullYear(), // the year is under way
+        cur = under ? now.getMonth() : 11, // the last month shown
+        upTo = under ? now.getDate() : 31,
+        inM = MONTHS.map((_, i) => fin.filter(b => b.month === i)),
+        counts = inM.map(bs => bs.length),
         active = counts.filter(Boolean).length,
-        nm = fin.filter(b => b.month == null).length;
-      const avg = n / 12,
-        max = Math.max(...counts),
-        busiest = counts.filter(c => c === max).length === 1 && max >= avg + 2 ? counts.indexOf(max) : -1;
-      const basis = [
-        "Each book counts in its Month read, or in the month of its End date when Month read is blank.",
-        `Counts: ${MONTHS_SHORT.map((m, i) => `${m} ${counts[i]}`).join(", ")}.`,
-        `A busiest month is named only when one month has at least two more books than the monthly average (${fmt1(avg)}).${busiest < 0 ? " No month does this year." : ""}`
-      ];
-      if (nm)
-        basis.push(
-          `${plural(nm, "book")} ${nm === 1 ? "has" : "have"} a year but no month and ${nm === 1 ? "isn't" : "aren't"} in the chart.`
-        );
+        nm = fin.filter(b => b.month == null).length,
+        anyComics = fin.some(b => b.comics),
+        paged = b => b.kind !== "audio" && b.pages, // as setMetrics counts pages
+        pages = inM.map(bs => bs.filter(paged).reduce((a, b) => a + b.pages, 0)),
+        hours = inM.map(bs => bs.filter(b => b.audio).reduce((a, b) => a + b.listenHrs, 0)),
+        sum = a => a.reduce((x, v) => x + v, 0),
+        period = `January 1 to ${MONTHS[cur]} ${upTo}`;
+      const split = () => anyComics && !setState()?.cardOpts?.[id]?.[TOGETHER];
       cards.push({
-        id: "months",
+        id,
         name: "Month by month",
         heading: "Month by month",
         ok: n >= 6 && active >= 3,
         why: "Needs at least six books spread over three or more months.",
-        basis,
+        optionsTitle: "Month by month",
+        get options() {
+          return anyComics ? [{ key: TOGETHER, label: "Count manga and comics with other books" }] : [];
+        },
+        get basis() {
+          return [
+            "Each book counts in its Month read, or in the month of its End date when Month read is blank.",
+            `Books finished: ${MONTHS_SHORT.map((m, i) => `${m} ${counts[i]}`).join(", ")}.`,
+            sum(pages)
+              ? "Pages read: Page count added up for the print and ebook books finished each month."
+              : "",
+            sum(hours)
+              ? "Hours listened: Audio length divided by Listening speed, added up for the audiobooks finished each month."
+              : "",
+            split()
+              ? "Manga and comics are shown in their own color, in books finished and in pages read. Tick the box under the list to count them with other books."
+              : "",
+            under
+              ? `${MONTHS[cur]} isn't over (it's ${MONTHS[cur]} ${upTo} on this device), so it's marked "so far", and the months after it are left empty.`
+              : "",
+            nm
+              ? `${plural(nm, "book")} ${nm === 1 ? "has" : "have"} a year but no month and ${nm === 1 ? "isn't" : "aren't"} in the chart.`
+              : ""
+          ].filter(Boolean);
+        },
         books: () => [],
         draw(ctx, th) {
-          const t = mybHeader(
-            ctx,
-            th,
-            kicker,
-            setHeading("months", "Month by month"),
-            busiest > -1
-              ? `Most in ${MONTHS[busiest]}: ${plural(max, "book")}`
-              : `${plural(n, "book")} across ${active} months`
-          );
-          const base = MYB_BOTTOM - 50,
-            top = t + 60,
+          const two = split(),
+            t = mybHeader(ctx, th, kicker, setHeading(id, "Month by month"), period),
             gw = MYB_W - 2 * MYB_PAD,
-            bw = (gw / 12) * 0.62;
-          ctx.fillStyle = th.rule;
-          ctx.fillRect(MYB_PAD, base, gw, 2);
-          counts.forEach((c, i) => {
-            const x = MYB_PAD + (i * gw) / 12 + (gw / 12 - bw) / 2,
-              h = max ? ((base - top) * c) / max : 0;
-            ctx.fillStyle = i === busiest ? th.accent : th.ink;
-            if (c) ctx.fillRect(x, base - h, bw, h);
-            ctx.textAlign = "center";
-            ctx.fillStyle = c ? th.ink : th.sec;
-            ctx.font = `400 30px ${SERIF}`;
-            ctx.fillText(String(c), x + bw / 2, base - h - 14);
+            slot = gw / 12,
+            bw = slot * 0.62,
+            xOf = i => MYB_PAD + i * slot + (slot - bw) / 2,
+            hrsText = h => (h > 0 && h < 1 ? "<1" : String(Math.round(h)));
+          let y = t + 44;
+          if (two) {
+            // the legend, for every chart below it
+            ctx.font = `400 22px ${SANS}`;
+            let x = MYB_PAD;
+            [
+              ["Prose and other books", th.ink],
+              ["Manga and comics", th.accent]
+            ].forEach(([l, c]) => {
+              ctx.fillStyle = c;
+              rrect(ctx, x, y - 17, 18, 18, [3, 3, 3, 3]);
+              ctx.fill();
+              ctx.fillStyle = th.sec;
+              ctx.fillText(l, x + 28, y);
+              x += 28 + ctx.measureText(l).width + 36;
+            });
+            y += 34;
+          }
+          // the rows that have something to show: books always; pages and hours when the year has them
+          const rows = [
+            {
+              head: `BOOKS FINISHED · ${n}`,
+              total: counts,
+              parts: two
+                ? [
+                    inM.map(bs => bs.filter(b => !b.comics).length),
+                    inM.map(bs => bs.filter(b => b.comics).length)
+                  ]
+                : [counts],
+              text: String,
+              font: `400 30px ${SERIF}`,
+              size: 30
+            },
+            sum(pages) && {
+              head: `PAGES READ · ${sum(pages).toLocaleString()}`,
+              total: pages,
+              parts: two
+                ? [
+                    inM.map(bs => bs.filter(b => paged(b) && !b.comics).reduce((a, b) => a + b.pages, 0)),
+                    inM.map(bs => bs.filter(b => paged(b) && b.comics).reduce((a, b) => a + b.pages, 0))
+                  ]
+                : [pages],
+              text: v => v.toLocaleString(),
+              font: `400 22px ${SANS}`,
+              size: 22
+            },
+            sum(hours) && {
+              head: `HOURS LISTENED · ${hrsText(sum(hours))}`,
+              total: hours,
+              parts: [hours],
+              text: hrsText,
+              font: `400 22px ${SANS}`,
+              size: 22
+            }
+          ].filter(Boolean);
+          // books get the most height; the others share what's left equally, after the month names at the bottom
+          const HEAD = 24,
+            GAP = 26,
+            labelsH = under ? 70 : 44,
+            fixed = rows.reduce((a, r, k) => a + (k ? GAP : 0) + HEAD + r.size + 22, 0),
+            room = MYB_BOTTOM - labelsH - y - fixed,
+            small = rows.length > 1 ? Math.min(150, Math.round(room * 0.22)) : 0,
+            big = room - small * (rows.length - 1);
+          rows.forEach((r, k) => {
+            if (k) y += GAP;
             ctx.fillStyle = th.sec;
-            ctx.font = `600 22px ${SANS}`;
-            ctx.fillText(MONTHS_SHORT[i], x + bw / 2, base + 38);
-            ctx.textAlign = "left";
+            ctx.font = `600 19px ${SANS}`;
+            spacedText(ctx, r.head, MYB_PAD, y + 19, 3);
+            y += HEAD + r.size + 22;
+            const h = k ? small : big,
+              base = y + h,
+              max = Math.max(...r.total),
+              scale = max ? h / max : 0;
+            ctx.fillStyle = th.rule;
+            ctx.fillRect(MYB_PAD, base, gw, 2);
+            r.total.forEach((tot, i) => {
+              const partial = under && i === cur;
+              if (under && i > cur && !tot) return; // a month still to come: nothing to show
+              const x = xOf(i);
+              let top = base;
+              ctx.globalAlpha = partial ? 0.38 : 1;
+              r.parts.forEach((vals, j) => {
+                const ph = vals[i] * scale;
+                if (!ph) return;
+                top -= ph;
+                ctx.fillStyle = j ? th.accent : th.ink;
+                ctx.fillRect(x, top, bw, ph);
+              });
+              ctx.globalAlpha = 1;
+              if (partial && tot) {
+                // the month under way: a dashed outline along its top and sides
+                ctx.save();
+                ctx.strokeStyle = th.sec;
+                ctx.lineWidth = 2;
+                ctx.setLineDash([6, 5]);
+                ctx.beginPath();
+                ctx.moveTo(x + 1, base);
+                ctx.lineTo(x + 1, top + 1);
+                ctx.lineTo(x + bw - 1, top + 1);
+                ctx.lineTo(x + bw - 1, base);
+                ctx.stroke();
+                ctx.restore();
+              }
+              ctx.textAlign = "center";
+              ctx.font = r.font;
+              ctx.fillStyle = k || partial ? th.sec : th.ink;
+              ctx.fillText(r.text(tot), x + bw / 2, top - 12);
+              ctx.textAlign = "left";
+            });
+            y = base;
           });
+          // the months, once, under the last chart
+          ctx.textAlign = "center";
+          MONTHS_SHORT.forEach((m, i) => {
+            const x = xOf(i) + bw / 2;
+            ctx.font = `600 22px ${SANS}`;
+            ctx.fillStyle = under && i > cur ? th.faint || th.sec : th.sec;
+            if (under && i > cur) ctx.globalAlpha = 0.6;
+            ctx.fillText(m.toUpperCase(), x, y + 38);
+            ctx.globalAlpha = 1;
+            if (under && i === cur) {
+              ctx.font = `italic 400 18px ${SANS}`;
+              ctx.fillStyle = th.sec;
+              ctx.fillText("so far", x, y + 62);
+            }
+          });
+          ctx.textAlign = "left";
         }
       });
     }
