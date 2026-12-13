@@ -1353,23 +1353,23 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     let g = await gvr(2, 5);
     const gi = g.li.findIndex(t => t.startsWith("Gut vs. rubric"));
     check("a year has Gut vs. rubric, then When gut and rubric disagree as its own image in the list", gi > -1 && g.li[gi + 1].startsWith("When gut and rubric disagree"), show(g.li));
-    check("Gut vs. rubric leads with my average rating beside the average rubric score, across the same books",
-      g.one.includes("Across the 14 books with both a rating and every rubric score") && g.one.includes("3.4") && g.one.includes("my average rating") && g.one.includes("3.6") && g.one.includes("average rubric score") && g.one.indexOf("my average rating") < g.one.indexOf("Character pressure"), show(g.one));
-    check("then how many I rated above, the same as, and below their rubric scores, in percentages that add up to 100",
-      ["21%", "43%", "36%", "Rated above · 3", "Rated the same · 6", "Rated below · 5"].every(t => g.one.includes(t)), show(g.one));
-    check("its scores show one decimal, and its labels are in capitals throughout", g.one.includes("Highest rubric score, 4.0: 8 books") && g.one.includes("AVERAGE RUBRIC SCORES · 14 BOOKS"), show(g.one));
+    check("Gut vs. rubric leads with my overall rating beside my category average, across the same books, out of 5",
+      g.one.includes("My overall rating vs. my five category scores, for 14 books") && g.one.includes("3.4") && g.one.includes("out of 5") && g.one.includes("my overall rating, on average") && g.one.includes("3.6") && g.one.includes("my category average") && g.one.indexOf("my category average") < g.one.indexOf("Character pressure"), show(g.one));
+    check("then how often my rating was higher, the same, or lower, in percentages that add up to 100",
+      ["21%", "43%", "36%", "Rating higher · 3", "The same · 6", "Rating lower · 5"].every(t => g.one.includes(t)), show(g.one));
+    check("its scores show one decimal, and its categories are named as mine", g.one.includes("Highest category average, 4.0: 8 books") && g.one.includes("MY FIVE CATEGORIES"), show(g.one));
     check("When gut and rubric disagree shows the books furthest above and below, with how far",
-      g.two.includes("When gut and rubric disagree") && g.two.includes("GUT ABOVE RUBRIC") && g.two.includes("+1.0") && g.two.includes("GUT BELOW RUBRIC") && g.two.includes("\u22121.0"), show(g.two));
-    check("two tied books are shown side by side, each with both scores to one decimal", g.two.includes("Above Book 1") && g.two.includes("Above Book 2") && g.two.filter(t => t === "5.0 vs. 4.0").length === 2, show(g.two));
+      g.two.includes("When gut and rubric disagree") && g.two.includes("Where my overall rating and my category scores differed most") && g.two.includes("GUT ABOVE RUBRIC") && g.two.includes("+1.0") && g.two.includes("GUT BELOW RUBRIC") && g.two.includes("\u22121.0"), show(g.two));
+    check("two tied books are shown side by side, each with both scores, labeled, to one decimal", g.two.includes("Above Book 1") && g.two.includes("Above Book 2") && g.two.filter(t => t === "Rating 5.0 · categories 4.0").length === 2, show(g.two));
     check("five tied books are a row of covers, counted", g.two.some(t => /^5 books tied, each 1\.0 below/.test(t)), show(g.two));
     g = await gvr(0, 0, [["Close Call", 4, 3.96], ["Far Off", 5, 3.96], ["Not Quite", 5, 4.04]]);
-    check("“the same” is exact: a 4 against 3.96 is rated above, not the same, though both show as 4.0", g.one.includes("Rated above · 4") && g.one.includes("Rated the same · 6"), show(g.one));
-    check("a tie is exact: 1.04 and 0.96 off both show as 1.0, but only the further one is shown", g.two.includes("Far Off") && !g.two.includes("Not Quite") && g.two.includes("My rating: 5.0") && g.two.includes("Rubric score: 4.0"), show(g.two));
+    check("“the same” is exact: a 4 against 3.96 is rated above, not the same, though both show as 4.0", g.one.includes("Rating higher · 4") && g.one.includes("The same · 6"), show(g.one));
+    check("a tie is exact: 1.04 and 0.96 off both show as 1.0, but only the further one is shown", g.two.includes("Far Off") && !g.two.includes("Not Quite") && g.two.includes("My rating: 5.0") && g.two.includes("Category average: 4.0"), show(g.two));
     g = await gvr(8, 3);
-    check("eight tied books are counted in words", g.two.join(" ").includes("8 books tied, each rated 1.0 above its rubric score."), show(g.two));
+    check("eight tied books are counted in words", g.two.join(" ").includes("8 books tied, each rated 1.0 above its category average."), show(g.two));
     g = await gvr(1, 0);
-    check("one book is shown large with my rating and its rubric score", g.two.includes("My rating: 5.0") && g.two.includes("Rubric score: 4.0") && g.two.includes("Ann Hale"), show(g.two));
-    check("a side with no book half a point off says so", g.two.join(" ").includes("No book was rated half a point or more below its rubric score."), show(g.two));
+    check("one book is shown large with my rating and its category average", g.two.includes("My rating: 5.0") && g.two.includes("Category average: 4.0") && g.two.includes("Ann Hale"), show(g.two));
+    check("a side with no book half a point off says so", g.two.join(" ").includes("No book's overall rating was half a point or more below its category average."), show(g.two));
     g = await gvr(0, 0);
     check("with no book half a point off either way, When gut and rubric disagree isn't offered", !g.two.length || !g.two.includes("GUT ABOVE RUBRIC"), show(g.two));
     g = await gvr(2, 5, [], JSON.stringify({ order: ["year", "top", "matrix", "themes", "months", "shelf"], off: [] }));

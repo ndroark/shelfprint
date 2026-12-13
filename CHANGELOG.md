@@ -9,12 +9,12 @@ Shelfprint uses [semantic versioning](https://semver.org): the middle number goe
 My Year in Books' Gut vs. rubric says more about a year than a month can, over two images. Your sheet and the `SETTINGS` block are unchanged, and My Month in Books' Gut vs. rubric is the same as before.
 
 ### Changed
-- **Gut vs. rubric for a year leads with the comparison its title promises.** Across the books with both a rating and every matrix score, it sets **your average rating beside their average rubric score**, and shows **what share you rated above, the same as, or below** their rubric scores. "The same" is exact: a rating of 4 against a Matrix Average of 3.96 is rated above, though both show as 4.0. Percentages are whole numbers that add up to 100. Your average score in each matrix column and the highest rubric score follow.
-- **Scores on both images show one decimal:** "4.0 vs. 3.5," not "4 vs. 3.5."
+- **Gut vs. rubric for a year leads with the comparison its title promises,** in words someone who doesn't use Shelfprint can follow. "My overall rating vs. my five category scores" (counted from your own matrix columns) sets **your average rating, out of 5, beside your category average**, across the books with both, and shows **how often your rating was higher, the same, or lower**. "The same" is exact: a rating of 4 against a Matrix Average of 3.96 counts as higher, though both show as 4.0. Percentages are whole numbers that add up to 100. "My five categories," your average in each, and the highest category average follow.
+- **Scores on both images show one decimal,** and say which is which: "Rating 4.0 · categories 3.5."
 
 ### Added
-- **When gut and rubric disagree,** a new image in My Year in Books, right after Gut vs. rubric. It shows the books you rated furthest **above** their rubric scores ("Gut above rubric") and furthest **below** ("Gut below rubric"), each with how far ("+0.8," "−0.7"), when a book is half a point or more off. Before, the year showed only one side, on the Gut vs. rubric image.
-  - **Ties are shown, not hidden.** Books exactly the same distance off are all shown: one large with its title and both scores; two or three side by side; four to six as a row of small covers; seven or more counted ("8 books tied, each rated 1.0 above its rubric score"). Before, three or more tied books meant none was shown.
+- **When gut and rubric disagree,** a new image in My Year in Books, right after Gut vs. rubric. "Where my overall rating and my category scores differed most": the books rated furthest **above** their category averages ("Gut above rubric") and furthest **below** ("Gut below rubric"), each with how far ("+0.8," "−0.7"), when a book is half a point or more off. Before, the year showed only one side, on the Gut vs. rubric image.
+  - **Ties are shown, not hidden.** Books exactly the same distance off are all shown: one large with its title and both scores; two or three side by side; four to six as a row of small covers; seven or more counted ("8 books tied, each rated 1.0 above its category average"). Before, three or more tied books meant none was shown.
   - In a set you've saved, it joins right after Gut vs. rubric. It isn't offered when no book is half a point or more off.
 
 ## 1.17.0 — 2026-12-12
