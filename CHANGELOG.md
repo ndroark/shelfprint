@@ -4,6 +4,11 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.21.1 — 2026-12-13
+
+### Fixed
+- **Stacking no longer changes which books are on The year.** Its six covers (without picks of your own) are six books spread evenly through your top reads, chosen as if nothing stacked; a chosen book in a stacked series is then drawn as that series' stack. Before, stacking made the list shorter first, so ticking **Stack other books in the same series** could swap one cover for its neighbor (*The Empress of Salt and Fortune* for *11/22/63*). When two chosen books fall in one stack, the freed place goes to the book furthest from the others, so there are still six.
+
 ## 1.21.0 — 2026-12-13
 
 My Year in Books' Month by month shows more than the book count, and says when the year isn't over. Your sheet and the `SETTINGS` block are unchanged.
