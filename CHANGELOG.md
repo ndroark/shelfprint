@@ -4,6 +4,17 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.21.0 — 2026-12-13
+
+My Year in Books' Month by month shows more than the book count, and says when the year isn't over. Your sheet and the `SETTINGS` block are unchanged.
+
+### Changed
+- **Month by month is three charts on the same months,** each headed with its total: "BOOKS FINISHED · 138," "PAGES READ · 16,267," and "HOURS LISTENED · 736." Pages are the print and ebook books' Page count; hours are at your listening speed, as on The year. A chart is left out when the year has no pages or no audiobooks.
+- **The line under the heading gives the period,** "January 1 to December 31," in place of the busiest month.
+- **The bars are narrower,** about a third of each month's width, in the same ink as the numbers, so the charts sit more lightly on the page.
+- **Manga and comics have their own color** in books finished and pages read, with a legend for both. Tick **Count manga and comics with other books** under the list for one color.
+- **A year that isn't over is shown as one.** By the date on your device, the period ends today ("January 1 to December 13"), the month under way is lighter, outlined, and marked "so far," and the months still to come are left empty rather than shown as zero. The year says "I've finished 138 books so far."
+
 ## 1.20.0 — 2026-12-13
 
 Volumes of one series stack in My Year in Books and on the year image, as they do for a month. Your sheet and the `SETTINGS` block are unchanged.

@@ -73,6 +73,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   };
   const cards = p => p.$$eval("#main .card h3", hs => hs.map(h => h.textContent));
   const show = t => JSON.stringify(t);
+  const times2 = (st, t) => st.filter(x => x === t).length;
   // Clear filter steps back in the browser's history to undo the filter; Firefox can finish that step after the next
   // action has started, and so undo it. Wait for the step (or a moment, when there was none).
   const clearFilter = p => p.evaluate(() => new Promise(done => {
@@ -961,13 +962,13 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   const t9 = () => p.evaluate(() => window.__texts.slice());
   const c9 = () => p.evaluate(() => (window.__texts = []));
   await c9(); await p.click("#wrap-open"); await shareReady(p);
-  check("without a filter, the year's set is about all 4 books", (await t9()).includes("I finished 4 books") && (await t9()).includes("MY YEAR IN BOOKS"), show((await t9()).slice(0, 4)));
+  check("without a filter, the year's set is about all 4 books", (await t9()).some(t => /^I('ve)? finished 4 books( so far)?$/.test(t)) && (await t9()).includes("MY YEAR IN BOOKS"), show((await t9()).slice(0, 4)));
   await closeShare(p);
   await p.evaluate(() => [...document.querySelectorAll("svg .hit.click")].find(h => /Filter: Fantasy/.test(h.getAttribute("aria-label") || "")).dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await p.waitForTimeout(400);
   await c9(); await p.click("#wrap-open"); await shareReady(p);
   let tt9 = await t9();
-  check("filtered to Fantasy, it's about those 3 books, and the images say which books", tt9.includes("I finished 3 books") && tt9.some(t => /^MY YEAR IN BOOKS · .*FANTASY/.test(t)), show(tt9.slice(0, 4)));
+  check("filtered to Fantasy, it's about those 3 books, and the images say which books", tt9.some(t => /^I('ve)? finished 3 books( so far)?$/.test(t)) && tt9.some(t => /^MY YEAR IN BOOKS · .*FANTASY/.test(t)), show(tt9.slice(0, 4)));
   await closeShare(p);
   await clearFilter(p);
   await p.waitForTimeout(300);
@@ -975,7 +976,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.click('#bookm [data-f="rec"]'); await p.waitForTimeout(400);
   await c9(); await p.click("#wrap-open"); await shareReady(p);
   tt9 = await t9();
-  check("filtered by who recommended them, the images say “Selected books,” not the name", tt9.includes("I finished 1 book") && tt9.some(t => /^MY YEAR IN BOOKS · SELECTED BOOKS$/.test(t)) && !tt9.some(t => /JOSH/i.test(t)), show(tt9.slice(0, 4)));
+  check("filtered by who recommended them, the images say “Selected books,” not the name", tt9.some(t => /^I('ve)? finished 1 book( so far)?$/.test(t)) && tt9.some(t => /^MY YEAR IN BOOKS · SELECTED BOOKS$/.test(t)) && !tt9.some(t => /JOSH/i.test(t)), show(tt9.slice(0, 4)));
   check("and the status explains why", /isn't named on the images, because it may name a person/.test(await shareStatus(p)), await shareStatus(p));
   await c9(); await p.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(p);
   tt9 = await t9();
@@ -1811,6 +1812,52 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     check("with stacking off, every volume has its own place again", !st.some(t => /^×\d/.test(t)) && st.includes("Moon 1") && st.includes("Lamp 2") && !st.includes("Lamp 1"), show(st));
     await p.$eval("#s-stack-c", i => i.click()); await shareReady(p);
     await ctxY.close();
+  }
+
+  console.log("\nMonth by month: books, pages, and hours, and a year that isn't over");
+  {
+    const HM = ["Title", "Author", "Status", "Start date", "End date", "Rating", "Series", "Series #", "Form", "Format", "Page count", "Audio length", "Listening speed"];
+    const m = (t, end, form, fmt, pages, audio = "", speed = "") => [t, "Hale, Ann", "Finished", end, end, 4, "", "", form, fmt, pages, audio, speed];
+    const MB = [
+      m("Jan Book", "2025-01-10", "Prose", "Print", 300), m("Jan Listen", "2025-01-20", "Prose", "Audiobook", "", "10:00", "2x"),
+      m("Feb Book", "2025-02-10", "Prose", "Ebook", 200), m("Feb Manga", "2025-02-12", "Manga", "Print", 180),
+      m("Mar Book", "2025-03-10", "Prose", "Print", 400), m("Mar Manga", "2025-03-11", "Manga", "Print", 190),
+      m("Apr Listen", "2025-04-02", "Prose", "Audiobook", "", "6:00", ""), m("Jun Book", "2025-06-03", "Prose", "Print", 250)];
+    for (const [when, under] of [["2025-06-15T12:00:00", true], ["2026-01-05T12:00:00", false]]) {
+      const ctxM = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      await ctxM.addInitScript(() => {
+        window.__texts = [];
+        const f = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+      });
+      p = await ctxM.newPage();
+      await p.clock.setFixedTime(new Date(when));
+      p.on("pageerror", e => check("no errors on the page", false, e.message));
+      await p.route(/^https?:\/\//, r => r.abort());
+      await p.goto("file://" + HTML);
+      await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HM, ...MB])) });
+      await p.waitForTimeout(700);
+      await month(p, "2025-year");
+      await p.click("#wrap-open"); await shareReady(p);
+      const show1 = async name => { await p.evaluate(() => (window.__texts = [])); await p.$$eval("#w-list li", (ls, n) => [...ls].find(l => l.querySelector(".nm").textContent.trim().startsWith(n)).querySelector(".nm").click(), name); await shareReady(p); return p.evaluate(() => window.__texts.slice()); };
+      let mt = await show1("Month by month");
+      if (under) {
+        check("on June 15, the period is January 1 to June 15", mt.includes("January 1 to June 15"), show(mt));
+        check("each chart is headed with its total: books, pages (print and ebook), hours at the reader's speed", mt.some(t => /^BOOKS FINISHED · 8$/.test(t)) && mt.some(t => /^PAGES READ · 1,520$/.test(t)) && mt.some(t => /^HOURS LISTENED · 11$/.test(t)), show(mt));
+        check("June is marked so far, and the months after it have no numbers", mt.includes("so far") && mt.includes("DEC") && times2(mt, "0") === 7, show(mt));
+        check("manga and comics are shown apart, with a legend", mt.includes("Manga and comics") && mt.includes("Other books"), show(mt));
+        await p.$eval("#w-copts input[type=checkbox]", i => i.click()); await shareReady(p);
+        mt = await show1("Month by month");
+        check("Count manga and comics with other books: one color, no legend", !mt.includes("Manga and comics") && mt.some(t => /^BOOKS FINISHED · 8$/.test(t)), show(mt));
+        const yt = await show1("The year");
+        check("the year card says how many so far", yt.includes("I've finished 8 books so far"), show(yt));
+      } else {
+        check("a year that's over runs January 1 to December 31, with nothing marked so far", mt.includes("January 1 to December 31") && !mt.includes("so far") && times2(mt, "0") === 25, show(mt));
+        const yt = await show1("The year");
+        check("and the year card says I finished", yt.includes("I finished 8 books"), show(yt));
+      }
+      await ctxM.close();
+    }
   }
 
   console.log("\nBook cards: personal details");
