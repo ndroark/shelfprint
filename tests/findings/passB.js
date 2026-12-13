@@ -287,8 +287,11 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
       ["Fourth","Roe, Sam","Finished","2025-11-13","2025-11-15",3,4,3,4,3,3.4,3.5],
       ["Fifth","Kim, Jae","Finished","2025-11-16","2025-11-18",5,5,5,5,5,5,5]]));
     await openDialog(p, "wrapped");
-    const g = find(await images(p), /Gut/);
-    bug("B-10", "the image features Zebra Road (5 vs. 4) without naming Apple Lane (4 vs. 3), which ties", !(g && g.texts.includes("Zebra Road") && g.texts.some(t => /Tied with Apple Lane/.test(t))), show(g?.texts));
+    // since 1.18.0 a year's Gut vs. rubric shows its furthest books on its second image, tied books side by side,
+    // each with both scores
+    const gs = (await images(p)).filter(x => /Gut/.test(x.pos)),
+      g = gs.find(x => x.texts.includes("Zebra Road")) || gs[0];
+    bug("B-10", "the image features Zebra Road (5 vs. 4) without naming Apple Lane (4 vs. 3), which ties", !(g && g.texts.includes("Zebra Road") && g.texts.includes("Apple Lane") && g.texts.includes("5 vs. 4") && g.texts.includes("4 vs. 3")), show(g?.texts));
     await p.context().close();
   }
 
