@@ -2374,7 +2374,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.17.0"; // see CHANGELOG.md
+  const VERSION = "1.18.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -10205,7 +10205,10 @@ th .thsort {
       y += 18 + s * 0.95;
     }
     if (sub) {
-      ctx.font = `400 28px ${SANS}`;
+      // the subtitle, whole on one line: a little smaller type before anything is cut (28 px, down to 24)
+      let ss = 28;
+      ctx.font = `400 ${ss}px ${SANS}`;
+      while (ctx.measureText(sub).width > MYB_W - 2 * MYB_PAD && ss > 24) ctx.font = `400 ${--ss}px ${SANS}`;
       ctx.fillStyle = th.sec;
       ctx.fillText(fitText(ctx, sub, MYB_W - 2 * MYB_PAD), MYB_PAD, y + 46);
       y += 46;
@@ -10771,7 +10774,7 @@ th .thsort {
       });
     }
     /* 5. Gut vs. rubric */
-    cards.push(matrixCard(fin, { id: "matrix", kicker, min: 5 }));
+    cards.push(...matrixCard(fin, { id: "matrix", kicker, min: 5, annual: true })); // two cards for a year
     /* 6. My reading profile, 7. Standouts, and 8. Notes from my reading year (optional): the month's cards, built for
      the year (periodWords). The year has no numbers image (The year carries its figures), so the profile can show formats. */
     {
@@ -10832,8 +10835,9 @@ th .thsort {
   }
 
   /* Gut vs. rubric, for a year or a month: average matrix scores, the highest matrix average, and the book whose
-   rating is furthest from its matrix average. lead: notes that come first, such as which books count. */
-  function matrixCard(fin, { id, kicker, min, optional = false, lead = [] }) {
+   rating is furthest from its matrix average. lead: notes that come first, such as which books count. annual: the
+   year's two cards instead, as a list (yearMatrix, below). */
+  function matrixCard(fin, { id, kicker, min, optional = false, lead = [], annual = false }) {
     const mb = fin.filter(b => b.hasMatrix),
       means = DIMS.map(d => mean(mb.map(b => b.scores[d.key])));
     const hi = means.length ? means.indexOf(Math.max(...means)) : -1,
@@ -10865,6 +10869,8 @@ th .thsort {
         ? `Featured book: the one whose Rating is furthest ${up ? "above" : "below"} its Matrix Average (${up ? "at least half a point above" : "no book was half a point above, so at least half a point below"}). Books the same distance off, as rounded, are a tie: two are both named, and when three or more tie, none is featured.${tiedGap.length >= 3 ? ` ${plural(tiedGap.length, "book")} tie this time.` : ""}`
         : "Featured book: none. Every rating is within half a point of its matrix average."
     ];
+    if (annual)
+      return yearMatrix({ id, kicker, min, optional, lead, mb, means, hi, hiTie, gaps, maxA, topA });
     return {
       id,
       name: "Gut vs. rubric",
@@ -10964,6 +10970,312 @@ th .thsort {
         }
       }
     };
+  }
+  /* Gut vs. rubric for a year, which has enough books to say more than a month can, as two cards. On the cards the
+   matrix is "the rubric"; the notes name the sheet's Matrix Average column. Every score shows one decimal ("4.0").
+   1. Gut vs. rubric: across the same books (a Rating and every matrix score), my average rating beside their average
+      rubric score, and how many I rated above, the same as, or below their rubric scores; then the average score in
+      each matrix column, and the highest rubric score.
+   2. When gut and rubric disagree: the books I rated furthest above their rubric scores, and furthest below, with how
+      far, when a book is half a point or more off. Ties are common and all are shown: one book large; two or three
+      side by side; four to six as a row of small covers; seven or more counted in words.
+   "The same" and a tie are exact: the rating against the Matrix Average as recorded (or as calculated from the scores
+   when the column is empty), nothing rounded first, so 3.96 isn't the same as 4.0, and books 1.04 and 0.96 off
+   don't tie though both show as 1.0. */
+  function yearMatrix({ id, kicker, min, optional, lead, mb, means, hi, hiTie, gaps, maxA, topA }) {
+    const EPS = 1e-9, // only for the arithmetic of decimals; not a tolerance a reader would notice
+      MINUS = "−",
+      f1 = v => (Math.round(v * 10) / 10).toFixed(1), // every score to one decimal: "4.0"
+      signed = d => `${d > 0 ? "+" : MINUS}${f1(Math.abs(d))}`,
+      // the reader's own matrix columns, counted in words: "five scoring criteria"
+      cats = `${["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][DIMS.length] || DIMS.length} scoring ${DIMS.length === 1 ? "criterion" : "criteria"}`,
+      n = gaps.length,
+      higher = gaps.filter(x => x.d > EPS).length,
+      lower = gaps.filter(x => x.d < -EPS).length,
+      same = n - higher - lower,
+      above = gaps.filter(x => x.d >= 0.5 - EPS),
+      below = gaps.filter(x => x.d <= -0.5 + EPS);
+    // whole percentages that add up to 100: each rounded down, then the largest remainders get the leftover points
+    const pcts = (() => {
+      const c = [higher, same, lower];
+      if (!n) return [0, 0, 0];
+      const raw = c.map(v => (v * 100) / n),
+        out = raw.map(Math.floor);
+      raw
+        .map((v, i) => [v - Math.floor(v), i])
+        .sort((a, b) => b[0] - a[0] || a[1] - b[1])
+        .slice(0, 100 - out.reduce((a, b) => a + b, 0))
+        .forEach(([, i]) => out[i]++);
+      return out;
+    })();
+    // the furthest on one side: every book exactly that far off, in title order
+    const extreme = side => {
+      if (!side.length) return null;
+      const far = Math.max(...side.map(x => Math.abs(x.d)));
+      return {
+        d: side.find(x => Math.abs(Math.abs(x.d) - far) < EPS).d,
+        ties: side
+          .filter(x => Math.abs(Math.abs(x.d) - far) < EPS)
+          .sort((a, b) => a.b.short.localeCompare(b.b.short))
+      };
+    };
+    const up = extreme(above),
+      down = extreme(below),
+      gut = n ? mean(gaps.map(x => x.b.rating)) : null,
+      rub = n ? mean(gaps.map(x => x.b.avg)) : null,
+      compare = n >= 2,
+      topLine = !mb.length
+        ? ""
+        : topA.length === 1
+          ? `Highest rubric score: ${topA[0].short}, ${f1(maxA)}`
+          : topA.length <= 3
+            ? `Highest rubric score, ${f1(maxA)}: ${listAnd(topA.map(b => b.short))}`
+            : `Highest rubric score, ${f1(maxA)}: ${plural(topA.length, "book")}`;
+    const shownOf = g => (g && g.ties.length <= 6 ? g.ties.map(x => x.b) : []);
+    const why = `Needs at least ${["", "one", "two", "three", "four", "five"][min] || min} finished ${min === 1 ? "book" : "books"} with every matrix score filled in.`;
+    const sideBasis = (g, word) =>
+      !g
+        ? `Gut ${word} rubric: no book's overall rating was half a point or more ${word} its Matrix Average.`
+        : `Gut ${word} rubric: ${g.ties.length === 1 ? "the book" : `the ${g.ties.length} books`} rated furthest ${word} ${g.ties.length === 1 ? "its" : "their"} Matrix Average, by ${f1(Math.abs(g.d))}.`;
+    // one side's books in the box x, y, w, h
+    const drawSide = (ctx, th, imgs, g, word, x, y, w, h) => {
+      ctx.fillStyle = th.sec;
+      ctx.font = `600 20px ${SANS}`;
+      spacedText(ctx, `GUT ${word.toUpperCase()} RUBRIC`, x, y + 20, 4);
+      if (!g) {
+        ctx.fillStyle = th.sec;
+        ctx.font = `italic 400 32px ${SERIF}`;
+        wrapLines(
+          ctx,
+          `No book's overall rating was half a point or more ${word} its rubric score.`,
+          w,
+          2
+        ).forEach((l, i) => ctx.fillText(l, x, y + 90 + i * 42));
+        return;
+      }
+      ctx.fillStyle = th.accent;
+      ctx.font = `400 44px ${SERIF}`;
+      ctx.textAlign = "right";
+      ctx.fillText(signed(g.d), x + w, y + 30);
+      ctx.textAlign = "left";
+      const t = g.ties,
+        k = t.length,
+        cy = y + 58,
+        ch = h - 58,
+        scores = b => `Rating ${f1(b.rating)} · Rubric ${f1(b.avg)}`;
+      if (k === 1) {
+        const b = t[0].b,
+          cw = Math.min(200, ch / 1.5),
+          tx = x + cw + 40,
+          tw = w - cw - 40;
+        coverTile(ctx, b, imgs.get(b.id), x, cy, cw, cw * 1.5);
+        let ty = cy + 40;
+        ctx.fillStyle = th.ink;
+        ctx.font = `italic 400 36px ${SERIF}`;
+        wrapLines(ctx, b.short, tw, 2).forEach(l => {
+          ctx.fillText(l, tx, ty);
+          ty += 44;
+        });
+        ctx.fillStyle = th.sec;
+        fillWhole(ctx, displayAuthor(b.author), tx, ty, tw, sz => `400 ${sz}px ${SANS}`, 24, 18);
+        ty += 56;
+        ctx.fillStyle = th.ink;
+        ctx.font = `400 32px ${SERIF}`;
+        ctx.fillText(`My rating: ${f1(b.rating)}`, tx, ty);
+        ctx.fillText(`Rubric score: ${f1(b.avg)}`, tx, ty + 44);
+        return;
+      }
+      if (k <= 3) {
+        // side by side, each with its title and both scores
+        const gap = 40,
+          cellW = (w - (k - 1) * gap) / k,
+          cw = Math.min(cellW * 0.62, (ch - 96) / 1.5);
+        t.forEach(({ b }, i) => {
+          const cx = x + i * (cellW + gap);
+          coverTile(ctx, b, imgs.get(b.id), cx, cy, cw, cw * 1.5);
+          let ty = cy + cw * 1.5 + 34;
+          ctx.fillStyle = th.ink;
+          ctx.font = `italic 400 26px ${SERIF}`;
+          wrapLines(ctx, b.short, cellW, 2).forEach(l => {
+            ctx.fillText(l, cx, ty);
+            ty += 32;
+          });
+          ctx.fillStyle = th.sec;
+          ctx.font = `400 24px ${SANS}`;
+          ctx.fillText(fitText(ctx, scores(b), cellW), cx, ty + 4);
+        });
+        return;
+      }
+      if (k <= 6) {
+        // a row of small covers, then how many tie
+        const gap = 22,
+          cw = Math.min((w - (k - 1) * gap) / k, (ch - 60) / 1.5);
+        t.forEach(({ b }, i) => coverTile(ctx, b, imgs.get(b.id), x + i * (cw + gap), cy, cw, cw * 1.5));
+        ctx.fillStyle = th.sec;
+        ctx.font = `italic 400 28px ${SERIF}`;
+        ctx.fillText(
+          fitText(ctx, `${k} books tied, each ${f1(Math.abs(g.d))} ${word}`, w),
+          x,
+          cy + cw * 1.5 + 44
+        );
+        return;
+      }
+      ctx.fillStyle = th.ink;
+      ctx.font = `italic 400 34px ${SERIF}`;
+      wrapLines(
+        ctx,
+        `${k} books tied, each rated ${f1(Math.abs(g.d))} ${word} its rubric score.`,
+        w,
+        3
+      ).forEach((l, i) => ctx.fillText(l, x, cy + 40 + i * 44));
+    };
+    const overview = {
+      id,
+      name: "Gut vs. rubric",
+      heading: "Gut vs. rubric",
+      optional,
+      ok: DIMS.length >= 2 && mb.length >= min,
+      why,
+      basis: [
+        ...lead,
+        compare
+          ? `My rating and the rubric: the ${plural(n, "book")} with both a Rating and every matrix score, so both averages are of the same books. Rated above, the same, or below compares each Rating with its Matrix Average exactly, as recorded (or as calculated from the scores when the column is empty); nothing is rounded first. Percentages are whole numbers that add up to 100.`
+          : "My rating and the rubric: fewer than two books have both a Rating and every matrix score, so they aren't compared.",
+        `My ${cats}: the ${plural(DIMS.length, "matrix column")} left of Matrix Average, each averaged over the ${plural(mb.length, "book")} that have every score. A book's rubric score is its Matrix Average.`,
+        `${topLine}. Books whose scores round to the same number are listed together.`
+      ],
+      books: () => [],
+      draw(ctx, th) {
+        const aw = MYB_W - 2 * MYB_PAD;
+        let yy = mybHeader(
+          ctx,
+          th,
+          kicker,
+          setHeading(id, "Gut vs. rubric"),
+          compare
+            ? `Comparing my overall ratings with my ${cats} across ${plural(n, "book")}`
+            : `My ${cats}, averaged across ${plural(mb.length, "book")}`
+        );
+        if (compare) {
+          // the two averages, side by side, then the split as one bar, each part named under it with its count
+          const col = aw / 2;
+          [
+            [f1(gut), "Average overall rating"],
+            [f1(rub), "Average rubric score"]
+          ].forEach(([v, l], i) => {
+            ctx.fillStyle = th.ink;
+            ctx.font = `400 84px ${SERIF}`;
+            ctx.fillText(v, MYB_PAD + i * col, yy + 70);
+            if (!i) {
+              // the scale, said once
+              const vw = ctx.measureText(v).width;
+              ctx.fillStyle = th.sec;
+              ctx.font = `400 30px ${SERIF}`;
+              ctx.fillText("out of 5", MYB_PAD + vw + 16, yy + 70);
+            }
+            ctx.fillStyle = th.sec;
+            ctx.font = `400 26px ${SANS}`;
+            ctx.fillText(fitText(ctx, l, col - 30), MYB_PAD + i * col, yy + 110);
+          });
+          yy += 150;
+          const parts = [
+              ["Rating higher", higher, pcts[0], th.accent],
+              ["The same", same, pcts[1], th.rule],
+              ["Rating lower", lower, pcts[2], th.ink]
+            ],
+            barH = 22;
+          let bx = MYB_PAD;
+          parts.forEach(([, c, , color]) => {
+            const bw = (aw * c) / n;
+            ctx.fillStyle = color;
+            ctx.fillRect(bx, yy, bw, barH);
+            bx += bw;
+          });
+          yy += barH + 46;
+          parts.forEach(([label, c, pc, color], i) => {
+            const lx = MYB_PAD + (i * aw) / 3;
+            ctx.fillStyle = color;
+            ctx.fillRect(lx, yy - 18, 18, 18);
+            ctx.strokeStyle = th.sec;
+            ctx.lineWidth = 1;
+            if (color === th.rule) ctx.strokeRect(lx + 0.5, yy - 17.5, 17, 17);
+            ctx.fillStyle = th.ink;
+            ctx.font = `400 40px ${SERIF}`;
+            ctx.fillText(`${pc}%`, lx + 30, yy + 2);
+            ctx.fillStyle = th.sec;
+            ctx.font = `400 26px ${SANS}`;
+            ctx.fillText(fitText(ctx, `${label} · ${c}`, aw / 3 - 20), lx, yy + 42);
+          });
+          yy += 76;
+          ctx.fillStyle = th.rule;
+          ctx.fillRect(MYB_PAD, yy, aw, 2);
+          yy += 40;
+          ctx.fillStyle = th.sec;
+          ctx.font = `600 20px ${SANS}`;
+          spacedText(ctx, `MY ${cats.toUpperCase()}`, MYB_PAD, yy + 20, 4);
+          yy += 40;
+        }
+        // the average score in each matrix column, then the highest rubric score
+        const rh = Math.min(60, 300 / Math.max(1, DIMS.length)),
+          lw = 330,
+          tw = aw - lw - 110;
+        DIMS.forEach((d, i) => {
+          const cy = yy + i * rh + rh / 2;
+          ctx.fillStyle = th.ink;
+          fillWhole(ctx, d.label, MYB_PAD, cy + 10, lw - 20, sz => `400 ${sz}px ${SANS}`, 28, 18);
+          ctx.fillStyle = th.rule;
+          ctx.fillRect(MYB_PAD + lw, cy - 6, tw, 12);
+          ctx.fillStyle = i === hi && !hiTie ? th.accent : th.ink;
+          ctx.fillRect(MYB_PAD + lw, cy - 6, (tw * means[i]) / 5, 12);
+          ctx.textAlign = "right";
+          ctx.fillStyle = th.ink;
+          ctx.font = `400 36px ${SERIF}`;
+          ctx.fillText(f1(means[i]), MYB_W - MYB_PAD, cy + 12);
+          ctx.textAlign = "left";
+        });
+        yy += DIMS.length * rh + 16;
+        ctx.fillStyle = th.ink;
+        ctx.font = `italic 400 28px ${SERIF}`;
+        wrapLines(ctx, topLine, aw, 2).forEach(l => {
+          ctx.fillText(l, MYB_PAD, yy + 28);
+          yy += 38;
+        });
+      }
+    };
+    const disagree = {
+      id: "gutgap",
+      name: "When gut and rubric disagree",
+      heading: "When gut and rubric disagree",
+      optional,
+      ok: DIMS.length >= 2 && mb.length >= min && !!(up || down),
+      why:
+        DIMS.length >= 2 && mb.length >= min
+          ? "No book's rating is half a point or more from its rubric score."
+          : why,
+      basis: [
+        ...lead,
+        sideBasis(up, "above"),
+        sideBasis(down, "below"),
+        "Only books rated half a point or more from their Matrix Average are shown. Books exactly the same distance off tie, and all are shown: one large; two or three side by side; four to six as small covers; seven or more counted."
+      ],
+      books: () => [...shownOf(up), ...shownOf(down)],
+      draw(ctx, th, imgs) {
+        const aw = MYB_W - 2 * MYB_PAD,
+          top = mybHeader(
+            ctx,
+            th,
+            kicker,
+            setHeading("gutgap", "When gut and rubric disagree"),
+            "Where my overall ratings and rubric scores differed most"
+          ),
+          half = (MYB_BOTTOM - 16 - top - 62) / 2;
+        drawSide(ctx, th, imgs, up, "above", MYB_PAD, top, aw, half);
+        ctx.fillStyle = th.rule;
+        ctx.fillRect(MYB_PAD, top + half + 30, aw, 2);
+        drawSide(ctx, th, imgs, down, "below", MYB_PAD, top + half + 62, aw, half);
+      }
+    };
+    return [overview, disagree];
   }
   /* Notes typed for My Month in Books, by period ("2026-11"). In memory only: gone when the page closes. */
   const SET_NOTES = new Map();
@@ -12055,9 +12367,14 @@ th .thsort {
             if (x.startsWith("g-")) at = k;
           });
           order.splice(at + 1, 0, i);
-        } else if (order[order.length - 1] === "shelf")
-          order.splice(order.length - 1, 0, i); // The whole shelf stays last, after an image new to the list
-        else order.push(i);
+        } else {
+          // a new image joins right after the image it follows in the usual order, when that one is in the list
+          // (When gut and rubric disagree after Gut vs. rubric); otherwise before The whole shelf when it's last
+          const at = order.indexOf(ids[ids.indexOf(i) - 1]);
+          if (at > -1) order.splice(at + 1, 0, i);
+          else if (order[order.length - 1] === "shelf") order.splice(order.length - 1, 0, i);
+          else order.push(i);
+        }
       });
     MYB = {
       p,

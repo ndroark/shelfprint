@@ -4,6 +4,20 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.18.0 — 2026-12-12
+
+My Year in Books' Gut vs. rubric says more about a year than a month can, over two images. Your sheet and the `SETTINGS` block are unchanged, and My Month in Books' Gut vs. rubric is the same as before.
+
+### Changed
+- **Gut vs. rubric for a year leads with the comparison its title promises,** and says what's compared: "Comparing my overall ratings with my five scoring criteria" (counted from your own matrix columns). It sets **your average overall rating, out of 5, beside your average rubric score**, across the books with both, and shows **how often your rating was higher, the same, or lower**. "The same" is exact: a rating of 4 against a Matrix Average of 3.96 counts as higher, though both show as 4.0. Percentages are whole numbers that add up to 100. "My five scoring criteria," your average on each, and the highest rubric score follow.
+- **Scores on both images show one decimal,** and say which is which: "Rating 4.0 · Rubric 3.5."
+- **A subtitle too long for its line is set a little smaller,** down to 24 px from 28, before anything is cut off.
+
+### Added
+- **When gut and rubric disagree,** a new image in My Year in Books, right after Gut vs. rubric. "Where my overall ratings and rubric scores differed most": the books rated furthest **above** their rubric scores ("Gut above rubric") and furthest **below** ("Gut below rubric"), each with how far ("+0.8," "−0.7"), when a book is half a point or more off. Before, the year showed only one side, on the Gut vs. rubric image.
+  - **Ties are shown, not hidden.** Books exactly the same distance off are all shown: one large with its title and both scores; two or three side by side; four to six as a row of small covers; seven or more counted ("8 books tied, each rated 1.0 above its rubric score"). Before, three or more tied books meant none was shown.
+  - In a set you've saved, it joins right after Gut vs. rubric. It isn't offered when no book is half a point or more off.
+
 ## 1.17.0 — 2026-12-12
 
 Three of My Month in Books' images come to My Year in Books, and The whole shelf becomes the set's appendix. Your sheet and the `SETTINGS` block are unchanged.
