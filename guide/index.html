@@ -557,7 +557,12 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <td>You add them (see below)</td>
 </tr>
 <tr>
-<td><strong>Genres, sub-genres, and tags</strong></td>
+<td><strong>Threads of the year</strong></td>
+<td>Up to three tags that recur across your year, each with its number of books and up to three covers: suggested from your Tags, or threads you pick and name yourself (see below). Pick more than three, up to six, and they&#39;re shared between two images.</td>
+<td>Two tags that meet the minimum for a suggestion, or any tag you pick</td>
+</tr>
+<tr>
+<td><strong>Genres, sub-genres, and tags</strong> <em>(optional)</em></td>
 <td>Top genres with bars, plus the sub-genres and tags that came up on at least two books</td>
 <td>At least two genres, sub-genres, or tags repeat</td>
 </tr>
@@ -603,6 +608,13 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <li><strong>With picks,</strong> the image shows the books you picked, in the order you picked them. Ratings play no part.</li>
 <li><strong>To pick books</strong> (up to 10), use the checklist for that image in the My Year in Books panel, or <strong>Include in my top picks</strong> in any book&#39;s details.</li>
 </ul>
+<p><strong>How Threads of the year chooses tags.</strong> A thread is a tag on at least three books, or on 3% of the year&#39;s books, rounded up, whichever is more (five books in a year of 138), from at least three different titles or series, so ten volumes of one manga don&#39;t make a thread. Of the tags that meet that, the image suggests the three on the most titles or series (then the most books, then alphabetical). It skips a tag that&#39;s also a Genre, Sub-genre, or Form value in your log, and one with more than half its books in a thread it suggested already, so two names for one strand of reading don&#39;t take two places. How often a tag comes up says nothing about how much it tells you, so the suggestions are a start, not a verdict. With that image showing, the panel under the list lets you:</p>
+<ul>
+<li><strong>Pick your own threads</strong> (up to six). Ticking, renaming, or choosing covers for a suggested thread makes the suggestions your picks, with that change. <strong>Show tags below the minimum</strong> lists every tag on two or more books, and a tag you pick below the minimum is shown, with a note that you chose it. <strong>Go back to the suggestions</strong> forgets your picks.</li>
+<li><strong>Name each thread.</strong> &quot;Utopia&quot; can be &quot;The making of civilizations.&quot; The image&#39;s notes keep the tag&#39;s name.</li>
+<li><strong>Choose its covers</strong> (up to three). Otherwise they&#39;re its highest-rated books, one per title or series, the first read when ratings tie or are missing, in reading order. With stacking on, a cover from a series shows that series&#39; stack of the thread&#39;s books.</li>
+</ul>
+<p>Threads are kept for each year separately. Genres, sub-genres, and tags, the image Threads of the year replaced in the usual set, is still offered, off until you tick it.</p>
 <p><strong>Genre shelves.</strong> Click <strong>Add a shelf…</strong>, and tick one or more <strong>Genre</strong> or <strong>Sub-genre(s)</strong> values. When the year includes manga or comics, <strong>Form</strong> values are offered too, in a group of their own. A book goes on the shelf if it matches any of them, so &quot;Romantasy&quot; and &quot;Romantic fantasy&quot; can share one shelf, and so can &quot;Fantasy&quot; and &quot;Manga.&quot; You can give the shelf its own name. Each shelf follows the same rules as the top image, with its own separate picks.</p>
 <p><strong>You can see how every image was made.</strong> Open <strong>What … is based on</strong> under the list of images to see:</p>
 <ul>
@@ -723,7 +735,7 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <li>Covers you picked for individual books, and remembered cover-lookup results</li>
 <li>Your share-image handle</li>
 <li>Image card choices: size, look, what to include, and whether the &quot;Shelfprint&quot; credit shows. Personal details are never remembered.</li>
-<li>My Year in Books choices for each year: image order, images switched off, top picks, and genre shelves</li>
+<li>My Year in Books choices for each year: image order, images switched off, top picks, threads, and genre shelves</li>
 <li>My Month in Books choices, one set for every month: image order and images switched off, and whether a month&#39;s share dialog opens as a set or one image</li>
 <li>The month and year images&#39; size, and their look (Paper or Ink), which My Year in Books and My Month in Books share</li>
 </ul>
@@ -761,7 +773,7 @@ const SOURCE_URL = &quot;&quot;;      // &quot;Guide and source&quot; link on th
 <p>From 1.0 on, three things stay stable through every 1.x version:</p>
 <ul>
 <li><strong>Your sheet.</strong> Every Reading Log column the page reads by name keeps being read under that name. New columns are optional, and if a column is ever renamed, its old name keeps working too. A sheet that works with 1.0 works with every 1.x version.</li>
-<li><strong>What&#39;s saved in your browser.</strong> Picked covers, top picks, genre shelves, My Year in Books choices, image card choices, Settings, and the saved copy of your log carry forward to each new 1.x version.</li>
+<li><strong>What&#39;s saved in your browser.</strong> Picked covers, top picks, threads, genre shelves, My Year in Books choices, image card choices, Settings, and the saved copy of your log carry forward to each new 1.x version.</li>
 <li><strong>The <code>SETTINGS</code> block</strong>, for anyone hosting their own copy. Existing settings keep their names and meanings.</li>
 </ul>
 <p>How the pages and images look can keep improving within 1.x: layouts, card designs, wording, and new features. A change that would break one of the three promises above would be version 2.0, and the changelog would say what to do.</p>

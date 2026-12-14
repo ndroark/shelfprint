@@ -1310,6 +1310,113 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await ctxY.close();
   }
 
+  console.log("\nMy Year in Books: Threads of the year");
+  {
+    const HT = ["Title", "Author", "Status", "Genre", "Rating", "Series", "Series #", "Start date", "End date", "Tags"];
+    const tb = (t, a, r, i, tags, series = "", num = "") => [t, a, "Finished", "Fantasy", r, series, num, `2025-${String(i).padStart(2, "0")}-01`, `2025-${String(i).padStart(2, "0")}-05`, tags];
+    // river 5 titles, grief 4 (half of them also river), ferry 3 (all also river), salt 3, Fantasy 6 (also a Genre),
+    // moon 4 volumes of one series
+    const TR = [
+      tb("Alder", "Hale, Ann", 5, 1, "river, grief, Fantasy"),
+      tb("Birch", "Okoro, Bea", 4, 2, "river, grief, ferry, Fantasy"),
+      tb("Cedar", "Lind, Mo", 3, 3, "river, ferry, Fantasy"),
+      tb("Damson", "Roe, Sam", 4.5, 4, "river, ferry, Fantasy"),
+      tb("Elm", "Poe, Tess", 2, 5, "river, Fantasy"),
+      tb("Fir", "Park, Min", 4, 6, "grief, Fantasy"),
+      tb("Gorse", "Vale, Io", 3.5, 7, "salt"),
+      tb("Holly", "Ash, Al", 4, 8, "grief, salt"),
+      tb("Ivy", "Moss, Kit", 3, 8, "salt"),
+      ...[1, 2, 3, 4].map(k => tb(`Moon ${k}`, "Kiri, Jun", 4, 8 + k, "moon", "Moon", k))];
+    const ctxT = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctxT.addInitScript(() => {
+      window.__texts = [];
+      const f = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+    });
+    const openT = async (saved, rows = TR) => {
+      const pg = await ctxT.newPage();
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, r => r.abort());
+      await pg.goto("file://" + HTML);
+      await pg.evaluate(v => { localStorage.clear(); if (v) localStorage.setItem("wrapup:wrapped:2025", v); }, saved || "");
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HT, ...rows])) });
+      await pg.waitForTimeout(700);
+      await pg.click("#wrap-open"); await shareReady(pg);
+      return pg;
+    };
+    const tList = pg => pg.$$eval("#w-list li", ls => ls.map(l => ({ name: l.querySelector(".nm").textContent.trim(), on: l.querySelector("input").checked })));
+    const tShow = async (pg, name, page = 0) => {
+      await pg.evaluate(() => (window.__texts = []));
+      await pg.$$eval("#w-list li", (ls, n) => [...ls].find(l => l.querySelector(".nm").textContent.trim().startsWith(n)).querySelector(".nm").click(), name); await shareReady(pg);
+      for (let k = 0; k < page; k++) { await pg.evaluate(() => (window.__texts = [])); await pg.click("#w-next"); await shareReady(pg); }
+      return pg.evaluate(() => window.__texts.slice());
+    };
+    const redrawT = async pg => { await pg.evaluate(() => { window.__texts = []; document.querySelector('input[name="stheme"]:checked').dispatchEvent(new Event("change")); }); await shareReady(pg); return pg.evaluate(() => window.__texts.slice()); };
+    const tagRows = pg => pg.$$eval("#w-threads .w-pick-list[data-list=tags] label", ls => ls.map(l => l.innerText.replace(/\s+/g, " ").trim()));
+    const tick = async (pg, sel) => { await pg.$eval(sel, i => i.click()); await shareReady(pg); };
+    const stored = pg => pg.evaluate(() => JSON.parse(localStorage.getItem("wrapup:threads:2025") || "null"));
+    p = await openT();
+    let tl = await tList(p);
+    const ti = tl.findIndex(x => x.name.startsWith("Threads of the year"));
+    check("Threads of the year is in the usual set, with Genres and tags offered after it, off", ti > -1 && tl[ti].on && tl[ti + 1].name.startsWith("Genres and tags") && !tl[ti + 1].on, show(tl));
+    let tt = await tShow(p, "Threads of the year");
+    check("it suggests the tags on the most titles, each with its number of books",
+      ["Threads of the year", "Recurring interests across my reading", "river", "5 books", "grief", "4 books", "salt", "3 books"].every(x => tt.includes(x)) && tt.indexOf("river") < tt.indexOf("grief") && tt.indexOf("grief") < tt.indexOf("salt"), show(tt));
+    check("not a tag that's also a genre, one with most of its books in a thread already suggested, or one series' volumes", !tt.includes("Fantasy") && !tt.includes("ferry") && !tt.includes("moon"), show(tt));
+    check("its covers are the highest-rated books, one per title", ["Alder", "Birch", "Damson", "Fir", "Gorse", "Holly", "Ivy"].every(x => tt.includes(x)) && !tt.includes("Cedar") && !tt.includes("Elm"), show(tt));
+    let tb2 = await p.$eval("#w-basis", e => e.textContent);
+    check("its notes give the rule for a suggestion", /Suggested threads: tags on at least 3 books, from at least three different titles or series\. Volumes of one series count as one title\. 5 tags meet that\./.test(tb2) && /isn't suggested, nor is one with more than half its books in a thread suggested before it/.test(tb2), tb2);
+    let rows = await tagRows(p);
+    check("its list offers every tag that meets the minimum, the suggestions ticked and first, a genre marked", show(rows) === show(["river · 5 titles 5", "grief · 4 titles 4", "salt · 3 titles 3", "Fantasy · 6 titles · also a genre 6", "ferry · 3 titles 3"]) && show(await p.$$eval("#w-threads [data-tag]", is => is.filter(i => i.checked).map(i => i.dataset.tag))) === show(["river", "grief", "salt"]), show(rows));
+    await p.$eval("#w-th-all", i => i.click()); await p.waitForTimeout(150);
+    rows = await tagRows(p);
+    check("tags below the minimum can be shown, volumes of one series counted as one title", rows.includes("moon · 1 title 4"), show(rows));
+    await tick(p, '#w-threads [data-tag="ferry"]');
+    tl = await tList(p);
+    check("ticking a fourth tag makes the suggestions my picks, on two images", show(await stored(p)) === show([{ t: "river", name: "", books: [] }, { t: "grief", name: "", books: [] }, { t: "salt", name: "", books: [] }, { t: "ferry", name: "", books: [] }]) && tl.find(x => x.name.startsWith("Threads")).name.includes("2 images"), show(tl));
+    tt = await tShow(p, "Threads of the year", 1);
+    check("shared two and two, the second image continued", tt.includes("Threads of the year, continued") && tt.includes("salt") && tt.includes("ferry") && !tt.includes("river"), show(tt));
+    await tShow(p, "Threads of the year");
+    await p.$eval('#w-threads details[data-t="river"]', d => (d.open = true));
+    await p.fill('#w-threads input[data-name="river"]', "Down to the water"); await p.waitForTimeout(500); await shareReady(p);
+    tt = await redrawT(p);
+    check("a thread can be renamed, and keeps its tag in the notes", tt.includes("Down to the water") && !tt.includes("river") && /“Down to the water” is the name you gave the tag river\./.test(await p.$eval("#w-basis", e => e.textContent)), show(tt));
+    check("and the name box keeps its place while the image redraws", await p.evaluate(() => document.activeElement?.dataset.name === "river"), "");
+    await tick(p, '#w-threads details[data-t="river"] input[data-book]');
+    tt = await redrawT(p);
+    const rb = (await stored(p))[0].books;
+    check("covers can be chosen for a thread", rb.length === 1 && /covers you chose/.test(await p.$eval('#w-threads details[data-t="river"] summary', e => e.textContent)), show(await stored(p)));
+    await p.$eval("#w-th-all", i => i.checked || i.click()); await p.waitForTimeout(150);
+    await tick(p, '#w-threads [data-tag="moon"]');
+    tt = await tShow(p, "Threads of the year", 1);
+    tb2 = await p.$eval("#w-basis", e => e.textContent);
+    check("a tag below the minimum can be picked, and the notes say so", tt.includes("moon") && /moon is below the minimum for a suggested thread \(at least 3 books, from at least three different titles or series\), and is here because you picked it\./.test(tb2), tb2);
+    await tick(p, "#w-th-reset");
+    tt = await tShow(p, "Threads of the year");
+    check("going back to the suggestions forgets the picks", (await stored(p)) === null && tt.includes("river") && !tt.includes("Down to the water"), show(tt));
+    await p.close();
+    // a set saved before 1.22.0: Threads of the year takes Genres and tags' place, and a heading typed for that stays with it
+    p = await openT(JSON.stringify({ order: ["year", "top", "themes", "months", "shelf"], off: [], heads: { themes: "What I tagged" } }));
+    tl = await tList(p);
+    check("in a set saved before, Threads of the year takes Genres and tags' place, which joins after it, off", show(tl.map(x => x.name.replace(/\s*\d+ images?$/, "") + (x.on ? "" : " (off)")).slice(0, 4)) === show(["The year", "My top reads", "Threads of the year", "Genres and tags (off)"]), show(tl));
+    await p.$$eval("#w-list li", ls => [...ls].find(l => /Genres and tags/.test(l.textContent)).querySelector("input").click()); await shareReady(p);
+    tt = await tShow(p, "Genres and tags");
+    const t3 = await tShow(p, "Threads of the year");
+    check("and the heading typed for Genres and tags stays on Genres and tags", tt.includes("What I tagged") && t3.includes("Threads of the year") && !t3.includes("What I tagged"), show(tt));
+    await p.close();
+    // one tag meets the minimum: the image needs two, so it isn't made, but tags can still be picked
+    p = await openT("", [tb("Atlas", "Hale, Ann", 4, 1, "maps"), tb("Bay", "Okoro, Bea", 4, 2, "maps, tides"), tb("Cove", "Lind, Mo", 4, 3, "maps, tides"), tb("Dune", "Roe, Sam", 4, 4, "")]);
+    const why = await p.$$eval("#w-list li", ls => [...ls].find(l => /Threads of the year/.test(l.textContent)).textContent);
+    check("with one suggestion, Threads of the year says what it needs and that tags can be picked", /Needs two tags that each come up on at least 3 books, from at least three different titles or series\. You can pick tags of your own below\./.test(why), why);
+    const intro = await p.$eval("#w-threads .h3sub", e => e.textContent);
+    check("and its list ticks nothing, naming the one tag suggested", /^Only one tag, maps, is suggested this year, and the image needs two\./.test(intro) && !(await p.$$eval("#w-threads [data-tag]", is => is.some(i => i.checked))), intro);
+    await tick(p, '#w-threads [data-tag="maps"]');
+    tl = await tList(p);
+    tt = await tShow(p, "Threads of the year");
+    check("picking a tag makes the image, with that one thread", tl.find(x => x.name.startsWith("Threads")).on && tt.includes("maps") && tt.includes("3 books"), show(tt));
+    await ctxT.close();
+  }
+
   console.log("\nMy Year in Books: Gut vs. rubric, and When gut and rubric disagree");
   {
     const HG = ["Title", "Author", "Status", "Rating", "Character pressure", "Style & Voice", "Conceptual Charge", "Structure & Form", "Affective Afterlife", "Matrix Average", "Start date", "End date"];

@@ -301,6 +301,8 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     const g = ["Literary","Literary","Literary","Fantasy","Fantasy","Mystery","Romance"];
     const p = await open(csv([H, ...g.map((x, i) => [`Book ${i + 1}`, "Hale, Ann", "Finished", `2025-0${i + 1}-01`, `2025-0${i + 1}-09`, x, 4])]));
     await openDialog(p, "wrapped");
+    // since 1.22.0 Genres and tags is optional, off until chosen
+    await p.$$eval("#w-list li", ls => [...ls].find(l => /Genres and tags/.test(l.textContent)).querySelector("input").click()); await shareReady(p);
     const im = find(await images(p), /Genres/);
     bug("B-11", "the year's Genres image cuts Romance, tied with Mystery, and its notes don't say so", !(im && /The top 3 of 4 genres; 1 more genre with 1 book isn't shown\. Ties are in alphabetical order\./.test(im.basis)), im?.basis);
     bug("B-11", "and its notes don't say that ties go alphabetically", im && !/Ties/.test(im.basis), im?.basis);
