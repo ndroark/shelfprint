@@ -571,6 +571,14 @@ After that, deleting rows is safe. These steps assume you haven't added, removed
 
 In a newer copy, the hidden `_ChecksData` tab was probably changed. Paste it over from a fresh copy, as in steps 1 and 2.
 
+**Books added at the top of a tab are left out.** In a copy of the template from before version 1.26.1, inserting rows at the first row of the Reading Log, TBR, Series tab, or Found covers moves some helper ranges past the new rows. The Series tab's Last read # and several checks then skip those books, without showing an error. Inserting lower down, or adding books at the bottom, was never affected. To repair your sheet from a fresh copy of the template:
+
+1. In both spreadsheets, show the hidden `_ChecksData` tab.
+2. Copy every cell of the fresh `_ChecksData` tab, and paste it at cell A1 of yours.
+3. Copy three calculated columns the same way, from row 3 down: **Last read #** on the Series tab, and **How I found it** and **Recommended by** on the Reading Log. Skip a Reading Log column where you've typed your own entries over the formulas, or paste only into its empty cells.
+
+As with "Check failed" above, these steps assume you haven't added, removed, or moved columns on the Reading Log or TBR.
+
 **`#NAME?` in Excel.** Your Excel version is older than 2019. Use Microsoft 365, Excel 2019 or later, Google Sheets, or LibreOffice.
 
 **Matrix Average is blank.** Every matrix score in the row must be filled in.
