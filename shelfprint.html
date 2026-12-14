@@ -2349,7 +2349,7 @@ th .thsort {
         <input id="s-handle" class="handle-in" type="text" maxlength="40" spellcheck="false" placeholder="Optional, e.g. @yourname">
         <label class="check" style="margin-top:10px"><input type="checkbox" id="s-credit">Shelfprint name in small type</label>
 
-        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><div class="w-note" id="w-note"></div><div class="w-copts" id="w-copts"></div><p class="w-restore" id="w-restore" hidden><button type="button" class="linky" id="w-restore-b">Restore the usual images and order</button></p><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-threads" id="w-threads"></div><div class="w-shelves" id="w-shelves"></div></div>
+        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><div class="w-note" id="w-note"></div><div class="w-copts" id="w-copts"></div><p class="w-restore" id="w-restore" hidden><button type="button" class="linky" id="w-restore-b">Restore the usual images and order</button></p><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-threads" id="w-threads"></div><div class="w-threads" id="w-series"></div><div class="w-shelves" id="w-shelves"></div></div>
         <p class="share-note" id="share-note">1080 px wide, sized for Instagram, Threads, Bluesky, and Mastodon.</p>
       </div>
     </div>
@@ -2394,7 +2394,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.22.0"; // see CHANGELOG.md
+  const VERSION = "1.23.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2510,6 +2510,7 @@ th .thsort {
   featuredPrefix:"wrapup:featured:",         // + year [+ ":" + shelf id] = top picks, as book keys
   shelvesPrefix:"wrapup:shelves:",           // + year = genre shelves
   threadsPrefix:"wrapup:threads:",           // + year = threads the reader picked: [{t: tag, name, books: [book keys]}]
+  seriesPrefix:"wrapup:series:",             // + year = series the reader picked for A year in series, as series keys
   mybPrefix:"wrapup:wrapped:",               // + year = My Year in Books image order and images switched off
   monthSet:"wrapup:month-set",               // My Month in Books image order and images switched off, for every month
   monthMode:"wrapup:month-mode",             // the month's share dialog: "wrapped" (a set) or "single", as last chosen
@@ -10939,6 +10940,153 @@ th .thsort {
       }
     };
   }
+  /* A year in series (optional): up to four series an image, each its books finished this year as a stack (whether
+   or not stacking is on), with its authors, the volumes read, their ratings, and the pages read and hours listened,
+   never added together. The reader's picks (up to eight, so a second image), or the suggestions: the series with the
+   most books finished this year, at least two, ties going to the higher average rating, then the name. Any series
+   counts, novels as much as manga. */
+  const seriesPicksKey = y => KEYS.seriesPrefix + y,
+    SERIES_MAX = 8,
+    SERIES_PER = 4;
+  function seriesPicks(y) {
+    const v = store.json(seriesPicksKey(y), []);
+    return Array.isArray(v) ? v.filter(k => typeof k === "string" && k).slice(0, SERIES_MAX) : [];
+  }
+  const setSeriesPicks = (y, a) =>
+    a.length
+      ? store.set(seriesPicksKey(y), JSON.stringify(a.slice(0, SERIES_MAX)))
+      : store.del(seriesPicksKey(y));
+  const avgRating = bs => {
+    const r = bs.filter(b => b.rating != null).map(b => b.rating);
+    return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null;
+  };
+  function seriesFacts(fin) {
+    const all = seriesGroups(fin).map(([name, bs]) => ({
+      k: seriesKey(bs[0].series),
+      name,
+      bs,
+      avg: avgRating(bs)
+    }));
+    const ranked = [...all].sort(
+      (a, b) => b.bs.length - a.bs.length || (b.avg ?? -1) - (a.avg ?? -1) || a.name.localeCompare(b.name)
+    );
+    const two = ranked.filter(x => x.bs.length >= 2);
+    return { all: ranked, two, sug: two.slice(0, SERIES_PER) };
+  }
+  function seriesCard(y, fin, W) {
+    const F = seriesFacts(fin),
+      byKey = new Map(F.all.map(x => [x.k, x])),
+      picked = seriesPicks(y)
+        .map(k => byKey.get(k))
+        .filter(Boolean),
+      mine = picked.length > 0,
+      list = mine ? picked : F.sug,
+      order = readOrder(fin, y);
+    const rows = list.map(x => {
+      const st = makeStack(x.bs, order),
+        sr = stackRating(st),
+        rated = x.bs.filter(b => b.rating != null).length,
+        paged = x.bs.filter(b => b.kind !== "audio" && b.pages),
+        heard = x.bs.filter(b => b.audio),
+        pages = paged.reduce((a, b) => a + b.pages, 0),
+        hrs = heard.reduce((a, b) => a + b.listenHrs, 0),
+        noPages = x.bs.filter(b => b.kind !== "audio" && !b.pages).length,
+        noLength = x.bs.filter(b => b.kind === "audio" && !b.audio).length;
+      const rating = !rated
+        ? "Not rated"
+        : (sr.same != null
+            ? rated > 1
+              ? `Rated ${fmt1(sr.same)} each`
+              : `Rated ${fmt1(sr.same)}`
+            : `Rated ${sr.text}`) + (rated < x.bs.length ? ` · ${x.bs.length - rated} not rated` : "");
+      const spent =
+        [pages ? `${pages.toLocaleString()} pages` : "", hrs ? `${listenTime(hrs)} listened` : ""]
+          .filter(Boolean)
+          .join(" · ") || "No page counts or lengths";
+      return {
+        ...x,
+        st,
+        authors: seriesAuthors(x.bs),
+        rating,
+        // books left out of those figures are counted, so a total never looks like the whole series' when it isn't
+        spent:
+          spent +
+          (pages || hrs
+            ? (noPages ? ` · ${noPages} without a page count` : "") +
+              (noLength ? ` · ${noLength} without a length` : "")
+            : "")
+      };
+    });
+    const pages = Math.max(1, Math.ceil(rows.length / SERIES_PER)),
+      cut = p => Math.ceil((rows.length * p) / pages),
+      on = p => rows.slice(cut(p), cut(p + 1));
+    const basis = [
+      W.when,
+      "Series: the Series column, the same series however it's capitalized, accented, or spaced, whoever wrote it."
+    ];
+    if (mine)
+      basis.push(
+        `Series you picked, in the order you picked them${pages > 1 ? `, ${cut(1)} on the first image and ${rows.length - cut(1)} on the second` : ""}.`
+      );
+    else
+      basis.push(
+        `Suggested: the series with the most books finished in ${W.name}, at least two each (${plural(F.two.length, "series", "series")} ${F.two.length === 1 ? "has" : "have"} that). Ties go to the higher average rating, then the name.`,
+        "To choose the series yourself, pick them below."
+      );
+    basis.push(
+      "Books and volumes: the Series # of each book finished this year; a gap is a book not finished this year. Covers: all of them, stacked, the last finished in front.",
+      "Ratings: each book's Rating, in series order; the lowest and highest when more than four are rated.",
+      "Pages: Page count of the print and ebook books. Listened: Audio length at Listening speed, for audiobooks. The two are never added together. Books without a page count or a length are counted on the image."
+    );
+    return {
+      id: "yseries",
+      name: "A year in series",
+      heading: "A year in series",
+      optional: true,
+      ok: mine || F.sug.length > 0,
+      why: "Needs Series filled in, with a series that has two or more books finished this year.",
+      basis,
+      pages,
+      seriesFacts: F,
+      seriesRows: rows,
+      books: p => on(p).flatMap(r => r.bs),
+      draw(ctx, th, imgs, p) {
+        const top = mybHeader(
+            ctx,
+            th,
+            W.kicker,
+            setHeading("yseries", "A year in series", p),
+            mine ? `Series I read in ${W.name}` : `The series I read the most books of in ${W.name}`
+          ),
+          aw = MYB_W - 2 * MYB_PAD,
+          rowH = (MYB_BOTTOM - top + 24) / SERIES_PER,
+          CH = 180,
+          CW = 120,
+          TX = MYB_PAD + CW + 54,
+          tw = MYB_PAD + aw - TX,
+          imgOf = b => imgs.get(b.id);
+        let yy = top - 24;
+        on(p).forEach((r, i) => {
+          stackTile(ctx, r.st, imgOf, MYB_PAD, yy + 26, CW, CH, 30, 20);
+          ctx.textAlign = "left";
+          ctx.fillStyle = th.ink;
+          fillWhole(ctx, r.name, TX, yy + 60, tw, sz => `400 ${sz}px ${SERIF}`, 38);
+          ctx.fillStyle = th.sec;
+          if (r.authors) fillWhole(ctx, r.authors, TX, yy + 94, tw, sz => `400 ${sz}px ${SANS}`, 22);
+          ctx.fillStyle = th.ink;
+          fillWhole(ctx, r.st.sub, TX, yy + 138, tw, sz => `400 ${sz}px ${SANS}`, 26);
+          fillWhole(ctx, r.rating, TX, yy + 172, tw, sz => `400 ${sz}px ${SANS}`, 26);
+          ctx.fillStyle = th.sec;
+          fillWhole(ctx, r.spent, TX, yy + 206, tw, sz => `400 ${sz}px ${SANS}`, 26);
+          if (i < on(p).length - 1) {
+            ctx.fillStyle = th.rule;
+            ctx.fillRect(MYB_PAD, yy + rowH - 2, aw, 2);
+          }
+          yy += rowH;
+        });
+      }
+    };
+  }
   /* The images a set can include, for a period and its finished books. */
   function setCards(period, books, label = "") {
     if (period.kind === "month") return monthCards(period, books, label);
@@ -11472,7 +11620,7 @@ th .thsort {
      the year (periodWords). The year has no numbers image (The year carries its figures), so the profile can show formats. */
     {
       const P = { ...W, period, fin, n };
-      cards.push(profileCard(P), standoutsCard(P), notesCard(P));
+      cards.push(profileCard(P), standoutsCard(P), seriesCard(y, fin, W), notesCard(P));
     }
     /* 9. The whole shelf, in reading order: last, as the set's appendix, after the story of the year */
     {
@@ -13450,6 +13598,7 @@ th .thsort {
       );
     }
     renderThreadsBox(o?.c);
+    renderSeriesBox(o?.c);
     if (MYB.p.kind === "year") renderShelfEditor();
     else $("#w-shelves").innerHTML = "";
     $("#w-pos").title = o ? `Image ${MYB.cur + 1} of ${outs.length}: ${o.c.name}` : "";
@@ -13615,6 +13764,75 @@ th .thsort {
           })
       )
     );
+  }
+  /* A year in series' own choices, shown with that image (or in its place when it can't be made without them): the
+   year's series to pick from. Picking or unpicking makes the suggestions the reader's picks, with that change. */
+  const SERIES_UI = { all: false };
+  function renderSeriesBox(cur) {
+    const box = $("#w-series"),
+      c = MYB.p.kind === "year" ? MYB.cards.yseries : null,
+      show = c && cur === c;
+    if (!show) {
+      box.dataset.key = "";
+      box.innerHTML = "";
+      return;
+    }
+    const y = MYB.y,
+      F = c.seriesFacts,
+      mine = seriesPicks(y).length > 0,
+      shown = c.seriesRows.map(r => r.k),
+      key = JSON.stringify([y, mine, shown, SERIES_UI]);
+    if (box.dataset.key === key) return;
+    const scroll = box.querySelector(".w-pick-list")?.scrollTop || 0,
+      act = document.activeElement,
+      focus = box.contains(act) ? act.dataset.focus : null;
+    box.dataset.key = key;
+    const on = new Set(shown),
+      full = on.size >= SERIES_MAX,
+      list = [
+        ...shown.map(k => F.all.find(x => x.k === k)),
+        ...F.all.filter(x => !on.has(x.k) && (SERIES_UI.all || x.bs.length >= 2))
+      ];
+    box.innerHTML = `<p class="legend-like">A year in series</p><p class="h3sub">${
+      mine
+        ? `Your series: ${on.size} of up to ${SERIES_MAX}. More than four are shared between two images.`
+        : `Suggested: the series you read the most books of. Tick series to choose your own, up to ${SERIES_MAX}; more than four go on a second image.`
+    }</p><div class="w-pick-list">${
+      list.length
+        ? list
+            .map(
+              x =>
+                `<label><input type="checkbox" data-focus="${esc(x.k)}" data-series="${esc(x.k)}"${on.has(x.k) ? " checked" : full ? " disabled" : ""}><span>${esc(x.name)}${seriesAuthors(x.bs) ? ` <span class="why" style="display:inline">· ${esc(seriesAuthors(x.bs))}</span>` : ""}</span><span class="r">${x.bs.length}</span></label>`
+            )
+            .join("")
+        : `<p class="w-pick-group">No series has two or more books this year.</p>`
+    }</div><label class="check w-th-opt"><input type="checkbox" id="w-se-all" data-focus="all"${SERIES_UI.all ? " checked" : ""}> Show series with one book this year</label>${
+      mine
+        ? `<p class="w-th-opt"><button type="button" class="linky" id="w-se-reset">Go back to the suggestions</button></p>`
+        : ""
+    }`;
+    box.querySelector(".w-pick-list").scrollTop = scroll;
+    if (focus) [...box.querySelectorAll("[data-focus]")].find(e => e.dataset.focus === focus)?.focus();
+    const save = a => {
+      setSeriesPicks(y, a);
+      const curI = MYB.cur;
+      mybInit();
+      MYB.cur = curI;
+      drawMyb();
+    };
+    box.querySelectorAll("input[data-series]").forEach(
+      cb =>
+        (cb.onchange = () => {
+          const a = (mine ? seriesPicks(y) : shown).filter(k => k !== cb.dataset.series);
+          if (cb.checked) a.push(cb.dataset.series);
+          save(a);
+        })
+    );
+    $("#w-se-all").onchange = e => {
+      SERIES_UI.all = e.target.checked;
+      renderSeriesBox(cur);
+    };
+    $("#w-se-reset")?.addEventListener("click", () => save([]));
   }
   /* Genre shelves: list, add, edit, remove. A shelf is any mix of Genre and Sub-genre values, and Form values too
    when the year has manga or comics (or the shelf being edited already uses a Form). Form values are listed in a

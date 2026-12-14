@@ -1279,8 +1279,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     const yList = () => p.$$eval("#w-list li", ls => ls.map(l => ({ name: l.querySelector(".nm").textContent.trim(), on: l.querySelector("input").checked })));
     const yIdx = async name => (await yList()).findIndex(x => x.name.startsWith(name)); // the name may run on into "2 images"
     let yl = await yList();
-    const tail = yl.slice(-4);
-    check("the year offers My reading profile, Standouts, and Notes from my reading year, off, before The whole shelf, which comes last", ["My reading profile", "Standouts", "Notes from my reading year", "The whole shelf"].every((t, i) => tail[i].name.startsWith(t)) && tail.slice(0, 3).every(x => !x.on) && tail[3].on, show(yl));
+    const tail = yl.slice(-5);
+    check("the year offers My reading profile, Standouts, A year in series, and Notes from my reading year, off, before The whole shelf, which comes last", ["My reading profile", "Standouts", "A year in series", "Notes from my reading year", "The whole shelf"].every((t, i) => tail[i].name.startsWith(t)) && tail.slice(0, 4).every(x => !x.on) && tail[4].on, show(yl));
     const turnOn = async name => { await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").click(), await yIdx(name)); await shareReady(p); };
     const showY = async name => { await p.evaluate(() => (window.__texts = [])); await p.$$eval("#w-list li", (ls, k) => ls[k].querySelector(".nm").click(), await yIdx(name)); await shareReady(p); return p.evaluate(() => window.__texts.slice()); };
     await turnOn("My reading profile");
@@ -1415,6 +1415,85 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     tt = await tShow(p, "Threads of the year");
     check("picking a tag makes the image, with that one thread", tl.find(x => x.name.startsWith("Threads")).on && tt.includes("maps") && tt.includes("3 books"), show(tt));
     await ctxT.close();
+  }
+
+  console.log("\nMy Year in Books: A year in series");
+  {
+    const HS2 = ["Title", "Author", "Status", "Rating", "Series", "Series #", "Format", "Form", "Page count", "Audio length", "Listening speed", "Start date", "End date"];
+    let mo = 0;
+    const sb = (t, a, r, series, num, format, form, pages, audio = "", speed = "") => { mo++; return [t, a, "Finished", r, series, num, format, form, pages, audio, speed, `2025-${String(1 + (mo % 12)).padStart(2, "0")}-01`, `2025-${String(1 + (mo % 12)).padStart(2, "0")}-0${1 + Math.floor(mo / 12) + 1}`]; };
+    const SR3 = [
+      sb("Moth 1", "Kiri, Jun", 4, "Moth Road", 1, "Print", "Manga", 180),
+      sb("Moth 2", "Kiri, Jun", 4, "Moth Road", 2, "Print", "Manga", 180),
+      sb("Moth 3", "Kiri, Jun", 4, "Moth Road", 3, "Print", "Manga", 180),
+      sb("Long One", "Ash, Al", 5, "Long Road", 1, "Audiobook", "Prose", "", "10:00", 1.25),
+      sb("Long Two", "Ash, Al", 4, "Long Road", 2, "Print", "Prose", 300),
+      sb("Long Four", "Ash, Al", "", "Long Road", 4, "Ebook", "Prose", ""),
+      sb("Leviathan", "Corey, James", 3.5, "The Expanse", 1, "Print", "Prose", 500),
+      sb("Caliban", "Abraham, Dan", 3, "the expanse", 2, "Print", "Prose", 600),
+      sb("Hill One", "Vale, Io", 5, "Quiet Hills", 1, "Print", "Prose", 200),
+      sb("Hill Two", "Vale, Io", 5, "Quiet Hills", 2, "Print", "Prose", 210),
+      sb("Solo A", "Roe, Sam", 2, "Solo", 1, "Print", "Prose", 100),
+      sb("Solo B", "Roe, Sam", 2, "Solo", 2, "Print", "Prose", 100),
+      sb("Lone", "Poe, Tess", 3, "One Off", 3, "Print", "Prose", 90),
+      sb("Plain", "Park, Min", 4, "", "", "Print", "Prose", 250)];
+    const ctxS2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctxS2.addInitScript(() => {
+      window.__texts = [];
+      const f = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+    });
+    const openS = async rows => {
+      const pg = await ctxS2.newPage();
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, r => r.abort());
+      await pg.goto("file://" + HTML);
+      await pg.evaluate(() => localStorage.clear());
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HS2, ...rows])) });
+      await pg.waitForTimeout(700);
+      await pg.click("#wrap-open"); await shareReady(pg);
+      return pg;
+    };
+    const sList = pg => pg.$$eval("#w-list li", ls => ls.map(l => ({ name: l.querySelector(".nm").textContent.trim(), on: l.querySelector("input").checked, na: l.classList.contains("na") })));
+    const sShow = async (pg, page = 0) => {
+      await pg.evaluate(() => (window.__texts = []));
+      await pg.$$eval("#w-list li", ls => [...ls].find(l => l.querySelector(".nm").textContent.trim().startsWith("A year in series")).querySelector(".nm").click()); await shareReady(pg);
+      for (let k = 0; k < page; k++) { await pg.evaluate(() => (window.__texts = [])); await pg.click("#w-next"); await shareReady(pg); }
+      return pg.evaluate(() => window.__texts.slice());
+    };
+    const sRows = pg => pg.$$eval("#w-series .w-pick-list label", ls => ls.map(l => (l.querySelector("input").checked ? "[x] " : "[ ] ") + l.innerText.replace(/\s+/g, " ").trim()));
+    const sStored = pg => pg.evaluate(() => JSON.parse(localStorage.getItem("wrapup:series:2025") || "null"));
+    p = await openS(SR3);
+    let sl = await sList(p);
+    const si = sl.findIndex(x => x.name.startsWith("A year in series"));
+    check("A year in series is offered, off, after Standouts", si > -1 && !sl[si].on && !sl[si].na && sl[si - 1].name.startsWith("Standouts"), show(sl));
+    await p.$$eval("#w-list li", ls => [...ls].find(l => /A year in series/.test(l.textContent)).querySelector("input").click()); await shareReady(p);
+    let st = await sShow(p);
+    check("it suggests the four series with the most books, ties to the higher average rating, novels and manga alike",
+      ["A year in series", "The series I read the most books of in 2025", "Long Road", "Moth Road", "Quiet Hills", "The Expanse"].every(x => st.includes(x)) && st.indexOf("Long Road") < st.indexOf("Moth Road") && st.indexOf("Quiet Hills") < st.indexOf("The Expanse") && !st.includes("Solo"), show(st));
+    check("each with its volumes, ratings in series order, pages and hours apart, and what wasn't counted",
+      ["Books 1–2, 4", "Rated 5 · 4 · 1 not rated", "300 pages · 8 hours listened · 1 without a page count", "Vols. 1–3", "Rated 4 each", "540 pages", "Rated 3.5 · 3", "1,100 pages"].every(x => st.includes(x)), show(st));
+    check("a series written two ways, by two authors, is one series naming both", st.includes("James Corey and Dan Abraham") && !st.includes("the expanse"), show(st));
+    let sbas = await p.$eval("#w-basis", e => e.textContent);
+    check("its notes give the rule", /Suggested: the series with the most books finished in 2025, at least two each \(5 series have that\)\. Ties go to the higher average rating, then the name\./.test(sbas), sbas);
+    let sr = await sRows(p);
+    check("its list ticks the suggestions, first, then the other series with two or more books", show(sr) === show(["[x] Long Road · Al Ash 3", "[x] Moth Road · Jun Kiri 3", "[x] Quiet Hills · Io Vale 2", "[x] The Expanse · James Corey and Dan Abraham 2", "[ ] Solo · Sam Roe 2"]), show(sr));
+    await p.$eval('#w-series [data-series="solo"]', i => i.click()); await shareReady(p);
+    sl = await sList(p);
+    check("picking a fifth makes the suggestions my picks, on two images", show(await sStored(p)) === show(["long road", "moth road", "quiet hills", "the expanse", "solo"]) && sl.find(x => x.name.startsWith("A year in series")).name.includes("2 images"), show(await sStored(p)));
+    st = await sShow(p, 1);
+    check("shared three and two, the second continued, under the picks' own subtitle", st.includes("A year in series, continued") && st.includes("Series I read in 2025") && st.includes("The Expanse") && st.includes("Solo") && !st.includes("Long Road"), show(st));
+    await p.$eval("#w-se-all", i => i.click()); await p.waitForTimeout(150);
+    sr = await sRows(p);
+    check("series with one book this year can be shown and picked", sr.includes("[ ] One Off · Tess Poe 1"), show(sr));
+    await p.$eval("#w-se-reset", b => b.click()); await shareReady(p);
+    check("going back to the suggestions forgets the picks", (await sStored(p)) === null, "");
+    await p.close();
+    p = await openS([sb("Alone", "Hale, Ann", 4, "Single", 1, "Print", "Prose", 100), sb("Other", "Okoro, Bea", 4, "", "", "Print", "Prose", 100)]);
+    sl = await sList(p);
+    const sx = sl.find(x => x.name.startsWith("A year in series"));
+    check("with no series of two or more books, it isn't offered, and says why", sx && sx.na && /Needs Series filled in, with a series that has two or more books finished this year\./.test(sx.name), show(sx));
+    await ctxS2.close();
   }
 
   console.log("\nMy Year in Books: Gut vs. rubric, and When gut and rubric disagree");

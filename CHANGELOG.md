@@ -4,6 +4,15 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.23.0 — 2026-12-13
+
+My Year in Books can include **A year in series**. Your sheet and the `SETTINGS` block are unchanged.
+
+### Added
+- **A year in series** *(optional, off until you tick it)*: up to four series an image, each its books finished that year as a stack (whether or not stacking is on), with its authors, the books or volumes read ("Books 1–2, 4," gaps shown), their ratings in series order ("Rated 5 · 4 · 1 not rated," or "Rated 4 each"), and pages read and hours listened, never added together ("300 pages · 8 hours listened · 1 without a page count").
+  - **Suggested:** the four series with the most books finished that year, at least two each, ties going to the higher average rating, then the name. Every series counts, novels as much as manga.
+  - **Your own series,** as with threads: tick them in the panel under the list, up to eight (more than four are shared between two images). **Show series with one book this year** offers the rest. Kept for each year.
+
 ## 1.22.0 — 2026-12-13
 
 My Year in Books has **Threads of the year** in place of Genres and tags: the subjects that recur across your year, suggested from your Tags or picked and named by you. Your sheet and the `SETTINGS` block are unchanged.

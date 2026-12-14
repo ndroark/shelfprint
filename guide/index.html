@@ -592,6 +592,11 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <td>At least two books with page counts, audiobooks with a length, or publication years, or three books in one series</td>
 </tr>
 <tr>
+<td><strong>A year in series</strong> <em>(optional)</em></td>
+<td>Up to four series, each as a stack of its books finished that year, with its authors, the books or volumes read (&quot;Books 1–2, 4&quot;), their ratings in series order, and the pages read and hours listened, never added together. Books without a page count or length are counted on the image. Suggested: the series with the most books that year (at least two), ties to the higher average rating; or series you pick (see below). Any series counts, novels as much as manga.</td>
+<td>A series with two or more books that year, or one you pick</td>
+</tr>
+<tr>
 <td><strong>Notes from my reading year</strong> <em>(optional)</em></td>
 <td>Your own words about the year, as for a month. A long note continues onto more images.</td>
 <td>You&#39;ve written something</td>
@@ -615,6 +620,7 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <li><strong>Choose its covers</strong> (up to three). Otherwise they&#39;re its highest-rated books, one per title or series, the first read when ratings tie or are missing, in reading order. With stacking on, a cover from a series shows that series&#39; stack of the thread&#39;s books.</li>
 </ul>
 <p>Threads are kept for each year separately. Genres, sub-genres, and tags, the image Threads of the year replaced in the usual set, is still offered, off until you tick it.</p>
+<p><strong>Choosing series for A year in series.</strong> With that image showing, tick series in the panel under the list, up to eight; more than four are shared between two images. Ticking or unticking a suggested series makes the suggestions your picks, with that change. <strong>Show series with one book this year</strong> lists the rest, and <strong>Go back to the suggestions</strong> forgets your picks. Picks are kept for each year.</p>
 <p><strong>Genre shelves.</strong> Click <strong>Add a shelf…</strong>, and tick one or more <strong>Genre</strong> or <strong>Sub-genre(s)</strong> values. When the year includes manga or comics, <strong>Form</strong> values are offered too, in a group of their own. A book goes on the shelf if it matches any of them, so &quot;Romantasy&quot; and &quot;Romantic fantasy&quot; can share one shelf, and so can &quot;Fantasy&quot; and &quot;Manga.&quot; You can give the shelf its own name. Each shelf follows the same rules as the top image, with its own separate picks.</p>
 <p><strong>You can see how every image was made.</strong> Open <strong>What … is based on</strong> under the list of images to see:</p>
 <ul>
@@ -735,7 +741,7 @@ footer { border-top: 1px solid var(--border); padding: 32px 0 56px; color: var(-
 <li>Covers you picked for individual books, and remembered cover-lookup results</li>
 <li>Your share-image handle</li>
 <li>Image card choices: size, look, what to include, and whether the &quot;Shelfprint&quot; credit shows. Personal details are never remembered.</li>
-<li>My Year in Books choices for each year: image order, images switched off, top picks, threads, and genre shelves</li>
+<li>My Year in Books choices for each year: image order, images switched off, top picks, threads, series, and genre shelves</li>
 <li>My Month in Books choices, one set for every month: image order and images switched off, and whether a month&#39;s share dialog opens as a set or one image</li>
 <li>The month and year images&#39; size, and their look (Paper or Ink), which My Year in Books and My Month in Books share</li>
 </ul>
@@ -773,7 +779,7 @@ const SOURCE_URL = &quot;&quot;;      // &quot;Guide and source&quot; link on th
 <p>From 1.0 on, three things stay stable through every 1.x version:</p>
 <ul>
 <li><strong>Your sheet.</strong> Every Reading Log column the page reads by name keeps being read under that name. New columns are optional, and if a column is ever renamed, its old name keeps working too. A sheet that works with 1.0 works with every 1.x version.</li>
-<li><strong>What&#39;s saved in your browser.</strong> Picked covers, top picks, threads, genre shelves, My Year in Books choices, image card choices, Settings, and the saved copy of your log carry forward to each new 1.x version.</li>
+<li><strong>What&#39;s saved in your browser.</strong> Picked covers, top picks, threads, series, genre shelves, My Year in Books choices, image card choices, Settings, and the saved copy of your log carry forward to each new 1.x version.</li>
 <li><strong>The <code>SETTINGS</code> block</strong>, for anyone hosting their own copy. Existing settings keep their names and meanings.</li>
 </ul>
 <p>How the pages and images look can keep improving within 1.x: layouts, card designs, wording, and new features. A change that would break one of the three promises above would be version 2.0, and the changelog would say what to do.</p>
