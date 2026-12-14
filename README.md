@@ -389,7 +389,8 @@ In the year view, click **Create My Year in Books** to make a set of images abou
 | **The year** | The year, books finished ("I've finished 138 books so far" while the year is still under way), and up to four measures (pages read, hours listened (or minutes, under an hour), books by new-to-me authors, and books in translation), with a row of covers | You finished at least one book that year |
 | **My five-star reads** / **My top reads** / **My top picks** | Every book at your highest rating, in reading order. If you've picked books yourself, exactly those instead. | Always. With no ratings or picks, it becomes **From my shelf**: books spread through the year, with no ranking. |
 | **Genre shelves** *(optional, your own)* | The best of a genre you choose, such as Romantasy or Non-fiction | You add them (see below) |
-| **Genres, sub-genres, and tags** | Top genres with bars, plus the sub-genres and tags that came up on at least two books | At least two genres, sub-genres, or tags repeat |
+| **Threads of the year** | Up to three tags that recur across your year, each with its number of books and up to three covers: suggested from your Tags, or threads you pick and name yourself (see below). Pick more than three, up to six, and they're shared between two images. | Two tags that meet the minimum for a suggestion, or any tag you pick |
+| **Genres, sub-genres, and tags** *(optional)* | Top genres with bars, plus the sub-genres and tags that came up on at least two books | At least two genres, sub-genres, or tags repeat |
 | **Month by month** | Three charts on the same twelve months, each headed with its total: books finished, pages read (print and ebook), and hours listened (at your listening speed). Pages and hours appear only when the year has some. The line under the heading gives the period, such as "January 1 to December 31." Manga and comics are shown in a color of their own in books and pages, with a legend, unless you tick **Count manga and comics with other books** in the box under the list. In a year that isn't over yet, by your device's date, the period ends today ("January 1 to December 13"), the month under way is lighter and marked "so far," and the months still to come are left empty. | At least six books across three or more months |
 | **Gut vs. rubric** | Comparing your overall ratings with your scoring criteria (your matrix columns, counted: "my five scoring criteria"), out of 5: your average overall rating beside your average rubric score across the books with both, and how often your rating was higher, the same, or lower (compared exactly, nothing rounded first). Then your average on each criterion, and the highest rubric score. Scores show one decimal. | At least five books with every matrix score |
 | **When gut and rubric disagree** | Where your overall ratings and rubric scores differed most: the books rated furthest above their rubric scores ("Gut above rubric") and furthest below ("Gut below rubric"), with how far ("+0.8"), when a book is half a point or more off. Each shows "Rating 4.0 · Rubric 3.5." Books exactly the same distance off tie, and all are shown: one large, two or three side by side, four to six as small covers, seven or more counted. | A book rated half a point or more from its rubric score |
@@ -403,6 +404,14 @@ In the year view, click **Create My Year in Books** to make a set of images abou
 - **Without picks,** the image shows every book at your top rating. If fewer than three books share it, the image widens in half-star steps, up to one star lower, and says so: "Rated 4 and up". Matrix averages are never used to choose or order these books.
 - **With picks,** the image shows the books you picked, in the order you picked them. Ratings play no part.
 - **To pick books** (up to 10), use the checklist for that image in the My Year in Books panel, or **Include in my top picks** in any book's details.
+
+**How Threads of the year chooses tags.** A thread is a tag on at least three books, or on 3% of the year's books, rounded up, whichever is more (five books in a year of 138), from at least three different titles or series, so ten volumes of one manga don't make a thread. Of the tags that meet that, the image suggests the three on the most titles or series (then the most books, then alphabetical). It skips a tag that's also a Genre, Sub-genre, or Form value in your log, and one with more than half its books in a thread it suggested already, so two names for one strand of reading don't take two places. How often a tag comes up says nothing about how much it tells you, so the suggestions are a start, not a verdict. With that image showing, the panel under the list lets you:
+
+- **Pick your own threads** (up to six). Ticking, renaming, or choosing covers for a suggested thread makes the suggestions your picks, with that change. **Show tags below the minimum** lists every tag on two or more books, and a tag you pick below the minimum is shown, with a note that you chose it. **Go back to the suggestions** forgets your picks.
+- **Name each thread.** "Utopia" can be "The making of civilizations." The image's notes keep the tag's name.
+- **Choose its covers** (up to three). Otherwise they're its highest-rated books, one per title or series, the first read when ratings tie or are missing, in reading order. With stacking on, a cover from a series shows that series' stack of the thread's books.
+
+Threads are kept for each year separately. Genres, sub-genres, and tags, the image Threads of the year replaced in the usual set, is still offered, off until you tick it.
 
 **Genre shelves.** Click **Add a shelf…**, and tick one or more **Genre** or **Sub-genre(s)** values. When the year includes manga or comics, **Form** values are offered too, in a group of their own. A book goes on the shelf if it matches any of them, so "Romantasy" and "Romantic fantasy" can share one shelf, and so can "Fantasy" and "Manga." You can give the shelf its own name. Each shelf follows the same rules as the top image, with its own separate picks.
 
@@ -478,7 +487,7 @@ All of these live in your browser's local storage, on that device only. Nothing 
 - Covers you picked for individual books, and remembered cover-lookup results
 - Your share-image handle
 - Image card choices: size, look, what to include, and whether the "Shelfprint" credit shows. Personal details are never remembered.
-- My Year in Books choices for each year: image order, images switched off, top picks, and genre shelves
+- My Year in Books choices for each year: image order, images switched off, top picks, threads, and genre shelves
 - My Month in Books choices, one set for every month: image order and images switched off, and whether a month's share dialog opens as a set or one image
 - The month and year images' size, and their look (Paper or Ink), which My Year in Books and My Month in Books share
 
@@ -530,7 +539,7 @@ Shelfprint uses [semantic versioning](https://semver.org). The version in use ap
 From 1.0 on, three things stay stable through every 1.x version:
 
 - **Your sheet.** Every Reading Log column the page reads by name keeps being read under that name. New columns are optional, and if a column is ever renamed, its old name keeps working too. A sheet that works with 1.0 works with every 1.x version.
-- **What's saved in your browser.** Picked covers, top picks, genre shelves, My Year in Books choices, image card choices, Settings, and the saved copy of your log carry forward to each new 1.x version.
+- **What's saved in your browser.** Picked covers, top picks, threads, genre shelves, My Year in Books choices, image card choices, Settings, and the saved copy of your log carry forward to each new 1.x version.
 - **The `SETTINGS` block**, for anyone hosting their own copy. Existing settings keep their names and meanings.
 
 How the pages and images look can keep improving within 1.x: layouts, card designs, wording, and new features. A change that would break one of the three promises above would be version 2.0, and the changelog would say what to do.

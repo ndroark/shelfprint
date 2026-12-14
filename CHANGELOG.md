@@ -4,6 +4,20 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.22.0 — 2026-12-13
+
+My Year in Books has **Threads of the year** in place of Genres and tags: the subjects that recur across your year, suggested from your Tags or picked and named by you. Your sheet and the `SETTINGS` block are unchanged.
+
+### Added
+- **Threads of the year** shows up to three threads, each a tag with its number of books and up to three covers.
+  - **Suggestions** come from tags on at least three books or 3% of the year's (five in a year of 138), whichever is more, from at least three different titles or series, so volumes of one series don't make a thread on their own. The three on the most titles or series are suggested, leaving out a tag that's also a Genre, Sub-genre, or Form value in your log, and one with more than half its books in a thread already suggested.
+  - **Your own threads,** as with top picks: tick tags in the panel under the list, up to six (more than three are shared between two images). **Show tags below the minimum** offers every tag on two or more books.
+  - **Name each thread** ("The making of civilizations" for Utopia), and **choose its covers,** up to three. Otherwise its covers are its highest-rated books, one per title or series, in reading order; a series that stacks shows the thread's volumes as a stack.
+  - Threads are kept for each year.
+
+### Changed
+- **Genres and tags is optional,** off until you tick it, and listed after Threads of the year. In a set you saved before, Threads of the year takes its place (on or off as it was), and a heading you typed for Genres and tags stays with Genres and tags.
+
 ## 1.21.1 — 2026-12-13
 
 ### Fixed

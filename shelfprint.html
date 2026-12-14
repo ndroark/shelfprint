@@ -1695,6 +1695,26 @@ body.dragging .wrap {
 .w-pick {
   margin-top: 10px;
 }
+.w-threads:not(:empty) {
+  margin-top: 14px;
+}
+.w-th-opt {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+.w-th-ed {
+  border: 1px solid var(--grid);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-top: 8px;
+}
+.w-th-ed summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.w-th-ed[open] summary {
+  margin-bottom: 6px;
+}
 .w-pick h4 {
   margin: 0 0 4px;
 }
@@ -2329,7 +2349,7 @@ th .thsort {
         <input id="s-handle" class="handle-in" type="text" maxlength="40" spellcheck="false" placeholder="Optional, e.g. @yourname">
         <label class="check" style="margin-top:10px"><input type="checkbox" id="s-credit">Shelfprint name in small type</label>
 
-        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><div class="w-note" id="w-note"></div><div class="w-copts" id="w-copts"></div><p class="w-restore" id="w-restore" hidden><button type="button" class="linky" id="w-restore-b">Restore the usual images and order</button></p><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-shelves" id="w-shelves"></div></div>
+        <div id="w-opts" hidden><p class="legend-like">Images</p><ol class="w-list" id="w-list"></ol><div class="w-note" id="w-note"></div><div class="w-copts" id="w-copts"></div><p class="w-restore" id="w-restore" hidden><button type="button" class="linky" id="w-restore-b">Restore the usual images and order</button></p><div class="w-head" id="w-head"></div><div class="w-basis" id="w-basis" aria-live="polite"></div><div class="w-threads" id="w-threads"></div><div class="w-shelves" id="w-shelves"></div></div>
         <p class="share-note" id="share-note">1080 px wide, sized for Instagram, Threads, Bluesky, and Mastodon.</p>
       </div>
     </div>
@@ -2374,7 +2394,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.21.1"; // see CHANGELOG.md
+  const VERSION = "1.22.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2489,6 +2509,7 @@ th .thsort {
   lookupPrefix:"wrapup-look:",               // + book key = a looked-up cover ("none" = searched, no match)
   featuredPrefix:"wrapup:featured:",         // + year [+ ":" + shelf id] = top picks, as book keys
   shelvesPrefix:"wrapup:shelves:",           // + year = genre shelves
+  threadsPrefix:"wrapup:threads:",           // + year = threads the reader picked: [{t: tag, name, books: [book keys]}]
   mybPrefix:"wrapup:wrapped:",               // + year = My Year in Books image order and images switched off
   monthSet:"wrapup:month-set",               // My Month in Books image order and images switched off, for every month
   monthMode:"wrapup:month-mode",             // the month's share dialog: "wrapped" (a set) or "single", as last chosen
@@ -10335,6 +10356,64 @@ th .thsort {
   function getShelves(y) {
     return store.json(shelfKey(y), []);
   }
+  /* Threads of the year: tags that recur across a year's books. Suggested from the log, or picked by the reader, who
+   can rename each and choose its covers. Picks are stored per year as [{t, name, books}]: the tag as spelled in the
+   sheet, the name on the image ("" for the tag itself), and up to three chosen books' keys ([] for the usual ones). */
+  const threadsKey = y => KEYS.threadsPrefix + y,
+    THREAD_MAX = 6, // two images of three
+    THREAD_PER = 3,
+    THREAD_COVERS = 3;
+  function threadPicks(y) {
+    const v = store.json(threadsKey(y), []);
+    return Array.isArray(v)
+      ? v
+          .filter(x => x && typeof x.t === "string" && x.t)
+          .map(x => ({
+            t: x.t,
+            name: typeof x.name === "string" ? x.name : "",
+            books: Array.isArray(x.books) ? x.books.filter(k => typeof k === "string") : []
+          }))
+          .slice(0, THREAD_MAX)
+      : [];
+  }
+  const setThreadPicks = (y, a) =>
+    a.length ? store.set(threadsKey(y), JSON.stringify(a.slice(0, THREAD_MAX))) : store.del(threadsKey(y));
+  // a title, or a series (sameSeries) counted once: ten volumes of one manga are one title
+  const workKey = b => (b.series ? "s:" + seriesKey(b.series) : "b:" + bookKey(b));
+  /* Every tag on the year's books, with what Threads of the year needs to know about it: its books, how many titles or
+   series they come from, whether it meets the minimum (on at least three books or 3% of the year's, rounded up,
+   whichever is more, from at least three titles or series), and whether it's also a Genre, Sub-genre, or Form value
+   anywhere in the log. Most titles or series first, then most books, then alphabetical. The suggestions are the first
+   three that meet the minimum and aren't genres, each skipped when more than half its books are already in one
+   suggested before it, so two names for one strand of reading don't fill two places. */
+  function threadFacts(fin) {
+    const n = fin.length,
+      min = Math.max(3, Math.ceil(n * 0.03)),
+      genres = new Set();
+    ALL_BOOKS.forEach(b =>
+      [b.genre, b.form, ...subsOf(b)].forEach(v => v && genres.add(String(v).trim().toLowerCase()))
+    );
+    const tags = tagCounts(fin)
+      .map(([t, bs]) => {
+        const works = new Set(bs.map(workKey)).size;
+        return {
+          t,
+          bs,
+          works,
+          meets: bs.length >= min && works >= 3,
+          genre: genres.has(t.trim().toLowerCase())
+        };
+      })
+      .sort((a, b) => b.works - a.works || b.bs.length - a.bs.length || a.t.localeCompare(b.t));
+    const sug = [];
+    for (const x of tags) {
+      if (sug.length >= THREAD_PER) break;
+      if (!x.meets || x.genre) continue;
+      if (sug.some(s => x.bs.filter(b => s.bs.includes(b)).length > x.bs.length / 2)) continue;
+      sug.push(x);
+    }
+    return { n, min, tags, sug, meeting: tags.filter(x => x.meets).length };
+  }
   const subsOf = b => (b.sub ? b.sub.split(/\s*,\s*/).filter(Boolean) : []);
   const inShelf = (b, sh) =>
     sh.values.some(v =>
@@ -10734,6 +10813,132 @@ th .thsort {
     }
     return chosen.sort((a, b) => a - b).map(i => placeOf.get(bs[i]));
   }
+  /* Threads of the year: up to three threads an image, each a tag, by its own name or the reader's, with its number
+   of books and up to three covers. The reader's picks when there are any (up to six, so a second image), otherwise
+   the suggestions (see threadFacts). Covers: the books the reader chose for a thread, or its highest-rated books, one
+   per title or series (the first read when ratings tie or are missing), in reading order. A chosen book in a series
+   that stacks is drawn as that series' stack, holding the thread's books in it. */
+  function threadsCard(y, fin, W) {
+    const F = threadFacts(fin),
+      { n, min } = F,
+      byTag = new Map(F.tags.map(x => [x.t, x])),
+      picked = threadPicks(y)
+        .map(pk => ({ ...pk, f: byTag.get(pk.t) }))
+        .filter(x => x.f),
+      mine = picked.length > 0,
+      threads = mine ? picked : F.sug.map(f => ({ t: f.t, name: "", books: [], f })),
+      at = new Map(readOrder(fin, y).map((b, i) => [b, i])),
+      inOrder = bs => [...bs].sort((a, b) => at.get(a) - at.get(b));
+    threads.forEach(th => {
+      const bs = th.f.bs;
+      let chosen = th.books
+        .map(k => bs.find(b => bookKey(b) === k))
+        .filter(Boolean)
+        .slice(0, THREAD_COVERS);
+      th.own = chosen.length > 0;
+      if (!th.own) {
+        const seen = new Set();
+        [...bs]
+          .sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || at.get(a) - at.get(b))
+          .forEach(b => {
+            if (chosen.length >= THREAD_COVERS || seen.has(workKey(b))) return;
+            seen.add(workKey(b));
+            chosen.push(b);
+          });
+        chosen = inOrder(chosen);
+      }
+      const placeOf = new Map();
+      stackCells(inOrder(bs), stackOpts()).forEach(x =>
+        (x.stack ? x.stack : [x]).forEach(b => placeOf.set(b, x))
+      );
+      th.places = [...new Set(chosen.map(b => placeOf.get(b)))];
+      th.label = (th.name || "").trim() || th.t;
+    });
+    // threads shared evenly between the images (four are two and two), the earlier image taking any extra
+    const pages = Math.max(1, Math.ceil(threads.length / THREAD_PER)),
+      cut = p => Math.ceil((threads.length * p) / pages),
+      on = p => threads.slice(cut(p), cut(p + 1)),
+      pickable = F.tags.some(x => x.bs.length > 1),
+      rule = `at least ${plural(min, "book")}${min > 3 ? ` (3% of ${n}, rounded up)` : ""}, from at least three different titles or series`;
+    const basis = [W.when, "Tags: the Tags column, each tag counted once per book, as you spelled it."];
+    if (mine) {
+      basis.push(
+        `Threads you picked, in the order you picked them${pages > 1 ? `, ${cut(1)} on the first image and ${threads.length - cut(1)} on the second` : ""}.`
+      );
+      threads
+        .filter(th => th.label !== th.t)
+        .forEach(th => basis.push(`“${th.label}” is the name you gave the tag ${th.t}.`));
+      const under = threads.filter(th => !th.f.meets);
+      if (under.length)
+        basis.push(
+          `${listAnd(under.map(th => th.t))} ${under.length === 1 ? "is" : "are"} below the minimum for a suggested thread (${rule}), and ${under.length === 1 ? "is" : "are"} here because you picked ${under.length === 1 ? "it" : "them"}.`
+        );
+    } else {
+      basis.push(
+        `Suggested threads: tags on ${rule}. Volumes of one series count as one title. ${plural(F.meeting, "tag")} ${F.meeting === 1 ? "meets" : "meet"} that.`,
+        "The ones on the most titles or series come first, then the most books, then alphabetical. A tag that's also a Genre, Sub-genre, or Form value in your log isn't suggested, nor is one with more than half its books in a thread suggested before it.",
+        "To choose your own threads, name them, and choose their covers, pick tags below."
+      );
+    }
+    basis.push(
+      `Numbers: the books with that tag this year. Covers: ${threads.some(th => th.own) ? "the books you chose for a thread; otherwise " : ""}the highest-rated books with the tag, one per title or series (the first read when ratings tie or are missing), in reading order.`,
+      ...stackBasis(threads.flatMap(th => th.places.filter(x => x.stack)))
+    );
+    return {
+      id: "themes",
+      name: "Threads of the year",
+      heading: "Threads of the year",
+      ok: mine || F.sug.length >= 2,
+      why: pickable
+        ? `Needs two tags that each come up on ${rule}. You can pick tags of your own below.`
+        : "Needs Tags filled in, with a tag on two or more books.",
+      basis,
+      pages,
+      threads: true,
+      threadFacts: F,
+      threadList: threads,
+      books: p => on(p).flatMap(th => th.places.flatMap(x => (x.stack ? x.stack : [x]))),
+      draw(ctx, th, imgs, p) {
+        const top = mybHeader(
+            ctx,
+            th,
+            W.kicker,
+            setHeading("themes", "Threads of the year", p),
+            "Recurring interests across my reading"
+          ),
+          rows = on(p),
+          rowH = (MYB_BOTTOM - top) / THREAD_PER,
+          CW = 143,
+          CH = 214,
+          PITCH = 320,
+          aw = MYB_W - 2 * MYB_PAD,
+          imgOf = b => imgs.get(b.id);
+        let yy = top;
+        rows.forEach((t, i) => {
+          const ct = plural(t.f.bs.length, "book");
+          ctx.font = `400 24px ${SANS}`;
+          const cw = ctx.measureText(ct).width;
+          ctx.fillStyle = th.sec;
+          ctx.textAlign = "right";
+          ctx.fillText(ct, MYB_PAD + aw, yy + 38);
+          ctx.textAlign = "left";
+          ctx.fillStyle = th.ink;
+          fillWhole(ctx, t.label, MYB_PAD, yy + 38, aw - cw - 32, sz => `400 ${sz}px ${SERIF}`, 40);
+          t.places.forEach((x, k) => {
+            const cx = MYB_PAD + k * PITCH,
+              cy = yy + 72; // room above for a stack's covers behind, clear of the name
+            if (x.stack) stackTile(ctx, x, imgOf, cx, cy, CW, CH, PITCH - CW, 26);
+            else coverTile(ctx, x, imgOf(x), cx, cy, CW, CH);
+          });
+          if (i < rows.length - 1) {
+            ctx.fillStyle = th.rule;
+            ctx.fillRect(MYB_PAD, yy + 298, aw, 2);
+          }
+          yy += rowH;
+        });
+      }
+    };
+  }
   /* The images a set can include, for a period and its finished books. */
   function setCards(period, books, label = "") {
     if (period.kind === "month") return monthCards(period, books, label);
@@ -10950,7 +11155,9 @@ th .thsort {
         }
       });
     });
-    /* 3. Genres, sub-genres and tags */
+    /* 3. Threads of the year */
+    cards.push(threadsCard(y, fin, W));
+    /* 3b. Genres, sub-genres and tags (optional, off until chosen): what came up most, as before Threads of the year */
     {
       const gs = HAS_COLUMN.genre ? countBy(fin, b => b.genre) : [],
         g = gs.slice(0, 3),
@@ -10990,9 +11197,10 @@ th .thsort {
         );
       if (showS || showT) basis.push("Ties are in alphabetical order.");
       cards.push({
-        id: "themes",
+        id: "genres",
         name: "Genres and tags",
         heading,
+        optional: true,
         ok: showG || showS || showT,
         why: "Needs Genre, Sub-genre(s) or Tags filled in, with at least two that come up more than once.",
         basis,
@@ -11002,7 +11210,7 @@ th .thsort {
             ctx,
             th,
             kicker,
-            setHeading("themes", heading),
+            setHeading("genres", heading),
             `What came up most in the ${plural(n, "book")} I finished`
           );
           const label = (s, x) => {
@@ -12894,6 +13102,11 @@ th .thsort {
       pr = store.json(setPrefsKey(p), {}),
       ids = cards.map(c => c.id),
       seen = new Set(pr.order || []);
+    // before 1.22.0 a year's "themes" image was Genres and tags; a heading typed for it stays with Genres and tags
+    if (p.kind === "year" && pr.heads?.themes && !seen.has("genres")) {
+      pr.heads.genres = pr.heads.themes;
+      delete pr.heads.themes;
+    }
     const order = (pr.order || []).filter(i => ids.includes(i));
     ids
       .filter(i => !order.includes(i))
@@ -13236,6 +13449,7 @@ th .thsort {
           })
       );
     }
+    renderThreadsBox(o?.c);
     if (MYB.p.kind === "year") renderShelfEditor();
     else $("#w-shelves").innerHTML = "";
     $("#w-pos").title = o ? `Image ${MYB.cur + 1} of ${outs.length}: ${o.c.name}` : "";
@@ -13259,6 +13473,148 @@ th .thsort {
         return `<label><input type="checkbox" value="${esc(k)}"${on ? " checked" : ""}${!on && full ? " disabled" : ""}><span>${esc(b.short)}</span><span class="r">${b.rating != null ? fmt1(b.rating) : "–"}</span></label>`;
       })
       .join("")}</div></div>`;
+  }
+  /* Threads of the year's own choices, shown with that image (or in its place when it can't be made without them):
+   the year's tags to pick from, then each thread's name and covers. Picking, renaming, or choosing covers for a
+   suggested thread makes the suggestions the reader's picks, with that change. Rebuilt only when what it shows
+   changes, so typing a name isn't interrupted when the image redraws. */
+  const THREADS_UI = { all: false, open: "" };
+  function renderThreadsBox(cur) {
+    const box = $("#w-threads"),
+      c = MYB.p.kind === "year" ? MYB.cards.themes : null,
+      show = c && (cur === c || (!c.ok && c.why && /pick tags/.test(c.why)));
+    if (!show) {
+      box.dataset.key = "";
+      box.innerHTML = "";
+      return;
+    }
+    const y = MYB.y,
+      F = c.threadFacts,
+      mine = threadPicks(y).length > 0,
+      shown = c.ok ? c.threadList : [], // when the image can't be made, nothing is ticked until the reader picks
+      key = JSON.stringify([y, mine, shown.map(t => [t.t, t.name, t.books]), THREADS_UI, stackOpts()]);
+    if (box.dataset.key === key) return;
+    // what had focus, and where the lists were scrolled, to put back after the box is rebuilt
+    const act = document.activeElement,
+      focus = box.contains(act) ? { sel: act.dataset.focus, at: act.selectionStart } : null,
+      scrolls = [...box.querySelectorAll(".w-pick-list")].map(l => [l.dataset.list, l.scrollTop]);
+    box.dataset.key = key;
+    const names = new Set(shown.map(t => t.t)),
+      full = names.size >= THREAD_MAX,
+      // the threads shown first, in their order, then the rest
+      tags = [
+        ...shown.map(t => t.f),
+        ...F.tags.filter(x => !names.has(x.t) && (THREADS_UI.all ? x.bs.length > 1 : x.meets))
+      ],
+      rule = `${plural(F.min, "book")} from three titles or series`;
+    let h = `<p class="legend-like">Threads of the year</p><p class="h3sub">${
+      mine
+        ? `Your threads: ${names.size} of up to ${THREAD_MAX}. More than three are shared between two images.`
+        : names.size
+          ? `Suggested from your tags. Tick tags to choose your own threads, up to ${THREAD_MAX}; more than three go on a second image.`
+          : `${F.sug.length ? `Only one tag, ${esc(F.sug[0].t)}, is suggested this year, and the image needs two.` : "No tag is suggested this year."} Tick tags to choose your own threads, up to ${THREAD_MAX}.`
+    }</p><div class="w-pick-list" data-list="tags">${
+      tags.length
+        ? tags
+            .map(
+              x =>
+                `<label><input type="checkbox" data-focus="t:${esc(x.t)}" data-tag="${esc(x.t)}"${names.has(x.t) ? " checked" : full ? " disabled" : ""}><span>${esc(x.t)} <span class="why" style="display:inline">· ${plural(x.works, "title")}${x.genre ? " · also a genre" : ""}</span></span><span class="r">${x.bs.length}</span></label>`
+            )
+            .join("")
+        : `<p class="w-pick-group">No tag is on ${rule}.</p>`
+    }</div><label class="check w-th-opt"><input type="checkbox" id="w-th-all" data-focus="all"${THREADS_UI.all ? " checked" : ""}> Show tags below the minimum (${rule})</label>${
+      mine
+        ? `<p class="w-th-opt"><button type="button" class="linky" id="w-th-reset">Go back to the suggestions</button></p>`
+        : ""
+    }`;
+    shown.forEach(t => {
+      const bs = [...t.f.bs].sort(
+          (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || a.short.localeCompare(b.short)
+        ),
+        chosen = new Set(t.own ? t.books : []),
+        cfull = chosen.size >= THREAD_COVERS;
+      h += `<details class="w-th-ed" data-t="${esc(t.t)}"${THREADS_UI.open === t.t ? " open" : ""}><summary>${esc(t.label)} <span class="why" style="display:inline">${t.label !== t.t ? `· tag: ${esc(t.t)} ` : ""}· ${t.own ? "covers you chose" : "usual covers"}</span></summary>
+      <label class="w-ed-label" for="w-th-n-${esc(t.t)}">Name on the image <span class="why" style="display:inline">optional</span></label>
+      <input id="w-th-n-${esc(t.t)}" class="handle-in" type="text" maxlength="48" autocomplete="off" data-focus="n:${esc(t.t)}" data-name="${esc(t.t)}" value="${esc(t.name || "")}" placeholder="${esc(t.t)}">
+      <p class="h3sub">Covers: tick up to ${THREAD_COVERS}, or none for the highest-rated, one per title or series.</p>
+      <div class="w-pick-list" data-list="b:${esc(t.t)}">${bs
+        .map(b => {
+          const k = bookKey(b),
+            on = chosen.has(k);
+          return `<label><input type="checkbox" data-focus="b:${esc(t.t)}:${esc(k)}" data-book="${esc(k)}"${on ? " checked" : cfull ? " disabled" : ""}><span>${esc(b.short)}</span><span class="r">${b.rating != null ? fmt1(b.rating) : "–"}</span></label>`;
+        })
+        .join("")}</div></details>`;
+    });
+    box.innerHTML = h;
+    scrolls.forEach(([l, top]) => {
+      const el = [...box.querySelectorAll(".w-pick-list")].find(e => e.dataset.list === l);
+      if (el) el.scrollTop = top;
+    });
+    if (focus) {
+      const el = [...box.querySelectorAll("[data-focus]")].find(e => e.dataset.focus === focus.sel);
+      if (el) {
+        el.focus();
+        if (focus.at != null && el.setSelectionRange) el.setSelectionRange(focus.at, focus.at);
+      }
+    }
+    // the threads as the reader's picks: what's picked, or the suggestions, so any change makes them picks
+    const base = () => (mine ? threadPicks(y) : shown.map(t => ({ t: t.t, name: "", books: [] })));
+    const save = a => {
+      setThreadPicks(y, a);
+      const curI = MYB.cur;
+      mybInit();
+      MYB.cur = curI;
+      drawMyb();
+    };
+    box.querySelectorAll("input[data-tag]").forEach(
+      cb =>
+        (cb.onchange = () => {
+          const a = base().filter(x => x.t !== cb.dataset.tag);
+          if (cb.checked) a.push({ t: cb.dataset.tag, name: "", books: [] });
+          save(a);
+        })
+    );
+    $("#w-th-all").onchange = e => {
+      THREADS_UI.all = e.target.checked;
+      renderThreadsBox(cur);
+    };
+    $("#w-th-reset")?.addEventListener("click", () => save([]));
+    box.querySelectorAll("details.w-th-ed").forEach(d =>
+      d.addEventListener("toggle", () => {
+        if (d.open) THREADS_UI.open = d.dataset.t;
+        else if (THREADS_UI.open === d.dataset.t) THREADS_UI.open = "";
+      })
+    );
+    box.querySelectorAll("input[data-name]").forEach(inp => {
+      let timer;
+      const apply = () => {
+        clearTimeout(timer);
+        const a = base(),
+          x = a.find(t => t.t === inp.dataset.name);
+        if (!x || (x.name || "") === inp.value) return;
+        x.name = inp.value;
+        save(a);
+      };
+      inp.oninput = () => {
+        clearTimeout(timer);
+        timer = setTimeout(apply, 350);
+      };
+      inp.onchange = apply;
+    });
+    box.querySelectorAll("details.w-th-ed").forEach(d =>
+      d.querySelectorAll("input[data-book]").forEach(
+        cb =>
+          (cb.onchange = () => {
+            const a = base(),
+              x = a.find(t => t.t === d.dataset.t);
+            if (!x) return;
+            x.books = x.books.filter(k => k !== cb.dataset.book);
+            if (cb.checked) x.books.push(cb.dataset.book);
+            x.books = x.books.slice(0, THREAD_COVERS);
+            save(a);
+          })
+      )
+    );
   }
   /* Genre shelves: list, add, edit, remove. A shelf is any mix of Genre and Sub-genre values, and Form values too
    when the year has manga or comics (or the shelf being edited already uses a Form). Form values are listed in a
