@@ -498,7 +498,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
 
   await openAnyCard(p, "Plain Start");
   check("a book being read offers top-line choices, starting with the one from Status",
-    show(await presets(p)) === show(["Currently reading (from Status)", "Just started", "My next read", "Reading update", "Picking this back up"]), show(await presets(p)));
+    show(await presets(p)) === show(["Currently reading (from Status)", "Just started", "My next read", "Reading update", "Picking this back up", "Finished / Now starting"]), show(await presets(p)));
   await pick("#c-open", "start");
   check("“Just started” takes the start day", (await topLine(p)) === "Just started · November 24", await topLine(p));
   await pick("#c-open", "update");
@@ -528,7 +528,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
 
   await openAnyCard(p, "Ear Series");
   check("an audiobook in a series gets listening wording and “Continuing the series”",
-    show(await presets(p)) === show(["Currently listening (from Status)", "Just started", "My next listen", "Listening update", "Picking this back up", "Continuing the series"]), show(await presets(p)));
+    show(await presets(p)) === show(["Currently listening (from Status)", "Just started", "My next listen", "Listening update", "Picking this back up", "Continuing the series", "Finished / Now starting"]), show(await presets(p)));
   check("the choice starts over on the next card", (await p.$eval("#c-open", s => s.value)) === "auto" && (await p.$eval("#c-open-date", i => i.checked)), "");
   const incOn = k => p.$eval("#c-inc-" + k, i => i.checked).catch(() => null);
   check("rating starts off for a book being read, even for a reader who shows ratings", (await incOn("rating")) === false, String(await incOn("rating")));
@@ -658,7 +658,8 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     ["Cat Saga 0", "Hale, Ann", "DNF", `${yr}-01-01`, `${yr}-01-10`, "Fiction", "", "Cat Saga", 0, ""],
     ["Lone Book", "Hale, Ann", "Reading", `${yr}-11-21`, "", "Fiction", "", "", "", ""],
     ["Dog Saga Now", "Hale, Ann", "Reading", `${yr}-11-22`, "", "Fiction", "", "Dog Saga", "", ""],
-    ["Dog Saga A", "Hale, Ann", "Finished", `${yr}-04-01`, `${yr}-04-10`, "Fiction", "", "Dog Saga", "", ""]]);
+    ["Dog Saga A", "Hale, Ann", "Finished", `${yr}-04-01`, `${yr}-04-10`, "Fiction", "", "Dog Saga", "", ""],
+    ["Set Aside Book", "Hale, Ann", "Paused", `${yr}-10-01`, "", "Fiction", "", "", "", ""]]);
   const ctx4 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await ctx4.addInitScript(() => {
     window.__texts = [];
@@ -718,16 +719,30 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.$eval("input[name=clayout][value=feature]", i => i.click()); await cardReady(p);
   await c4(); await p.selectOption("#c-prev", "0"); await cardReady(p);
   check("chosen, it's drawn beside this one, captioned with when it was finished", (await t4()).includes("Finished July 10") && (await ok4()) && !(await t4()).includes("Previously read"), show(await t4()));
+  const openNow = () => p.$eval("#c-open", s => s.value);
+  check("and the top line becomes “Finished / Now starting”, with no date", (await openNow()) === "pair" && (await t4()).some(t => t.toLowerCase() === "finished / now starting"), show(await t4()));
+  await c4(); await p.selectOption("#c-prev", ""); await cardReady(p);
+  check("with no book beside it, the top line from Status comes back", (await openNow()) === "auto" && (await t4()).some(t => /^currently reading/i.test(t)), show(await t4()));
+  await p.selectOption("#c-open", "next"); await cardReady(p);
+  await c4(); await p.selectOption("#c-prev", "0"); await cardReady(p);
+  check("a top line I chose myself stays", (await openNow()) === "next" && (await t4()).some(t => t.toLowerCase() === "my next read"), show(await t4()));
+  await openAnyCard(p, "Set Aside Book");
+  await p.$eval("input[name=clayout][value=feature]", i => i.click()); await cardReady(p);
+  await c4(); await p.selectOption("#c-prev", "0"); await cardReady(p);
+  check("a paused book keeps its own top line, with “Finished / Now starting” there to choose", (await openNow()) === "auto" && (await t4()).some(t => /^temporarily set aside/i.test(t)) && (await p.$$eval("#c-open option", os => os.some(o => o.textContent === "Finished / Now starting"))), show(await t4()));
   await openAnyCard(p, "Cat Saga 3");
   const groups = await p.$$eval("#c-prev optgroup", gs => gs.map(g => `${g.label}: ${g.children.length}`));
   check("a book being read in a series gets both, in two groups", show(groups) === show(["Earlier in the series: 4", "Recently finished: 6"]) && (await p.$eval("#c-prev-l", e => e.textContent)) === "Book beside this one", show(groups));
   const fourAt = await p.$$eval("#c-prev option", os => os.filter(o => /Cat Saga 4/.test(o.textContent)).map(o => o.value));
   await p.$eval("input[name=clayout][value=feature]", i => i.click()); await cardReady(p);
   await c4(); await p.selectOption("#c-prev", fourAt[0]); await cardReady(p);
-  check("a finished later volume is only a recent finish, captioned that way", fourAt.length === 1 && (await t4()).includes("Finished June 10"), show(await t4()));
+  check("a finished later volume is only a recent finish, captioned that way", fourAt.length === 1 && (await t4()).includes("Finished June 10") && (await p.$eval("#c-open", s => s.value)) === "pair", show(await t4()));
   const twoAt = await p.$$eval("#c-prev option", os => os.filter(o => /Cat Saga 2/.test(o.textContent)).map(o => o.value));
   await c4(); await p.selectOption("#c-prev", twoAt[1]); await cardReady(p);
   check("an earlier volume in both groups takes its caption from the group it's chosen from", twoAt.length === 2 && (await t4()).includes("Finished May 10") && !(await t4()).includes("#2 · Previously read"), show(await t4()));
+  await c4(); await p.selectOption("#c-prev", twoAt[0]); await cardReady(p);
+  check("chosen as an earlier book in the series, it's “Previously read”, under the top line from Status", (await t4()).includes("#2 · Previously read") && (await p.$eval("#c-open", s => s.value)) === "auto", show(await t4()));
+  await p.selectOption("#c-prev", twoAt[1]); await cardReady(p);
   const fix = await p.evaluate(() => { const b = [...document.querySelectorAll("#card-own-two button")].map(x => x.textContent); return b; });
   check("and the cover link names it “the other book”", fix.includes("the other book’s cover"), show(fix));
   await openAnyCard(p, "Cat Saga 3");

@@ -8,6 +8,7 @@ Shelfprint uses [semantic versioning](https://semver.org): the middle number goe
 
 ### Added
 - **A recently finished book beside a book you're reading** ("Finished / Up next"). On a card for a book you're reading or have paused, in Cover feature, the list beside the cover offers your 10 most recent finishes, newest first, the newest marked "(latest)". Its caption says when you finished it ("Finished November 30," or "Finished in November" with only a month), and **Show its rating** works as for an earlier book. A book in a series gets both lists, as **Earlier in the series** and **Recently finished**, under **Book beside this one**. Nothing is shown until you choose, and the choice isn't saved.
+- **A "Finished / Now starting" top line** for a card with a recently finished book beside it. For a book you're reading, it becomes the top line when you choose a recently finished book, unless you've already chosen a top line on that card, and the top line from Status comes back if you choose an earlier book in the series or none. It's in the top line list for any book in progress.
 
 ## 1.26.1 — 2026-12-14
 

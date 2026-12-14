@@ -8200,7 +8200,9 @@ th .thsort {
       ["next", ear ? "My next listen" : "My next read", ""],
       ["update", ear ? "Listening update" : "Reading update", "started"],
       ["back", "Picking this back up", ""],
-      ...(b.series ? [["series", "Continuing the series", "started"]] : [])
+      ...(b.series ? [["series", "Continuing the series", "started"]] : []),
+      // with a recently finished book beside it (see recentFinished): no date, since the card shows both books
+      ["pair", "Finished / Now starting", ""]
     ];
   }
   /* The line at the top of a book card, from Status and the dates, as a heading and a date kept apart: where the book
@@ -9542,6 +9544,7 @@ th .thsort {
           .join("")
       : "";
     $("#c-open").value = going ? "auto" : "";
+    CARD.openSet = false; // the reader hasn't chosen a top line on this card yet
     $("#c-open-date").checked = true;
     $("#c-open-date-f").hidden = !((going && b.start) || (b.status === "DNF" && cardKickerDate(b)));
     $("#c-topline-l").textContent = going ? "Or type your own" : "Top line";
@@ -10227,6 +10230,22 @@ th .thsort {
     );
     ["#c-open", "#c-open-date", "#c-label", "#c-prev", "#c-prev-rating"].forEach(s =>
       $(s).addEventListener("change", drawCard)
+    );
+    $("#c-open").addEventListener("change", () => CARD && (CARD.openSet = true));
+    /* A recently finished book beside a book being read makes "Finished / Now starting" the top line, until the
+     reader chooses one themselves on this card; choosing an earlier book in the series, or none, puts back the one
+     from Status. A paused book keeps its own. */
+    $("#c-prev").addEventListener(
+      "change",
+      () => {
+        if (!CARD || CARD.openSet || CARD.b.status !== "Reading") return;
+        const want = cardBeside()?.kind === "recent" ? "pair" : "auto";
+        if ($("#c-open").value !== want) {
+          $("#c-open").value = want;
+          syncCardOpener();
+        }
+      },
+      true // before the card is redrawn
     );
     let ht;
     $("#c-handle").addEventListener("input", () => {
