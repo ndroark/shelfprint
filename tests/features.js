@@ -672,14 +672,16 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(SER) });
   await p.waitForTimeout(700);
   const prevOpts = () => p.$$eval("#c-prev option", os => os.map(o => o.textContent));
+  // the series group alone, when a book being read also has recently finished books to offer
+  const seriesOpts = () => p.$$eval("#c-prev option", os => os.filter(o => !o.closest("optgroup") || o.closest("optgroup").label === "Earlier in the series").map(o => o.textContent));
   const shown = sel => p.$eval(sel, e => !e.closest("[hidden]") && !e.hidden);
   const t4 = () => p.evaluate(() => window.__texts.slice());
   const c4 = () => p.evaluate(() => (window.__texts = []));
   const ok4 = async () => !(await p.$eval("#card-dl", b => b.disabled));
   await openAnyCard(p, "Cat Saga 3");
   check("earlier finished books in the series, by any author, are offered, lower numbers first, then unnumbered",
-    show(await prevOpts()) === show(["Don’t show one", "#2 · Cat Saga 2 (the one before)", "#1 · Cat Saga 1", "#1 · Cat Saga 1 · Sam Roe", "Cat Saga Extra"]), show(await prevOpts()));
-  check("(a later volume, a DNF, and a second reading of #2 aren't offered; another author's “Cat Saga 1” is a book of its own, named with its author)", (await prevOpts()).length === 5, "");
+    show(await seriesOpts()) === show(["Don’t show one", "#2 · Cat Saga 2 (the one before)", "#1 · Cat Saga 1", "#1 · Cat Saga 1 · Sam Roe", "Cat Saga Extra"]), show(await prevOpts()));
+  check("(a later volume, a DNF, and a second reading of #2 aren't offered; another author's “Cat Saga 1” is a book of its own, named with its author)", (await seriesOpts()).length === 5, "");
   check("a book from last year counts, whatever year is showing", (await prevOpts()).some(o => /Cat Saga 1/.test(o)), "");
   check("nothing is shown until one is chosen", (await p.$eval("#c-prev", s => s.value)) === "" && !(await t4()).includes("Previously read"), "");
   check("it starts in Cover feature (no words), where it can be chosen", (await layoutNow()) === "feature" && !(await p.$eval("#c-prev", s => s.disabled)), "");
@@ -705,13 +707,34 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await c4(); await p.$eval("input[name=clayout][value=standard]", i => i.click()); await cardReady(p);
   check("in Standard the choice is greyed out, says where it shows, and isn't drawn",
     (await p.$eval("#c-prev", s => s.disabled)) && /Cover feature/.test(await p.$eval("#c-prev-why", e => e.textContent)) && !(await t4()).includes("Previously read"), "");
+  await openAnyCard(p, "Cat Saga 4");
+  check("a finished book has no recently finished books to choose from", show(await prevOpts()) === show(["Don’t show one", "#3 · Cat Saga 3", "#2 · Cat Saga 2 (the one before)", "#1 · Cat Saga 1", "#1 · Cat Saga 1 · Sam Roe", "Cat Saga Extra"].filter(o => !/Cat Saga 3/.test(o))) && (await p.$eval("#c-prev-l", e => e.textContent)) === "Earlier book in the series", show(await prevOpts()));
+
+  console.log("\nBook cards: a recently finished book beside a book being read");
   await openAnyCard(p, "Lone Book");
-  check("a book with no series has no such choice", !(await shown("#c-prev-f")), "");
+  check("a book being read, in no series, is offered the 10 most recent finishes, newest first, the newest marked",
+    (await p.$eval("#c-prev-l", e => e.textContent)) === "Book beside this one" && show(await prevOpts()) === show(["Don’t show one", "Cat Saga Extra · Ann Hale · July 10 (latest)", "Cat Saga 4 · Ann Hale · June 10", "Cat Saga 2 · Ann Hale · May 10", "Dog Saga A · Ann Hale · April 10", "Cat Saga 1 · Sam Roe · February 10", `Cat Saga 1 · Ann Hale · March 10, ${yr - 1}`]), show(await prevOpts()));
+  check("(a book read twice is offered once, at its latest reading; a DNF and books being read aren't offered)", (await prevOpts()).filter(o => /^Cat Saga 2/.test(o)).length === 1 && !(await prevOpts()).some(o => /Cat Saga 0|Cat Saga 3|Dog Saga Now/.test(o)), "");
+  await p.$eval("input[name=clayout][value=feature]", i => i.click()); await cardReady(p);
+  await c4(); await p.selectOption("#c-prev", "0"); await cardReady(p);
+  check("chosen, it's drawn beside this one, captioned with when it was finished", (await t4()).includes("Finished July 10") && (await ok4()) && !(await t4()).includes("Previously read"), show(await t4()));
+  await openAnyCard(p, "Cat Saga 3");
+  const groups = await p.$$eval("#c-prev optgroup", gs => gs.map(g => `${g.label}: ${g.children.length}`));
+  check("a book being read in a series gets both, in two groups", show(groups) === show(["Earlier in the series: 4", "Recently finished: 6"]) && (await p.$eval("#c-prev-l", e => e.textContent)) === "Book beside this one", show(groups));
+  const fourAt = await p.$$eval("#c-prev option", os => os.filter(o => /Cat Saga 4/.test(o.textContent)).map(o => o.value));
+  await p.$eval("input[name=clayout][value=feature]", i => i.click()); await cardReady(p);
+  await c4(); await p.selectOption("#c-prev", fourAt[0]); await cardReady(p);
+  check("a finished later volume is only a recent finish, captioned that way", fourAt.length === 1 && (await t4()).includes("Finished June 10"), show(await t4()));
+  const twoAt = await p.$$eval("#c-prev option", os => os.filter(o => /Cat Saga 2/.test(o.textContent)).map(o => o.value));
+  await c4(); await p.selectOption("#c-prev", twoAt[1]); await cardReady(p);
+  check("an earlier volume in both groups takes its caption from the group it's chosen from", twoAt.length === 2 && (await t4()).includes("Finished May 10") && !(await t4()).includes("#2 · Previously read"), show(await t4()));
+  const fix = await p.evaluate(() => { const b = [...document.querySelectorAll("#card-own-two button")].map(x => x.textContent); return b; });
+  check("and the cover link names it “the other book”", fix.includes("the other book’s cover"), show(fix));
   await openAnyCard(p, "Cat Saga 3");
   check("the choice starts over on the next card", (await p.$eval("#c-prev", s => s.value)) === "", "");
   await openAnyCard(p, "Dog Saga Now");
   check("without Series numbers, earlier books are offered with none called “the one before”",
-    show(await prevOpts()) === show(["Don’t show one", "Dog Saga A"]), show(await prevOpts()));
+    show(await seriesOpts()) === show(["Don’t show one", "Dog Saga A"]), show(await prevOpts()));
   await ctx4.close();
 
   console.log("\nOne series, however it's written and whoever wrote it");

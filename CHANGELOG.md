@@ -4,6 +4,11 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.27.0 — 2026-12-14
+
+### Added
+- **A recently finished book beside a book you're reading** ("Finished / Up next"). On a card for a book you're reading or have paused, in Cover feature, the list beside the cover offers your 10 most recent finishes, newest first, the newest marked "(latest)". Its caption says when you finished it ("Finished November 30," or "Finished in November" with only a month), and **Show its rating** works as for an earlier book. A book in a series gets both lists, as **Earlier in the series** and **Recently finished**, under **Book beside this one**. Nothing is shown until you choose, and the choice isn't saved.
+
 ## 1.26.1 — 2026-12-14
 
 A fix to the spreadsheet template. The page is unchanged, and so are your saved choices and the `SETTINGS` block.

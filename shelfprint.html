@@ -2252,7 +2252,7 @@ th .thsort {
           <div class="row"><button class="btn small" type="button" data-prevfile>Choose image from device</button><button class="btn small" type="button" id="card-prev-proxy">Try cover through proxy</button></div>
           <p class="hint">For this card only; your saved cover preference won’t change. An image from your device isn’t saved or sent anywhere.<span id="card-prev-proxy-note"> The proxy is images.weserv.nl, and it receives only the image’s address.</span></p>
         </div>
-        <p class="hint" id="card-own"><span id="card-own-one"><button class="linky" type="button" data-cardfile>Use an image from this device for this card</button></span><span id="card-own-two" hidden>Use an image from this device for <button class="linky" type="button" data-cardfile>this book’s cover</button> or <button class="linky" type="button" data-prevfile>the earlier book’s cover</button></span></p>
+        <p class="hint" id="card-own"><span id="card-own-one"><button class="linky" type="button" data-cardfile>Use an image from this device for this card</button></span><span id="card-own-two" hidden>Use an image from this device for <button class="linky" type="button" data-cardfile>this book’s cover</button> or <button class="linky" type="button" data-prevfile id="card-own-other">the earlier book’s cover</button></span></p>
         <input type="file" id="card-file" accept="image/*" hidden>
         <input type="file" id="card-prev-file" accept="image/*" hidden>
       </div>
@@ -2295,7 +2295,7 @@ th .thsort {
               <label class="c-field">Source work <input id="c-attr-from" class="handle-in" type="text" spellcheck="false"></label></div>
           </div>
           <p class="legend-like">Include</p><div id="c-inc"></div>
-          <div id="c-prev-f" hidden><label class="c-field" for="c-prev">Earlier book in the series <span class="muted">(this card only)</span></label>
+          <div id="c-prev-f" hidden><label class="c-field" for="c-prev"><span id="c-prev-l">Earlier book in the series</span> <span class="muted">(this card only)</span></label>
             <select id="c-prev" class="handle-in"></select>
             <label class="check" id="c-prev-rating-f" hidden><input type="checkbox" id="c-prev-rating">Show its rating</label>
             <p class="hint" id="c-prev-why"></p></div>
@@ -2394,7 +2394,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.26.1"; // see CHANGELOG.md
+  const VERSION = "1.27.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -8255,6 +8255,31 @@ th .thsort {
     const before = lower[0] && !(lower[1] && lower[1].seriesNum === lower[0].seriesNum) ? lower[0] : null;
     return { list: [...lower, ...rest], before };
   }
+  /* Recently finished books, for a card about a book still being read ("Finished / Up next"): the 10 most recent
+   finishes in the whole log, newest first, by End date. A book with only a Month read goes with its month, after that
+   month's dated books; a book with neither isn't offered. Read more than once, a book is offered once, at its latest
+   reading, and this book itself isn't offered. The newest is marked "(latest)" only when no other book shares its day
+   (or, for a month alone, its month): ties are listed, never settled for the reader. */
+  const RECENT_MAX = 10;
+  const finishedWhen = x =>
+    x.end ? +x.end : x.month != null && x.yr != null ? +new Date(x.yr, x.month + 1, 0, 23, 59, 59) : null;
+  function recentFinished(b) {
+    const me = seriesKey(b.title) + "|" + seriesKey(b.author),
+      seen = new Map();
+    ALL_BOOKS.forEach(x => {
+      if (x === b || x.status !== "Finished" || finishedWhen(x) == null) return;
+      const k = seriesKey(x.title) + "|" + seriesKey(x.author);
+      if (k === me) return;
+      const had = seen.get(k);
+      if (!had || finishedWhen(x) > finishedWhen(had)) seen.set(k, x);
+    });
+    const list = [...seen.values()].sort((a, z) => finishedWhen(z) - finishedWhen(a)).slice(0, RECENT_MAX),
+      latest = list[0] && !(list[1] && finishedWhen(list[1]) === finishedWhen(list[0])) ? list[0] : null;
+    return { list, latest };
+  }
+  // when a recently finished book was finished, as its caption says it: "November 30", or "in November"
+  const finishedOn = x =>
+    x.end ? cardDay(x.end) : `in ${MONTHS[x.month]}${x.yr !== new Date().getFullYear() ? " " + x.yr : ""}`;
   // how an earlier book is named in the dialog: its place in the series, when the sheet has it, and its title
   const seriesPlace = x =>
     x.seriesNum != null ? (x.comics ? `Vol. ${x.seriesNum}` : `#${x.seriesNum}`) : "";
@@ -8960,21 +8985,22 @@ th .thsort {
         const boxH = Math.max(why.has("feature") ? MIN_FEATURE_COVER : 1, Math.min(story ? 980 : 760, room));
         let coverBox, y0;
         if (opts.prev) {
-          /* An earlier book in the series: its cover smaller, to the left, with its place in the series (when the sheet
-           has a Series #) and "Previously read" beneath, and its rating if chosen, then an arrow to this book's cover.
+          /* A book beside this one: an earlier book in the series, with its place in the series (when the sheet has a
+           Series #) and "Previously read" beneath, or a recently finished book, with when it was finished ("Finished
+           November 30"); its rating if chosen; then an arrow to this book's cover. Its cover is smaller, to the left.
            Both are bottom-aligned with the captions in view. The caption takes two lines if one would reach the
-           cover beside it. */
+           cover beside it, and it can be split. */
           const pv = opts.prev,
             pimg = pv.img,
             piw = pimg ? pimg.naturalWidth || pimg.width : 2,
             pih = pimg ? pimg.naturalHeight || pimg.height : 3,
             ratio = 0.62,
             gap = 96,
-            capOne = pv.place ? `${pv.place} · Previously read` : "Previously read";
+            [capOne, capTwo] = pv.cap;
           const H0 = Math.min(boxH, (cw - gap) / ((ratio * piw) / pih + iw / ih));
           ctx.font = `400 24px ${SANS}`;
-          const two = !!pv.place && ctx.measureText(capOne).width > (piw * H0 * ratio) / pih + 2 * gap - 24,
-            capL = two ? [pv.place, "Previously read"] : [capOne],
+          const two = !!capTwo && ctx.measureText(capOne).width > (piw * H0 * ratio) / pih + 2 * gap - 24,
+            capL = two ? capTwo : [capOne],
             capH = 40 + (capL.length - 1) * 30 + (pv.rating != null ? 46 : 0);
           const H = H0,
             hp = H * ratio,
@@ -9524,16 +9550,30 @@ th .thsort {
       .join("");
     $("#c-label").value = "";
     $("#c-label-own").value = "";
-    // an earlier book in the series: offered when the log has one, never shown until chosen, never saved
-    const earlier = seriesEarlier(b);
-    CARD.earlier = earlier.list;
-    $("#c-prev-f").hidden = !earlier.list.length;
-    $("#c-prev").innerHTML = [
-      `<option value="">Don’t show one</option>`,
-      ...earlier.list.map(
+    /* A book beside this one: an earlier book in the series, when the log has one, and for a book still being read,
+     a recently finished one. Offered in one list, in two groups when there are both; never shown until chosen, never
+     saved. A book can be in both groups, and the group it's chosen from gives its caption. */
+    const earlier = seriesEarlier(b),
+      recent = inProgress(b) ? recentFinished(b) : { list: [], latest: null };
+    CARD.beside = [
+      ...earlier.list.map(x => ({ b: x, kind: "series" })),
+      ...recent.list.map(x => ({ b: x, kind: "recent" }))
+    ];
+    $("#c-prev-f").hidden = !CARD.beside.length;
+    $("#c-prev-l").textContent = recent.list.length ? "Book beside this one" : "Earlier book in the series";
+    const sOpts = earlier.list.map(
         (x, i) =>
           `<option value="${i}">${esc([seriesPlace(x), x.short, seriesKey(x.author) !== seriesKey(b.author) ? x.author : ""].filter(Boolean).join(" · "))}${x === earlier.before ? " (the one before)" : ""}</option>`
-      )
+      ),
+      rOpts = recent.list.map(
+        (x, i) =>
+          `<option value="${earlier.list.length + i}">${esc([x.short, x.author, finishedOn(x).replace(/^in /, "")].filter(Boolean).join(" · "))}${x === recent.latest ? " (latest)" : ""}</option>`
+      ),
+      both = sOpts.length && rOpts.length;
+    $("#c-prev").innerHTML = [
+      `<option value="">Don’t show one</option>`,
+      ...(both ? [`<optgroup label="Earlier in the series">`, ...sOpts, `</optgroup>`] : sOpts),
+      ...(both ? [`<optgroup label="Recently finished">`, ...rOpts, `</optgroup>`] : rOpts)
     ].join("");
     $("#c-prev").value = "";
     $("#c-prev-rating").checked = false;
@@ -9682,8 +9722,11 @@ th .thsort {
     $("#c-prev-rating").disabled = !feat;
     $("#c-prev-why").textContent = feat ? "" : "Shown in Cover feature, beside this book’s cover.";
   }
-  const cardPrev = () =>
-    CARD && $("#c-prev").value !== "" ? CARD.earlier[+$("#c-prev").value] || null : null;
+  const cardBeside = () =>
+      CARD && $("#c-prev").value !== "" ? CARD.beside[+$("#c-prev").value] || null : null,
+    cardPrev = () => cardBeside()?.b || null,
+    // what the book beside this one is called in notes and fixes: "the earlier book" in the series, or "the other book"
+    otherBook = () => (cardBeside()?.kind === "recent" ? "other book" : "earlier book");
   // bring every control in the card dialog in line with the text and the choices made so far
   function syncCard() {
     syncCardKind();
@@ -9752,7 +9795,7 @@ th .thsort {
     if (opts.text && lay !== "standard" && lay !== "long")
       add("Switch to Standard", { layout: "standard" }, radio("clayout", "standard"));
     if (opts.prev)
-      add("Don’t show the earlier book", { noPrev: true }, () => {
+      add(`Don’t show the ${otherBook()}`, { noPrev: true }, () => {
         $("#c-prev").value = "";
         $("#c-prev").dispatchEvent(new Event("change"));
       });
@@ -9864,12 +9907,22 @@ th .thsort {
         progress: inProgress(b) ? cardProgress() : null,
         prev:
           pv && lay === "feature" && !ov.noPrev
-            ? {
-                b: pv,
-                img: pvImg,
-                place: seriesPlace(pv),
-                rating: $("#c-prev-rating").checked ? pv.rating : null
-              }
+            ? cardBeside().kind === "recent"
+              ? {
+                  b: pv,
+                  img: pvImg,
+                  // "Finished November 30", on two lines ("Finished" / "November 30") if one would reach the cover
+                  cap: [`Finished ${finishedOn(pv)}`, ["Finished", finishedOn(pv)]],
+                  rating: $("#c-prev-rating").checked ? pv.rating : null
+                }
+              : {
+                  b: pv,
+                  img: pvImg,
+                  cap: seriesPlace(pv)
+                    ? [`${seriesPlace(pv)} · Previously read`, [seriesPlace(pv), "Previously read"]]
+                    : ["Previously read", null],
+                  rating: $("#c-prev-rating").checked ? pv.rating : null
+                }
             : null,
         facts,
         byline: [b.author, ...(inc("art") ? [`Art by ${artBy(b)}`] : [])], // the author, and the artist when chosen
@@ -10006,7 +10059,7 @@ th .thsort {
           : "Using the image from your device, for this card only."
       );
     if (opts.prev && CARD.prevOwn && CARD.prevOwn.b === opts.prev.b)
-      notes.push("Using the image from your device for the earlier book’s cover, for this card only.");
+      notes.push(`Using the image from your device for the ${otherBook()}’s cover, for this card only.`);
     /* The earlier book's cover, like this book's: if its host won't let it into the image, or only another cover could
      be used, say so and offer an image from this device or (with the Share-image fallback off) the proxy, for this
      card only. It doesn't stop the card being saved: the earlier book shows a title card, or the other cover. */
@@ -10017,8 +10070,8 @@ th .thsort {
     $("#card-prev-blocked").hidden = !pvNotice;
     if (pvNotice) {
       $("#card-prev-lead").textContent = pvBlocked
-        ? "The earlier book’s cover can’t be included in this image. "
-        : "The earlier book’s custom cover can’t be included in this image. ";
+        ? `The ${otherBook()}’s cover can’t be included in this image. `
+        : `The ${otherBook()}’s custom cover can’t be included in this image. `;
       $("#card-prev-msg").textContent = pvBlocked
         ? `Its host won’t let it be copied into an image, so the card shows a title card for it instead. ${proxyOk ? "You can choose an image from your device or try loading the cover through an image proxy." : "You can choose an image from your device."}`
         : `Shelfprint is showing ${pvSrc ? `the available ${pvSrc} cover` : "another available cover"} for it instead. ${proxyOk ? "You can keep it, choose an image from your device, or try loading your custom cover through an image proxy." : "You can keep it or choose an image from your device."}`;
@@ -10026,10 +10079,11 @@ th .thsort {
       $("#card-prev-proxy-note").hidden = !proxyOk;
     }
     if (opts.prev && pvProx)
-      notes.push("Using the earlier book’s cover through images.weserv.nl, for this card only.");
+      notes.push(`Using the ${otherBook()}’s cover through images.weserv.nl, for this card only.`);
     // with two covers on the card, say which one an image from this device is for
     $("#card-own-one").hidden = !!opts.prev;
     $("#card-own-two").hidden = !opts.prev;
+    $("#card-own-other").textContent = `the ${otherBook()}’s cover`;
     if (!CARD.img && !img && !b._hasCover)
       notes.push("There’s no cover to use for this book, so the card shows a title card.");
     st.textContent = notes.join(" ");
@@ -10244,7 +10298,7 @@ th .thsort {
         card = CARD,
         st = $("#card-status");
       if (!pv) return;
-      st.textContent = "Fetching the earlier book’s cover through images.weserv.nl…";
+      st.textContent = `Fetching the ${otherBook()}’s cover through images.weserv.nl…`;
       for (const u of await coverCandidates(pv)) {
         try {
           card.prevProxied = { b: pv, img: await loadProxied(u) };
@@ -10253,8 +10307,7 @@ th .thsort {
       }
       if (card !== CARD || $("#cardm").hidden) return; // another card is open now: nothing to say on it
       if (!CARD.prevProxied || CARD.prevProxied.b !== pv) {
-        st.textContent =
-          "That didn’t work either. Use an image from your device for the earlier book instead.";
+        st.textContent = `That didn’t work either. Use an image from your device for the ${otherBook()} instead.`;
         return;
       }
       drawCard();
