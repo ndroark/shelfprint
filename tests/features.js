@@ -1060,7 +1060,20 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await cM(); await p.fill("#w-note-in", "Grief and winter, again.\n\nNext month, something lighter."); await p.waitForTimeout(500); await shareReady(p);
   tm = await tM();
   check("typing a note adds the image, and shows it", tm.includes("Notes from my reading life") && tm.includes("Grief and winter, again.") && tm.includes("Next month, something lighter.") && +(await outCount()) === +before + 1, show(tm));
-  check("the note isn't saved in the browser", !(await p.evaluate(() => JSON.stringify(localStorage))).includes("Grief and winter"), "");
+  check("the note is kept in this browser, for that month", (await p.evaluate(() => localStorage.getItem("wrapup:note:2025-11"))) === "Grief and winter, again.\n\nNext month, something lighter." && /Kept in this browser until you clear it, not in your sheet\./.test(await p.$eval("#w-note", e => e.textContent)), await p.evaluate(() => JSON.stringify(localStorage)));
+  {
+    const p2 = await p.context().newPage();
+    await p2.route(/^https?:\/\//, r => r.abort());
+    await p2.goto("file://" + HTML); await p2.waitForTimeout(700);
+    await p2.evaluate(() => (location.hash = "2025-nov")); await p2.waitForTimeout(400);
+    await p2.click("#share-open"); await shareReady(p2);
+    const k = await p2.$$eval("#w-list li", ls => ls.findIndex(l => /Notes from my reading life/.test(l.textContent)));
+    if (!(await p2.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").checked, k))) { await p2.$$eval("#w-list li", (ls, k) => ls[k].querySelector("input").click(), k); await shareReady(p2); }
+    check("and it's still there when the page is opened again", (await p2.$eval("#w-note-in", e => e.value)) === "Grief and winter, again.\n\nNext month, something lighter.", await p2.$eval("#w-note-in", e => e.value).catch(e => e.message));
+    await p2.close();
+  }
+  await p.fill("#w-note-in", ""); await p.waitForTimeout(500); await shareReady(p);
+  check("clearing the box forgets it", (await p.evaluate(() => localStorage.getItem("wrapup:note:2025-11"))) === null, "");
   await p.click("#w-restore-b"); await shareReady(p);
   check("restoring switches them off again", (await p.$$eval("#w-list li input", is => is.map(i => i.checked))).join() === "true,true,false,false,false,false,false" && (await p.$eval("#w-restore", e => e.hidden)), "");
   await showImage(1);
@@ -1134,7 +1147,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.$$eval("#w-list li", ls => ls[3].querySelector(".nm").click()); await shareReady(p);
   const txM = await p.evaluate(() => window.__texts.slice());
   check("with three books fully scored, the month's Gut vs. rubric shows their averages and the book furthest from its own",
-    txM.includes("NOVEMBER 2025 · MY MONTH IN BOOKS") && txM.includes("Gut vs. rubric") && txM.some(t => /^My average matrix scores across 3 books/.test(t)) && txM.includes("My rating: 5") && txM.includes("Matrix average: 4"), show(txM));
+    txM.includes("NOVEMBER 2025 · MY MONTH IN BOOKS") && txM.includes("Gut vs. rubric") && txM.some(t => /^My \w+ scoring criteria across 3 books/.test(t)) && txM.includes("My rating: 5.0") && txM.includes("Rubric score: 4.0") && (txM.includes("GUT ABOVE RUBRIC") || txM.includes("GUT BELOW RUBRIC")), show(txM));
   await ctxX.close();
 
   console.log("\nMy Month in Books: My reading profile");
