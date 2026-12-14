@@ -396,6 +396,7 @@ In the year view, click **Create My Year in Books** to make a set of images abou
 | **When gut and rubric disagree** | Where your overall ratings and rubric scores differed most: the books rated furthest above their rubric scores ("Gut above rubric") and furthest below ("Gut below rubric"), with how far ("+0.8"), when a book is half a point or more off. Each shows "Rating 4.0 · Rubric 3.5." Books exactly the same distance off tie, and all are shown: one large, two or three side by side, four to six as small covers, seven or more counted. | A book rated half a point or more from its rubric score |
 | **My reading profile** *(optional)* | As in My Month in Books, for the year, on one image. Each list shows up to eight rows before adding the rest together; rows close up so all three sections fit. | At least five books, and two sections to show |
 | **Standouts** *(optional)* | As in My Month in Books, with **your pick of the year**, kept for that year only. Instead of how far into a series a book was, the year names its **most-read series**: the series with the most books finished that year (at least three), shown with its latest book's cover. Two series tied share the spot, as two books do; three tied are all named, each shown as a small stack of its books ("4 books each this year"), whether or not stacking is on; four or more, and the spot is left out. | At least two books with page counts, audiobooks with a length, or publication years, or three books in one series |
+| **A year in series** *(optional)* | Up to four series, each as a stack of its books finished that year, with its authors, the books or volumes read ("Books 1–2, 4"), their ratings in series order, and the pages read and hours listened, never added together. Books without a page count or length are counted on the image. Suggested: the series with the most books that year (at least two), ties to the higher average rating; or series you pick (see below). Any series counts, novels as much as manga. | A series with two or more books that year, or one you pick |
 | **Notes from my reading year** *(optional)* | Your own words about the year, as for a month. A long note continues onto more images. | You've written something |
 | **The whole shelf** | Every book you finished, in reading order, at the end of the set, after the story of the year. Up to 60 covers fit one image; past that, each image holds 48, eight across and six down, with the rest on the last. | Always |
 
@@ -412,6 +413,8 @@ In the year view, click **Create My Year in Books** to make a set of images abou
 - **Choose its covers** (up to three). Otherwise they're its highest-rated books, one per title or series, the first read when ratings tie or are missing, in reading order. With stacking on, a cover from a series shows that series' stack of the thread's books.
 
 Threads are kept for each year separately. Genres, sub-genres, and tags, the image Threads of the year replaced in the usual set, is still offered, off until you tick it.
+
+**Choosing series for A year in series.** With that image showing, tick series in the panel under the list, up to eight; more than four are shared between two images. Ticking or unticking a suggested series makes the suggestions your picks, with that change. **Show series with one book this year** lists the rest, and **Go back to the suggestions** forgets your picks. Picks are kept for each year.
 
 **Genre shelves.** Click **Add a shelf…**, and tick one or more **Genre** or **Sub-genre(s)** values. When the year includes manga or comics, **Form** values are offered too, in a group of their own. A book goes on the shelf if it matches any of them, so "Romantasy" and "Romantic fantasy" can share one shelf, and so can "Fantasy" and "Manga." You can give the shelf its own name. Each shelf follows the same rules as the top image, with its own separate picks.
 
@@ -487,7 +490,7 @@ All of these live in your browser's local storage, on that device only. Nothing 
 - Covers you picked for individual books, and remembered cover-lookup results
 - Your share-image handle
 - Image card choices: size, look, what to include, and whether the "Shelfprint" credit shows. Personal details are never remembered.
-- My Year in Books choices for each year: image order, images switched off, top picks, threads, and genre shelves
+- My Year in Books choices for each year: image order, images switched off, top picks, threads, series, and genre shelves
 - My Month in Books choices, one set for every month: image order and images switched off, and whether a month's share dialog opens as a set or one image
 - The month and year images' size, and their look (Paper or Ink), which My Year in Books and My Month in Books share
 
@@ -539,7 +542,7 @@ Shelfprint uses [semantic versioning](https://semver.org). The version in use ap
 From 1.0 on, three things stay stable through every 1.x version:
 
 - **Your sheet.** Every Reading Log column the page reads by name keeps being read under that name. New columns are optional, and if a column is ever renamed, its old name keeps working too. A sheet that works with 1.0 works with every 1.x version.
-- **What's saved in your browser.** Picked covers, top picks, threads, genre shelves, My Year in Books choices, image card choices, Settings, and the saved copy of your log carry forward to each new 1.x version.
+- **What's saved in your browser.** Picked covers, top picks, threads, series, genre shelves, My Year in Books choices, image card choices, Settings, and the saved copy of your log carry forward to each new 1.x version.
 - **The `SETTINGS` block**, for anyone hosting their own copy. Existing settings keep their names and meanings.
 
 How the pages and images look can keep improving within 1.x: layouts, card designs, wording, and new features. A change that would break one of the three promises above would be version 2.0, and the changelog would say what to do.
