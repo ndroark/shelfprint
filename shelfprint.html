@@ -2394,7 +2394,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.24.0"; // see CHANGELOG.md
+  const VERSION = "1.25.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -10364,7 +10364,7 @@ th .thsort {
   const threadsKey = y => KEYS.threadsPrefix + y,
     THREAD_MAX = 6, // two images of three
     THREAD_PER = 3,
-    THREAD_COVERS = 3;
+    THREAD_COVERS = 4;
   function threadPicks(y) {
     const v = store.json(threadsKey(y), []);
     return Array.isArray(v)
@@ -10816,7 +10816,7 @@ th .thsort {
     return chosen.sort((a, b) => a - b).map(i => placeOf.get(bs[i]));
   }
   /* Threads of the year: up to three threads an image, each a tag, by its own name or the reader's, with its number
-   of books and up to three covers. The reader's picks when there are any (up to six, so a second image), otherwise
+   of books and up to four covers. The reader's picks when there are any (up to six, so a second image), otherwise
    the suggestions (see threadFacts). Covers: the books the reader chose for a thread, or its highest-rated books, one
    per title or series (the first read when ratings tie or are missing), in reading order. A chosen book in a series
    that stacks is drawn as that series' stack, holding the thread's books in it. */
@@ -10912,8 +10912,11 @@ th .thsort {
           rowH = (MYB_BOTTOM - top) / THREAD_PER,
           CW = 143,
           CH = 214,
-          PITCH = 320,
           aw = MYB_W - 2 * MYB_PAD,
+          /* Spacing is per image: when no thread on it has more than three covers, they sit 320 px apart, as in the
+           first design; when one has four, all four places spread across the width (the last ending at the margin,
+           with room for a stack's covers behind), and a thread with fewer leaves the places it doesn't use empty. */
+          PITCH = rows.some(t => t.places.length > 3) ? (aw - CW - 10) / 3 : 320,
           imgOf = b => imgs.get(b.id);
         let yy = top;
         rows.forEach((t, i) => {

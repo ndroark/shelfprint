@@ -1343,8 +1343,9 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     const ctxT = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctxT.addInitScript(() => {
       window.__texts = [];
+      window.__xy = [];
       const f = CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+      CanvasRenderingContext2D.prototype.fillText = function (t, x, ...r) { window.__texts.push(String(t)); window.__xy.push([String(t), x]); return f.call(this, t, x, ...r); };
     });
     const openT = async (saved, rows = TR) => {
       const pg = await ctxT.newPage();
@@ -1359,7 +1360,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     };
     const tList = pg => pg.$$eval("#w-list li", ls => ls.map(l => ({ name: l.querySelector(".nm").textContent.trim(), on: l.querySelector("input").checked })));
     const tShow = async (pg, name, page = 0) => {
-      await pg.evaluate(() => (window.__texts = []));
+      await pg.evaluate(() => { window.__texts = []; window.__xy = []; });
       await pg.$$eval("#w-list li", (ls, n) => [...ls].find(l => l.querySelector(".nm").textContent.trim().startsWith(n)).querySelector(".nm").click(), name); await shareReady(pg);
       for (let k = 0; k < page; k++) { await pg.evaluate(() => (window.__texts = [])); await pg.click("#w-next"); await shareReady(pg); }
       return pg.evaluate(() => window.__texts.slice());
@@ -1376,7 +1377,10 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     check("it suggests the tags on the most titles, each with its number of books",
       ["Threads of the year", "Recurring interests across my reading", "river", "5 books", "grief", "4 books", "salt", "3 books"].every(x => tt.includes(x)) && tt.indexOf("river") < tt.indexOf("grief") && tt.indexOf("grief") < tt.indexOf("salt"), show(tt));
     check("not a tag that's also a genre, one with most of its books in a thread already suggested, or one series' volumes", !tt.includes("Fantasy") && !tt.includes("ferry") && !tt.includes("moon"), show(tt));
-    check("its covers are the highest-rated books, one per title", ["Alder", "Birch", "Damson", "Fir", "Gorse", "Holly", "Ivy"].every(x => tt.includes(x)) && !tt.includes("Cedar") && !tt.includes("Elm"), show(tt));
+    check("its covers are the highest-rated books, up to four, one per title", ["Alder", "Birch", "Cedar", "Damson", "Fir", "Gorse", "Holly", "Ivy"].every(x => tt.includes(x)) && !tt.includes("Elm"), show(tt));
+    const coverX = async (a, b) => p.evaluate(([a, b]) => { const f = t => window.__xy.find(x => x[0] === t)?.[1]; return f(b) - f(a); }, [a, b]);
+    let dx = await coverX("Alder", "Damson");
+    check("a thread with four covers spaces the image for four, the last ending at the margin", Math.abs(dx - 3 * ((1080 - 144 - 143 - 10) / 3)) < 0.5, dx);
     let tb2 = await p.$eval("#w-basis", e => e.textContent);
     check("its notes give the rule for a suggestion", /Suggested threads: tags on at least 3 books, from at least three different titles or series\. Volumes of one series count as one title\. 5 tags meet that\./.test(tb2) && /isn't suggested, nor is one with more than half its books in a thread suggested before it/.test(tb2), tb2);
     let rows = await tagRows(p);
@@ -1407,6 +1411,11 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await tick(p, "#w-th-reset");
     tt = await tShow(p, "Threads of the year");
     check("going back to the suggestions forgets the picks", (await stored(p)) === null && tt.includes("river") && !tt.includes("Down to the water"), show(tt));
+    await tick(p, '#w-threads [data-tag="river"]');
+    await tick(p, '#w-threads [data-tag="grief"]');
+    tt = await tShow(p, "Threads of the year");
+    dx = await coverX("Gorse", "Ivy");
+    check("when no thread on an image has four covers, it keeps the spacing for three", tt.includes("salt") && !tt.includes("river") && Math.abs(dx - 640) < 0.5, dx);
     await p.close();
     // a set saved before 1.22.0: Threads of the year takes Genres and tags' place, and a heading typed for that stays with it
     p = await openT(JSON.stringify({ order: ["year", "top", "themes", "months", "shelf"], off: [], heads: { themes: "What I tagged" } }));
