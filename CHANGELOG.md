@@ -4,6 +4,15 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.26.1 — 2026-12-14
+
+A fix to the spreadsheet template. The page is unchanged, and so are your saved choices and the `SETTINGS` block.
+
+### Fixed
+- **Rows added at the top of a tab are counted.** In earlier copies of the template, inserting rows at the first row of the Reading Log (row 3), the TBR (row 4), the Series tab (row 3), or Found covers (row 2), as you might when adding older books above this year's, moved some helper ranges down past the new rows. Nothing showed an error, but those rows were left out: the Series tab's Last read # ignored them, the checks for titles logged twice, Record IDs, series missing from the Series tab, and TBR books not ticked Started? skipped them, and How I found it and Recommended by on the Reading Log didn't look them up on the TBR. Those ranges now start at a fixed row that inserting can't move. Inserting rows lower down, and deleting rows, already worked and still do. No columns changed.
+
+If you copied the template before this version and have only added rows at the bottom, nothing is wrong with your sheet. To make it safe to insert rows at the top, or to repair a sheet where you already did, follow the steps under "Books added at the top of a tab are left out" in the README's Troubleshooting.
+
 ## 1.26.0 — 2026-12-14
 
 ### Changed

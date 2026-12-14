@@ -798,6 +798,13 @@ const SOURCE_URL = &quot;&quot;;      // &quot;Guide and source&quot; link on th
 </ol>
 <p>After that, deleting rows is safe. These steps assume you haven&#39;t added, removed, or moved columns on the Reading Log or TBR. If you have, the pasted formulas would read the wrong columns: move your books into a fresh copy of the template instead.</p>
 <p>In a newer copy, the hidden <code>_ChecksData</code> tab was probably changed. Paste it over from a fresh copy, as in steps 1 and 2.</p>
+<p><strong>Books added at the top of a tab are left out.</strong> In a copy of the template from before version 1.26.1, inserting rows at the first row of the Reading Log, TBR, Series tab, or Found covers moves some helper ranges past the new rows. The Series tab&#39;s Last read # and several checks then skip those books, without showing an error. Inserting lower down, or adding books at the bottom, was never affected. To repair your sheet from a fresh copy of the template:</p>
+<ol>
+<li>In both spreadsheets, show the hidden <code>_ChecksData</code> tab.</li>
+<li>Copy every cell of the fresh <code>_ChecksData</code> tab, and paste it at cell A1 of yours.</li>
+<li>Copy three calculated columns the same way, from row 3 down: <strong>Last read #</strong> on the Series tab, and <strong>How I found it</strong> and <strong>Recommended by</strong> on the Reading Log. Skip a Reading Log column where you&#39;ve typed your own entries over the formulas, or paste only into its empty cells.</li>
+</ol>
+<p>As with &quot;Check failed&quot; above, these steps assume you haven&#39;t added, removed, or moved columns on the Reading Log or TBR.</p>
 <p><strong><code>#NAME?</code> in Excel.</strong> Your Excel version is older than 2019. Use Microsoft 365, Excel 2019 or later, Google Sheets, or LibreOffice.</p>
 <p><strong>Matrix Average is blank.</strong> Every matrix score in the row must be filled in.</p>
 <hr>
