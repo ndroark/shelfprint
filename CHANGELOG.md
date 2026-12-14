@@ -4,6 +4,14 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.24.0 — 2026-12-13
+
+Notes are kept, and a month's Gut vs. rubric speaks like the year's. Your sheet and the `SETTINGS` block are unchanged.
+
+### Changed
+- **Notes from my reading life (a month) and Notes from my reading year are kept in your browser,** for that month or year, until you clear the box. Before, a note was gone when the page closed. It still isn't saved in your sheet, and it isn't sent anywhere.
+- **A month's Gut vs. rubric uses the year's words and one decimal:** "My five scoring criteria across 6 books," "Highest rubric score," "Gut above rubric," "My rating: 5.0" and "Rubric score: 4.0." The notes still name the Matrix Average column. What's chosen and how ties work are unchanged.
+
 ## 1.23.0 — 2026-12-13
 
 My Year in Books can include **A year in series**. Your sheet and the `SETTINGS` block are unchanged.

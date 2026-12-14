@@ -2394,7 +2394,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.23.0"; // see CHANGELOG.md
+  const VERSION = "1.24.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2511,6 +2511,7 @@ th .thsort {
   shelvesPrefix:"wrapup:shelves:",           // + year = genre shelves
   threadsPrefix:"wrapup:threads:",           // + year = threads the reader picked: [{t: tag, name, books: [book keys]}]
   seriesPrefix:"wrapup:series:",             // + year = series the reader picked for A year in series, as series keys
+  notesPrefix:"wrapup:note:",                // + period ("2026" or "2026-11") = the reader's note for that month or year
   mybPrefix:"wrapup:wrapped:",               // + year = My Year in Books image order and images switched off
   monthSet:"wrapup:month-set",               // My Month in Books image order and images switched off, for every month
   monthMode:"wrapup:month-mode",             // the month's share dialog: "wrapped" (a set) or "single", as last chosen
@@ -11682,6 +11683,10 @@ th .thsort {
    rating is furthest from its matrix average. lead: notes that come first, such as which books count. annual: the
    year's two cards instead, as a list (yearMatrix, below). */
   function matrixCard(fin, { id, kicker, min, optional = false, lead = [], annual = false }) {
+    // a month's card uses the year's words (1.24.0): "rubric score" on the image for a book's Matrix Average, which the
+    // notes name, and every score to one decimal ("4.0")
+    const f1 = v => (Math.round(v * 10) / 10).toFixed(1),
+      cats = `${["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][DIMS.length] || DIMS.length} scoring ${DIMS.length === 1 ? "criterion" : "criteria"}`;
     const mb = fin.filter(b => b.hasMatrix),
       means = DIMS.map(d => mean(mb.map(b => b.scores[d.key])));
     const hi = means.length ? means.indexOf(Math.max(...means)) : -1,
@@ -11702,16 +11707,16 @@ th .thsort {
       aLine = !mb.length
         ? ""
         : topA.length === 1
-          ? `Highest matrix average: ${topA[0].short}, ${fmt1(maxA)}`
+          ? `Highest rubric score: ${topA[0].short}, ${f1(maxA)}`
           : topA.length <= 3
-            ? `Highest matrix average, ${fmt1(maxA)}: ${listAnd(topA.map(b => b.short))}`
-            : `Highest matrix average, ${fmt1(maxA)}: ${plural(topA.length, "book")}`;
+            ? `Highest rubric score, ${f1(maxA)}: ${listAnd(topA.map(b => b.short))}`
+            : `Highest rubric score, ${f1(maxA)}: ${plural(topA.length, "book")}`;
     const basis = [
-      `Matrix scores: the ${plural(DIMS.length, "matrix column")} left of Matrix Average, averaged over the ${plural(mb.length, "book")} that have every score.`,
-      `${aLine}. Books whose averages round to the same number are listed together.`,
+      `My ${cats}: the ${plural(DIMS.length, "matrix column")} left of Matrix Average, averaged over the ${plural(mb.length, "book")} that have every score. A book's rubric score is its Matrix Average.`,
+      `${aLine}. Books whose scores round to the same number are listed together.`,
       side.length
         ? `Featured book: the one whose Rating is furthest ${up ? "above" : "below"} its Matrix Average (${up ? "at least half a point above" : "no book was half a point above, so at least half a point below"}). Books the same distance off, as rounded, are a tie: two are both named, and when three or more tie, none is featured.${tiedGap.length >= 3 ? ` ${plural(tiedGap.length, "book")} tie this time.` : ""}`
-        : "Featured book: none. Every rating is within half a point of its matrix average."
+        : "Featured book: none. Every rating is within half a point of its Matrix Average."
     ];
     if (annual)
       return yearMatrix({ id, kicker, min, optional, lead, mb, means, hi, hiTie, gaps, maxA, topA });
@@ -11730,7 +11735,7 @@ th .thsort {
           th,
           kicker,
           setHeading(id, "Gut vs. rubric"),
-          `My average matrix scores across ${plural(mb.length, "book")}${hi > -1 && !hiTie ? `. Highest: ${DIMS[hi].label}` : ""}`
+          `My ${cats} across ${plural(mb.length, "book")}${hi > -1 && !hiTie ? `. Highest: ${DIMS[hi].label}` : ""}`
         );
         const rh = Math.min(74, 400 / Math.max(1, DIMS.length)),
           lw = 330,
@@ -11746,7 +11751,7 @@ th .thsort {
           ctx.textAlign = "right";
           ctx.fillStyle = th.ink;
           ctx.font = `400 38px ${SERIF}`;
-          ctx.fillText(fmt1(means[i]), MYB_W - MYB_PAD, cy + 13);
+          ctx.fillText(f1(means[i]), MYB_W - MYB_PAD, cy + 13);
           ctx.textAlign = "left";
         });
         yy += DIMS.length * rh + 20;
@@ -11765,13 +11770,7 @@ th .thsort {
           // label names the direction rather than claiming the largest gap overall
           ctx.fillStyle = th.sec;
           ctx.font = `600 20px ${SANS}`;
-          spacedText(
-            ctx,
-            up ? "RATED FURTHEST ABOVE ITS MATRIX AVERAGE" : "RATED FURTHEST BELOW ITS MATRIX AVERAGE",
-            MYB_PAD,
-            yy + 20,
-            4
-          );
+          spacedText(ctx, up ? "GUT ABOVE RUBRIC" : "GUT BELOW RUBRIC", MYB_PAD, yy + 20, 4);
           yy += 48;
           const b = gap.b,
             w = 200;
@@ -11780,8 +11779,8 @@ th .thsort {
             tww = MYB_W - MYB_PAD - tx;
           ctx.fillStyle = th.ink;
           ctx.font = `400 46px ${SERIF}`;
-          ctx.fillText(`My rating: ${fmt1(b.rating)}`, tx, yy + 56);
-          ctx.fillText(`Matrix average: ${fmt1(b.avg)}`, tx, yy + 114);
+          ctx.fillText(`My rating: ${f1(b.rating)}`, tx, yy + 56);
+          ctx.fillText(`Rubric score: ${f1(b.avg)}`, tx, yy + 114);
           ctx.font = `italic 400 32px ${SERIF}`;
           wrapLines(ctx, b.short, tww, 2).forEach((l, i) => ctx.fillText(l, tx, yy + 182 + i * 40));
           ctx.fillStyle = th.sec;
@@ -11798,7 +11797,7 @@ th .thsort {
           ctx.font = `italic 400 34px ${SERIF}`;
           wrapLines(
             ctx,
-            `${plural(tiedGap.length, "book")} were rated equally far ${up ? "above" : "below"} their matrix averages${tiedGap.length <= 4 ? `: ${listAnd(tiedGap.map(x => x.b.short))}` : ""}.`,
+            `${plural(tiedGap.length, "book")} were rated equally far ${up ? "above" : "below"} their rubric scores${tiedGap.length <= 4 ? `: ${listAnd(tiedGap.map(x => x.b.short))}` : ""}.`,
             MYB_W - 2 * MYB_PAD,
             3
           ).forEach((l, i) => ctx.fillText(l, MYB_PAD, yy + 40 + i * 44));
@@ -11807,7 +11806,7 @@ th .thsort {
           ctx.font = `italic 400 34px ${SERIF}`;
           wrapLines(
             ctx,
-            "Every one of my ratings was within half a point of its matrix average.",
+            "Every one of my ratings was within half a point of its rubric score.",
             MYB_W - 2 * MYB_PAD,
             2
           ).forEach((l, i) => ctx.fillText(l, MYB_PAD, yy + 40 + i * 44));
@@ -12121,8 +12120,13 @@ th .thsort {
     };
     return [overview, disagree];
   }
-  /* Notes typed for My Month in Books, by period ("2026-11"). In memory only: gone when the page closes. */
-  const SET_NOTES = new Map();
+  /* Notes typed for My Month or Year in Books, by period ("2026-11", "2026"), kept in this browser (from 1.24.0) until
+   the reader clears the box. Not in the sheet, and never sent anywhere. */
+  const noteKey = pid => KEYS.notesPrefix + pid;
+  const SET_NOTES = {
+    get: pid => store.get(noteKey(pid)) || "",
+    set: (pid, v) => (String(v).trim() ? store.set(noteKey(pid), v) : store.del(noteKey(pid)))
+  };
   /* A note set as large as fits on one image (52 px down to 32), with paragraph breaks kept and long words broken;
    past that, at 32 px over as many images as it needs. Each line comes with its baseline. */
   const noteLayout = (() => {
@@ -13417,7 +13421,7 @@ th .thsort {
     box.dataset.key = key;
     if (!on) return (box.innerHTML = "");
     const W = periodWords(MYB.p);
-    box.innerHTML = `<label for="w-note-in">Your note for ${esc(W.name)}</label><textarea id="w-note-in" class="handle-in" rows="5" maxlength="3000" placeholder="A discovery, a favorite, a disappointment, what you want to read next…">${esc(SET_NOTES.get(pid) || "")}</textarea><p class="howto"><span id="w-note-hint"${c.empty() ? "" : " hidden"}>The image joins the set once you write something. </span>Up to 3,000 characters, kept only while this page is open, for this ${W.unit} alone.</p>`;
+    box.innerHTML = `<label for="w-note-in">Your note for ${esc(W.name)}</label><textarea id="w-note-in" class="handle-in" rows="5" maxlength="3000" placeholder="A discovery, a favorite, a disappointment, what you want to read next…">${esc(SET_NOTES.get(pid) || "")}</textarea><p class="howto"><span id="w-note-hint"${c.empty() ? "" : " hidden"}>The image joins the set once you write something. </span>Up to 3,000 characters, for this ${W.unit} alone. Kept in this browser until you clear it, not in your sheet.</p>`;
     const inp = $("#w-note-in");
     let timer;
     const apply = () => {
@@ -13952,7 +13956,7 @@ th .thsort {
       heads: { ...MYB.heads },
       cardOpts: JSON.parse(JSON.stringify(MYB.cardOpts)),
       off: new Set(MYB.off),
-      notes: new Map(SET_NOTES),
+      notes: new Map([[periodId(MYB.p), SET_NOTES.get(periodId(MYB.p))]]), // the one note this set can use
       fileBase: setFileBase(MYB.p),
       pop: MYB.pop
     };
