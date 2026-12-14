@@ -1733,7 +1733,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     if (k) { await p.evaluate(() => (window.__texts = [])); await p.click("#w-next"); await shareReady(p); }
     subs.push((await p.evaluate(() => window.__texts.slice())).find(t => /^Books \d/.test(t)));
   }
-  check("61 books are 48 on a full image, then 13", show(subs) === show(["Books 1–48 of 61", "Books 49–61 of 61"]), show(subs));
+  check("61 books are shared out evenly by rows of eight: 32, then 29", show(subs) === show(["Books 1–32 of 61", "Books 33–61 of 61"]), show(subs));
   await ctxW.close();
 
   console.log("\nFilters named on images the way a person would say them");

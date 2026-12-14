@@ -4,6 +4,14 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.26.0 — 2026-12-14
+
+### Changed
+- **The whole shelf shares its covers evenly between images.** Past 60, covers still go eight across, up to six rows an image, but the rows are divided evenly, so 112 covers are 40, 40, and 32 instead of 48, 48, and 16, and the last image isn't left mostly empty. The covers are the same size as before.
+
+### Fixed
+- **Standouts doesn't leave one word alone on a line** when the line above can spare one: "5 books / this year," not "5 books this / year."
+
 ## 1.25.0 — 2026-12-14
 
 ### Changed

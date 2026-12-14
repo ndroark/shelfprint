@@ -2394,7 +2394,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.25.0"; // see CHANGELOG.md
+  const VERSION = "1.26.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -10761,17 +10761,19 @@ th .thsort {
   }
   /* A set image's covers as places (see stackCells), shared out over images of `per` places each: the places on image
    p, the books on it (all of a stack's, for its covers: see stackShown), and the first and last book's number. */
+  // per: places on each image, or a list of them, one for each image (The whole shelf shares its places out evenly)
   function stackPages(bs, per) {
     const items = stackCells(bs, stackOpts()),
-      on = p => items.slice(p * per, p * per + per),
+      start = p => (Array.isArray(per) ? per.slice(0, p).reduce((a, k) => a + k, 0) : p * per),
+      on = p => items.slice(start(p), start(p + 1)),
       count = xs => xs.reduce((a, x) => a + (x.stack ? x.stack.length : 1), 0);
     return {
       items,
       stacks: items.filter(x => x.stack),
       on,
       books: p => on(p).flatMap(x => (x.stack ? x.stack : [x])),
-      from: p => count(items.slice(0, p * per)) + 1,
-      to: p => count(items.slice(0, p * per + per))
+      from: p => count(items.slice(0, start(p))) + 1,
+      to: p => count(items.slice(0, start(p + 1)))
     };
   }
   // what a set image's notes say about its stacks, if it has any; ratings: whether the image shows them
@@ -11628,13 +11630,18 @@ th .thsort {
     }
     /* 9. The whole shelf, in reading order: last, as the set's appendix, after the story of the year */
     {
-      // up to 60 covers fit one image; past that, 48 an image, eight across and six down, so every image but the last
-      // is a full grid with no lone book on a row of its own, and the covers are a little larger
+      // up to 60 covers fit one image; past that, eight across and up to six down (48 an image), with the rows shared
+      // out evenly between the images (1.26.0), so the last isn't left with a row or two: 112 places are 40, 40, and
+      // 32, not 48, 48, and 16. Every image but the last is whole rows of eight; the covers are the same size on each
       const ro = readOrder(fin, y),
         nI = stackCells(ro, stackOpts()).length, // places: a series that stacks is one (see stackCells)
-        per = nI <= 60 ? Math.max(1, nI) : 48,
-        sp = stackPages(ro, per),
-        pages = Math.max(1, Math.ceil(nI / per));
+        pages = nI <= 60 ? 1 : Math.ceil(nI / 48),
+        rows = Math.ceil(nI / 8),
+        sizes = Array.from({ length: pages }, (_, p) =>
+          p < pages - 1 ? 8 * (Math.floor(rows / pages) + (p < rows % pages ? 1 : 0)) : 0
+        );
+      sizes[pages - 1] = Math.max(1, nI - sizes.reduce((a, k) => a + k, 0));
+      const sp = stackPages(ro, sizes);
       cards.push({
         id: "shelf",
         name: "The whole shelf",
@@ -11645,7 +11652,7 @@ th .thsort {
         basis: [
           `Every finished book in ${y}, in reading order: by End date, or by Month read when there's no End date.`,
           pages > 1
-            ? `Over ${pages} images, 48 covers each in eight columns, with the rest on the last, so covers stay readable.`
+            ? `Over ${pages} images in eight columns, so covers stay readable, with the rows shared out evenly between them: ${listAnd(sizes.map(String))} places.`
             : "",
           ...stackBasis(sp.stacks),
           "A book without a cover image shows a title card."
@@ -13118,6 +13125,19 @@ th .thsort {
                   f = font.replace(/\d+px/, `${--sz}px`);
                 }
                 if (lines.length > max) lines = [...lines.slice(0, max - 1), lines.slice(max - 1).join(" ")];
+                // no word alone on the last line when the line above can spare one ("5 books / this year", not
+                // "5 books this / year")
+                const n = lines.length;
+                if (n > 1 && !/\s/.test(lines[n - 1])) {
+                  const prev = lines[n - 2].split(" ");
+                  if (prev.length >= 3) {
+                    const moved = prev.pop() + " " + lines[n - 1];
+                    if (ctx.measureText(moved).width <= (x.noCover ? cellW : textW)) {
+                      lines[n - 2] = prev.join(" ");
+                      lines[n - 1] = moved;
+                    }
+                  }
+                }
                 const l2 = lh * (sz / base);
                 lines.forEach((t, j, a) =>
                   out.push({ t, font: f, color, lh: l2, after: j === a.length - 1 ? after : 0 })
