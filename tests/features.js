@@ -498,7 +498,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
 
   await openAnyCard(p, "Plain Start");
   check("a book being read offers top-line choices, starting with the one from Status",
-    show(await presets(p)) === show(["Currently reading (from Status)", "Just started", "My next read", "Reading update", "Picking this back up", "Finished / Now starting"]), show(await presets(p)));
+    show(await presets(p)) === show(["Currently reading (from Status)", "Just started", "My next read", "Reading update", "Picking this back up", "Finished → Starting"]), show(await presets(p)));
   await pick("#c-open", "start");
   check("“Just started” takes the start day", (await topLine(p)) === "Just started · November 24", await topLine(p));
   await pick("#c-open", "update");
@@ -528,7 +528,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
 
   await openAnyCard(p, "Ear Series");
   check("an audiobook in a series gets listening wording and “Continuing the series”",
-    show(await presets(p)) === show(["Currently listening (from Status)", "Just started", "My next listen", "Listening update", "Picking this back up", "Continuing the series", "Finished / Now starting"]), show(await presets(p)));
+    show(await presets(p)) === show(["Currently listening (from Status)", "Just started", "My next listen", "Listening update", "Picking this back up", "Continuing the series", "Finished → Starting"]), show(await presets(p)));
   check("the choice starts over on the next card", (await p.$eval("#c-open", s => s.value)) === "auto" && (await p.$eval("#c-open-date", i => i.checked)), "");
   const incOn = k => p.$eval("#c-inc-" + k, i => i.checked).catch(() => null);
   check("rating starts off for a book being read, even for a reader who shows ratings", (await incOn("rating")) === false, String(await incOn("rating")));
@@ -720,7 +720,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await c4(); await p.selectOption("#c-prev", "0"); await cardReady(p);
   check("chosen, it's drawn beside this one, captioned with when it was finished", (await t4()).includes("Finished July 10") && (await ok4()) && !(await t4()).includes("Previously read"), show(await t4()));
   const openNow = () => p.$eval("#c-open", s => s.value);
-  check("and the top line becomes “Finished / Now starting”, with no date", (await openNow()) === "pair" && (await t4()).some(t => t.toLowerCase() === "finished / now starting"), show(await t4()));
+  check("and the top line becomes “Finished → Starting”, with no date", (await openNow()) === "pair" && (await t4()).some(t => t.toLowerCase() === "finished → starting"), show(await t4()));
   await c4(); await p.selectOption("#c-prev", ""); await cardReady(p);
   check("with no book beside it, the top line from Status comes back", (await openNow()) === "auto" && (await t4()).some(t => /^currently reading/i.test(t)), show(await t4()));
   await p.selectOption("#c-open", "next"); await cardReady(p);
@@ -729,7 +729,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await openAnyCard(p, "Set Aside Book");
   await p.$eval("input[name=clayout][value=feature]", i => i.click()); await cardReady(p);
   await c4(); await p.selectOption("#c-prev", "0"); await cardReady(p);
-  check("a paused book keeps its own top line, with “Finished / Now starting” there to choose", (await openNow()) === "auto" && (await t4()).some(t => /^temporarily set aside/i.test(t)) && (await p.$$eval("#c-open option", os => os.some(o => o.textContent === "Finished / Now starting"))), show(await t4()));
+  check("a paused book keeps its own top line, with “Finished → Starting” there to choose", (await openNow()) === "auto" && (await t4()).some(t => /^temporarily set aside/i.test(t)) && (await p.$$eval("#c-open option", os => os.some(o => o.textContent === "Finished → Starting"))), show(await t4()));
   await openAnyCard(p, "Cat Saga 3");
   const groups = await p.$$eval("#c-prev optgroup", gs => gs.map(g => `${g.label}: ${g.children.length}`));
   check("a book being read in a series gets both, in two groups", show(groups) === show(["Earlier in the series: 4", "Recently finished: 6"]) && (await p.$eval("#c-prev-l", e => e.textContent)) === "Book beside this one", show(groups));
@@ -919,12 +919,14 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   await p.waitForTimeout(400); await cardReady(p);
   check("42 is drawn as “42% through” (Cover feature)", (await t5()).includes("42% through") && (await ok5()), show(await t5()));
   await setPct("0");
-  check("0 is drawn as “0% through”", (await t5()).includes("0% through"), "");
+  check("0 takes the bar off, as an empty box does, and the box says so", !(await t5()).some(t => /% through/.test(t)) && /0 leaves progress off/.test(await hint5()), show(await t5()));
+  await setPct("1");
+  check("1 is drawn as “1% through”", (await t5()).includes("1% through"), show(await t5()));
   await setPct("100");
   check("100 is drawn, and the top line still comes from Status", (await t5()).includes("100% through") && (await topLine(p)) === "Currently listening · Started November 20", await topLine(p));
   for (const bad of ["150", "4.5", "-3"]) {
     await setPct(bad);
-    check(`“${bad}” isn't drawn, and the box says why`, !(await t5()).some(t => /% through/.test(t)) && /whole number from 0 to 100/.test(await hint5()), show(await t5()));
+    check(`“${bad}” isn't drawn, and the box says why`, !(await t5()).some(t => /% through/.test(t)) && /whole number from 1 to 100/.test(await hint5()), show(await t5()));
   }
   await setPct("");
   check("emptying the box leaves progress off, with no hint", !(await t5()).some(t => /% through/.test(t)) && (await hint5()) === "", "");
