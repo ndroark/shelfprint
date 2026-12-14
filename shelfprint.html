@@ -10907,44 +10907,34 @@ th .thsort {
             "Recurring interests across my reading"
           ),
           rows = on(p),
+          rowH = (MYB_BOTTOM - top) / THREAD_PER,
+          CW = 143,
+          CH = 214,
+          PITCH = 320,
           aw = MYB_W - 2 * MYB_PAD,
-          imgOf = b => imgs.get(b.id),
-          // the same room above and below each rule, the header's included (it sits 36 px above top); the covers
-          // take what's left of three threads' height, so a page with fewer threads has the same sizes
-          AIR = 24,
-          CAP = 28, // a row's top to its name's baseline
-          DROP = 35, // the name's baseline to the covers: room for a stack's covers behind, clear of the name
-          start = top - 36 + AIR,
-          CH = Math.floor((MYB_BOTTOM - start - (THREAD_PER - 1) * (2 * AIR + 2)) / THREAD_PER - CAP - DROP),
-          CW = Math.round(CH / 1.5),
-          // three places spread across the width: the first under the name, the last ending at the margin, with
-          // room for a stack's covers behind, which sit a little to the right
-          SLACK = 2 * Math.min(CW * 0.035, (aw - 3 * CW) * 0.15),
-          PITCH = (aw - CW - SLACK) / 2;
-        let yy = start;
+          imgOf = b => imgs.get(b.id);
+        let yy = top;
         rows.forEach((t, i) => {
-          const ct = plural(t.f.bs.length, "book"),
-            base = yy + CAP;
+          const ct = plural(t.f.bs.length, "book");
           ctx.font = `400 24px ${SANS}`;
           const cw = ctx.measureText(ct).width;
           ctx.fillStyle = th.sec;
           ctx.textAlign = "right";
-          ctx.fillText(ct, MYB_PAD + aw, base);
+          ctx.fillText(ct, MYB_PAD + aw, yy + 38);
           ctx.textAlign = "left";
           ctx.fillStyle = th.ink;
-          fillWhole(ctx, t.label, MYB_PAD, base, aw - cw - 32, sz => `400 ${sz}px ${SERIF}`, 40);
+          fillWhole(ctx, t.label, MYB_PAD, yy + 38, aw - cw - 32, sz => `400 ${sz}px ${SERIF}`, 40);
           t.places.forEach((x, k) => {
             const cx = MYB_PAD + k * PITCH,
-              cy = base + DROP;
-            if (x.stack) stackTile(ctx, x, imgOf, cx, cy, CW, CH, PITCH - CW, DROP - 10);
+              cy = yy + 72; // room above for a stack's covers behind, clear of the name
+            if (x.stack) stackTile(ctx, x, imgOf, cx, cy, CW, CH, PITCH - CW, 26);
             else coverTile(ctx, x, imgOf(x), cx, cy, CW, CH);
           });
-          yy = base + DROP + CH + AIR;
           if (i < rows.length - 1) {
             ctx.fillStyle = th.rule;
-            ctx.fillRect(MYB_PAD, yy, aw, 2);
+            ctx.fillRect(MYB_PAD, yy + 298, aw, 2);
           }
-          yy += 2 + AIR;
+          yy += rowH;
         });
       }
     };
