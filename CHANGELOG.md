@@ -4,6 +4,11 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.25.0 — 2026-12-14
+
+### Changed
+- **Threads of the year shows up to four covers a thread,** one per title or series, and you can choose up to four. When a thread on an image has four, every thread on that image is spaced for four, from under its name to the margin. When none does, the image keeps the spacing for three.
+
 ## 1.24.0 — 2026-12-13
 
 Notes are kept, and a month's Gut vs. rubric speaks like the year's. Your sheet and the `SETTINGS` block are unchanged.
