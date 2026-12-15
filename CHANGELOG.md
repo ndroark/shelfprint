@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.27.0 — 2026-12-14
+
+### Added
+- **A recently finished book beside a book you're reading** ("Finished / Up next"). On a card for a book you're reading or have paused, in Cover feature, the list beside the cover offers your 10 most recent finishes, newest first, the newest marked "(latest)". Its caption says when you finished it ("Finished November 30," or "Finished in November" with only a month), and **Show its rating** works as for an earlier book. A book in a series gets both lists, as **Earlier in the series** and **Recently finished**, under **Book beside this one**. Nothing is shown until you choose, and the choice isn't saved.
+- **A "Finished → Starting" top line** for a card with a recently finished book beside it. For a book you're reading, it becomes the top line when you choose a recently finished book, unless you've already chosen a top line on that card, and the top line from Status comes back if you choose an earlier book in the series or none. It's in the top line list for any book in progress.
+- **A larger arrow** between the book beside this one and its cover, for an earlier book in the series too: drawn rather than set in type, so it's longer and less faint. The space between the covers is a little wider, which costs them about 2% of their height when the card's width limits them.
+
+### Fixed
+- **Progress set back to 0 takes the bar off,** as an empty box does, instead of showing "0% through." (On a phone, the number keyboard's stepper stops at 0, so there was no easy way to remove it.)
+
 ## 1.26.1 — 2026-12-14
 
 A fix to the spreadsheet template. The page is unchanged, and so are your saved choices and the `SETTINGS` block.
