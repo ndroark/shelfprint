@@ -38,6 +38,12 @@ It takes longer than `features.js`, and runs in Chromium only.
 
 **`node guide.js`** rebuilds `guide/index.html`, the guide at shelfprint.org/guide, from `README.md`. Run it whenever the README changes, and commit both files. **`node guide.js --check`** changes nothing and fails if the two are out of step.
 
+## The map
+
+**`node map.js`** rewrites `MAP.md`, a map of `shelfprint.html` with line numbers: the file's parts, the stylesheet's sections, the dialogs in the markup, and each section of the script with what's declared in it. Find what you need there, then read only those lines of the page. Run it whenever the page changes (after `format.js`), and commit both files. **`node map.js --check`** changes nothing and fails if the map is out of step with the page.
+
+Everything in the map comes from the page: the section headers between rows of `=` and `-` signs, the declarations, and the comment just above each one. To improve an entry, improve the comment in the page.
+
 ## Other browsers
 
 `features.js` can run in WebKit (the engine behind Safari) or Firefox instead of Chromium:
@@ -52,7 +58,7 @@ On Windows, in PowerShell, set the browser first with `$env:SHELFPRINT_BROWSER="
 
 ## On GitHub
 
-`.github/workflows/tests.yml` runs these for every pull request and every change to `main`: the guide check, the formatting check, `findings.js`, and `features.js` in Chromium, WebKit, and Firefox. Until the checks have passed in WebKit and Firefox, a failure there is shown on the pull request without blocking it. For a pull request it also runs `compare.js` against the branch it would merge into. It lists the differences in the run's summary and attaches the old and new files, but it doesn't fail the run, because a change that's meant to alter the page will differ.
+`.github/workflows/tests.yml` runs these for every pull request and every change to `main`: the guide check, the map check, the formatting check, `findings.js`, and `features.js` in Chromium, WebKit, and Firefox. Until the checks have passed in WebKit and Firefox, a failure there is shown on the pull request without blocking it. For a pull request it also runs `compare.js` against the branch it would merge into. It lists the differences in the run's summary and attaches the old and new files, but it doesn't fail the run, because a change that's meant to alter the page will differ.
 
 ## What these don't cover
 
