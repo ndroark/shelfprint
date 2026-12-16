@@ -31,6 +31,9 @@ jobs:
       - name: The guide matches the README
         working-directory: tests
         run: node guide.js --check
+      - name: The map matches the page
+        working-directory: tests
+        run: node map.js --check
       - name: The page is formatted
         working-directory: tests
         run: |
