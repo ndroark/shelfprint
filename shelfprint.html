@@ -628,6 +628,12 @@ h3 {
   text-decoration: underline;
   text-decoration-color: var(--axis);
 }
+.mlabel.nolink {
+  cursor: default;
+}
+.mlabel.nolink b {
+  text-decoration: none;
+}
 .strip {
   display: flex;
   flex-wrap: wrap;
@@ -2394,7 +2400,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.27.2"; // see CHANGELOG.md
+  const VERSION = "1.27.3"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2650,15 +2656,19 @@ th .thsort {
   function findDims(rows, hi, raw, head, col) {
     const known = new Set(Object.values(FIELDS).flat()),
       data = rows.slice(hi + 1).filter(r => r.some(c => String(c).trim()));
-    // A matrix column has its own (unrecognised) header and nothing but numbers in it. It may be empty: a category
-    // you just added still counts, and simply leaves those books without a complete matrix.
+    // A matrix column has its own (unrecognised) header, and at least half of what's in it reads as scores: one stray
+    // word is reported (see toBooks), not a reason to drop the whole matrix. It may be empty: a category you just
+    // added still counts, and simply leaves those books without a complete matrix.
     const scoreCol = j => {
+      let score = 0,
+        other = 0;
       for (const r of data) {
         const t = String(r[j] ?? "").trim();
-        if (!t) continue;
-        if (!isFinite(Number(t))) return false;
+        if (!t || NO_VALUE.test(t)) continue;
+        if (scoreOf(t) == null) other++;
+        else score++;
       }
-      return true;
+      return score >= other;
     };
     let cols = [];
     if (col.avg > -1) {
@@ -2757,24 +2767,108 @@ th .thsort {
     const m = t.replace(/,/g, "").match(/-?\d+(\.\d+)?/);
     return m ? parseFloat(m[0]) : null;
   };
-  function hours(v) {
-    if (!v) return null;
-    const s = String(v).trim();
-    if (s.includes(":")) {
-      const p = s.split(":").map(Number);
-      return (p[0] || 0) + (p[1] || 0) / 60 + (p[2] || 0) / 3600;
-    }
-    return num(s, true);
+  /* ---------- numbers with words around them ----------
+   What a cell clearly says is read ("45 min", "4½", "700 BCE"); anything else gives null, and toBooks reports it. A cell
+   is never half read: "45 min" was once 45 hours, and "10h 30m" 10. */
+  // written for "nothing here": the same as blank, and not reported
+  const NO_VALUE = /^(?:n\/?a|none|[-–—]+|\?+)$/i;
+  const PART = { "¼": 0.25, "½": 0.5, "¾": 0.75, "1/4": 0.25, "1/2": 0.5, "3/4": 0.75 };
+  const notExact = t => t.replace(/^(?:~|≈|about|around|approx(?:imately|\.)?|circa|ca?\.)\s*/i, ""); // "about 350" is 350
+  const lead0 = t => t.replace(/^-?(?=[.,]\d)/, sign => sign + "0"); // ".5" is 0.5
+  // a score: 4, 4.5, 4,5, 4½, 4 1/2, 4/5, 4 out of 5, 4 stars, or stars themselves (★★★★½, ★★★☆☆)
+  function scoreOf(v) {
+    let t = lead0(String(v ?? "").trim());
+    const drawn = t.replace(/[\s\uFE0F]/g, "").match(/^([★⭐]*)(½?)☆*$/u);
+    if (drawn && (drawn[1] || drawn[2])) return [...drawn[1]].length + (drawn[2] ? 0.5 : 0);
+    t = t
+      .replace(/\s*(?:\/|\bout of\b)\s*5(?:[.,]0+)?(?=\s*(?:stars?|[★⭐]\uFE0F?)?$)/iu, "")
+      .replace(/\s*(?:stars?|[★⭐]\uFE0F?)$/iu, "")
+      .trim();
+    const m = t.match(/^(\d*)\s*([¼½¾])$/) || t.match(/^(\d+)\s+(1\/4|1\/2|3\/4)$/);
+    if (m) return +(m[1] || 0) + PART[m[2]];
+    return /^-?\d+(?:[.,]\d+)?$/.test(t) ? num(t, true) : null;
   }
+  // the one number in a cell, whatever words are with it ("352 pages", "85k words"); null when there's none, or more than
+  // one ("300-350"), or it's part of a fraction
+  function oneNumber(v, small) {
+    const t = lead0(notExact(String(v).trim())).replace(/(\d)[\s'’](?=\d{3}(?!\d))/g, "$1"), // "1 234" is 1234
+      found = t.match(/\d[\d.,]*/g) || [];
+    if (found.length !== 1 || /[¼½¾/]/.test(t) || /[-−–]\s*\d/.test(t)) return null;
+    return /\dk\b|\d k\b/i.test(t) ? num(t, true) * 1000 : num(t, small);
+  }
+  // an Audio length in hours: 10:30, 10:30:00, 10h 30m, 10 hrs 30 min, 45 min, or a plain number of hours
+  function hoursOf(v) {
+    const t = notExact(String(v).trim());
+    let m = t.match(/^(\d+):(\d{1,2})(?::(\d{1,2})(?:\.\d+)?)?\s*(?:(am|pm)|h(?:ou)?rs?\.?)?$/i);
+    if (m) {
+      // a spreadsheet can write 1:30 as a time of day: 1:30:00 AM
+      const h = m[4] ? (+m[1] % 12) + (/pm/i.test(m[4]) ? 12 : 0) : +m[1];
+      return h + m[2] / 60 + (m[3] || 0) / 3600;
+    }
+    m = t.match(
+      /^(?:(\d+(?:[.,]\d+)?)\s*(?:h|hrs?|hours?)\.?)?[\s,]*(?:and\s+|&\s*)?(?:(\d+(?:[.,]\d+)?)\s*(?:m|mins?|minutes?)\.?)?[\s,]*(?:(\d+)\s*(?:s|secs?|seconds?)\.?)?$/i
+    );
+    if (m && (m[1] || m[2])) return (num(m[1], true) || 0) + (num(m[2], true) || 0) / 60 + (m[3] || 0) / 3600;
+    m = t.match(/^(\d+)\s*h\s*(\d{1,2})$/i); // 10h30
+    if (m) return +m[1] + m[2] / 60;
+    return /^\d+(?:[.,]\d+)?$/.test(t) ? num(t, true) : null;
+  }
+  // a Listening speed: 1.5, 1,5x, 1.5×, or 150%; past 5× it's more likely a typo than a speed
+  function speedOf(v) {
+    const n = oneNumber(v, true),
+      x = n != null && /%/.test(v) ? n / 100 : n;
+    return x > 0 && x <= 5 ? x : null;
+  }
+  // a Publication year: 1813, c. 1813, -700, 700 BCE, AD 397, or the four-digit year in a date (03/05/2019)
+  function pubYearOf(v) {
+    const t = notExact(String(v).trim())
+      .replace(/−/g, "-")
+      .replace(/^(-?\d)[.,](\d{3})$/, "$1$2");
+    let m = t.match(/^(\d+)\s*b\.?\s*c\.?(?:\s*e\.?)?\??$/i);
+    if (m) return -m[1];
+    m = t.match(/^(?:a\.?d\.?\s*)?(-?\d+)(?:[.,]0+)?\s*(?:c\.?e\.?|a\.?d\.?)?\??$/i);
+    if (m) return +m[1];
+    const years = [...t.matchAll(/(?:^|[^\d.,])(\d{4})(?!\w|[.,]\d)/g)]; // no lookbehind: older Safari can't read one
+    return years.length === 1 && !/\bb\.?\s*c\b/i.test(t) ? +years[0][1] : null;
+  }
+  const daysOf = v => {
+    const m = notExact(String(v).trim()).match(/^(-?\d+(?:[.,]\d+)?)\s*(?:d|days?)?\.?$/i);
+    return m ? num(m[1], true) : null;
+  };
   const truthy = v => /^(true|yes|y|1|x|✓|✔)$/i.test(String(v || "").trim());
   /* Dates as a sheet writes them. 2026-03-05 (or 2026/03/05) always reads one way. A date like 05/03/2026, 05.03.2026,
    or 05-03-2026 reads in the sheet's own order, which dateOrder decides. A year and month (2026-03) or a year alone
-   gives the month and year without a day, the same in every time zone. A date that doesn't exist (2026-02-30) isn't
-   rolled over into another date: it's reported, and the cell is treated as blank. */
+   gives the month and year without a day, the same in every time zone, and so does a month in words (March 2026). A day
+   with its month in words reads one way too (5 March 2026). A date that doesn't exist (2026-02-30) isn't rolled over
+   into another date: it's reported, and the cell is treated as blank. So is anything else ("Spring 2026"): the page
+   doesn't pick a day for it. */
   const realDay = (y, mo, d) => {
     const t = new Date(y, mo - 1, d);
     return y > 0 && t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d ? t : null;
   };
+  // a month's name, or its short form; and the names in other languages that begin with the same three letters
+  const MONTH_WORD =
+    /^(?:jan(?:uary?|uari|vier|eiro)?|feb(?:ruary?|ruari|rero|braio)?|mar(?:ch|s|zo|ço)?|apr(?:ile?)?|mayo?|jun(?:e|i|io|ho)?|jul(?:y|i|io|ho)?|aug(?:ust|ustus)?|sept?(?:ember|embre|iembre|embro)?|oct(?:ober|obre|ubre)?|nov(?:ember|embre|iembre|embro)?|dec(?:ember|embre)?)$/i;
+  const monthOf = w =>
+    MONTH_WORD.test(w) ? MONTHS_SHORT.findIndex(m => m.toLowerCase() === w.slice(0, 3).toLowerCase()) : -1;
+  // a date in words, as {date}, {y, m}, or {bad}; null when it isn't one
+  function wordDate(v) {
+    const t = v.replace(/^(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?\.?,?\s+/i, ""),
+      TH = "(?:st|nd|rd|th)?",
+      W = "(\\p{L}+)\\.?",
+      is = re => t.match(new RegExp(`^${re}$`, "iu"));
+    let m, d, w, y;
+    if ((m = is(`(\\d{1,2})${TH}[\\s.-]+(?:of\\s+)?${W},?[\\s-]+(\\d{4}|\\d{2})`))) [, d, w, y] = m;
+    else if ((m = is(`${W}\\s+(\\d{1,2})${TH},?\\s+(\\d{4})`))) [, w, d, y] = m;
+    else if ((m = is(`(\\d{4})[\\s-]+${W}[\\s-]+(\\d{1,2})`))) [, y, w, d] = m;
+    else if ((m = is(`${W},?[\\s-]+(\\d{4})`))) [, w, y] = m;
+    if (!m || monthOf(w) < 0) return null;
+    y = y.length === 2 ? 2000 + +y : +y;
+    if (!d) return { y, m: monthOf(w) };
+    const day = realDay(y, monthOf(w) + 1, +d);
+    return day ? { date: day } : { bad: "isn't a real date" };
+  }
+  const noTime = v => v.replace(/[\s,]+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?(?:\s*(?:GMT|UTC).*)?$/i, ""); // "3/5/2026 0:00"
   const NUM_DATE = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})$/;
   // Day/month or month/day: decided by the dates that can be read only one way (05/13 or 13/05). When none can, or as
   // many point each way, month/day, as the page has always read them; Check your sheet says which dates that touched.
@@ -2782,9 +2876,7 @@ th .thsort {
     let dm = 0,
       md = 0;
     for (const v of values) {
-      const m = String(v || "")
-        .trim()
-        .match(NUM_DATE);
+      const m = noTime(String(v || "").trim()).match(NUM_DATE);
       if (m && +m[1] > 12 && +m[2] <= 12) dm++;
       else if (m && +m[2] > 12 && +m[1] <= 12) md++;
     }
@@ -2793,8 +2885,8 @@ th .thsort {
   // {date}, {y, m} with m null for a year alone, {bad: why}, or null for a blank cell. guessed: read month/day only
   // because nothing in the sheet said which.
   function readDate(v) {
-    v = String(v || "").trim();
-    if (!v) return null;
+    v = noTime(String(v || "").trim());
+    if (!v || NO_VALUE.test(v)) return null;
     const notReal = { bad: "isn't a real date" };
     let m;
     if ((m = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T ]|$)/))) {
@@ -2817,11 +2909,7 @@ th .thsort {
         };
       return notReal;
     }
-    if (/[a-z]/i.test(v)) {
-      const t = Date.parse(v); // a month written as a word, as in 5 March 2026
-      if (!isNaN(t)) return { date: new Date(t) };
-    }
-    return { bad: "isn't a date the page can read" };
+    return wordDate(v) || { bad: "isn't a date the page can read" };
   }
   function displayAuthor(a) {
     a = String(a || "").trim();
@@ -2898,6 +2986,8 @@ th .thsort {
     badRating: [],
     badPubYear: [],
     badScore: [],
+    badNumber: [],
+    encoding: [],
     dupIds: [],
     volumeNoSeries: []
   });
@@ -2972,16 +3062,29 @@ th .thsort {
       const cell = k => (col[k] > -1 ? String(r[col[k]] ?? "").trim() : "");
       const title = cell("title");
       if (!title) return;
-      const scores = {};
+      const inRange = v => v != null && v >= 0.5 && v <= 5;
+      // a cell read as a number: null when it's blank, and noted in `into` when it can't be read
+      const read = (k, label, f, into) => {
+        const t = cell(k);
+        if (!t || NO_VALUE.test(t)) return null;
+        const v = f(t);
+        if (v == null) into.push(`${label ? label + " " : ""}“${t}”`);
+        return v;
+      };
+      const say = (issue, bad) => bad.length && ISSUES[issue].push(`${title} (${bad.join("; ")})`);
+      const scores = {},
+        badScores = [],
+        badNumbers = [];
       DIMS.forEach(d => {
         const t = String(r[d.i] ?? "").trim();
-        if (!t) return;
-        const v = Number(DECIMAL_COMMA || /^\d+,\d{1,2}$/.test(t) ? t.replace(",", ".") : t);
-        if (isFinite(v) && v >= 0.5 && v <= 5) scores[d.key] = v;
-        else ISSUES.badScore.push(title);
+        if (!t || NO_VALUE.test(t)) return;
+        const v = scoreOf(t);
+        if (inRange(v)) scores[d.key] = v;
+        else badScores.push(`${d.label} “${t}”`);
       });
+      say("badScore", badScores);
       const hasMatrix = DIMS.length > 0 && Object.keys(scores).length === DIMS.length;
-      let avg = num(cell("avg"), true);
+      let avg = scoreOf(cell("avg")); // a formula's error, such as #DIV/0!, is no average
       if (avg == null && hasMatrix) avg = DIMS.reduce((s, d) => s + scores[d.key], 0) / DIMS.length;
       const dS = readDate(cell("start")),
         dE = readDate(cell("end")),
@@ -3016,18 +3119,28 @@ th .thsort {
       const yTxt = cell("yearRead"),
         yM = yTxt.match(/^(\d{4})(?:\.0+)?$/),
         yearRead = yM ? +yM[1] : null; // a whole four-digit year, nothing looser
-      let days = num(cell("days"));
+      const badDays = [],
+        badRating = [];
+      let days = read("days", "", daysOf, badDays);
       if (days != null && days < 0) {
-        ISSUES.badDays.push(`${title} (“${cell("days")}”)`);
+        badDays.push(`“${cell("days")}”`);
         days = null;
       }
+      say("badDays", badDays);
       if (start && end && end < start)
         ISSUES.endBeforeStart.push(
           `${title} (Start date ${isoDay(start)}, End date ${isoDay(end)}: counts in ${MONTHS[end.getMonth()]} ${end.getFullYear()})`
         );
       else if (days == null && start && end) days = Math.max(1, Math.round((end - start) / 864e5));
       const fmt = cell("format"),
-        speed = num(cell("speed"), true);
+        speed = read("speed", "Listening speed", speedOf, badNumbers);
+      // a Rating outside 0.5 to 5 is left out, as matrix scores are
+      let rating = read("rating", "", t => scoreOf(t) ?? oneNumber(t, true), badRating);
+      if (rating != null && !inRange(rating)) {
+        badRating.push(`“${cell("rating")}”`);
+        rating = null;
+      }
+      say("badRating", badRating);
       const b = {
         id: "b" + ri,
         title,
@@ -3042,26 +3155,31 @@ th .thsort {
         scores,
         hasMatrix,
         avg,
-        rating: num(cell("rating"), true),
+        rating,
         series: cell("series"),
         seriesNum: num(cell("seriesNum"), true),
-        pubYear: num(cell("pubYear")),
+        pubYear: NO_VALUE.test(cell("pubYear")) ? null : pubYearOf(cell("pubYear")),
         audience: cell("audience"),
         form: cell("form"),
         comics: comicsForm(cell("form")), // set when the book is manga, a graphic novel, or another kind of comics
         format: fmt,
         kind: formatKind(fmt),
-        pages: num(cell("pages")),
-        words: num(cell("words")),
-        audio: hours(cell("audio")),
-        speed: speed && speed > 0 ? speed : null,
+        pages: read("pages", "Page count", oneNumber, badNumbers),
+        words: read("words", "Word count", oneNumber, badNumbers),
+        audio: read("audio", "Audio length", hoursOf, badNumbers),
+        speed,
         start,
         end,
         days,
         month,
         yearRead,
         startYear: start ? start.getFullYear() : null,
-        dnfPct: num(cell("dnfPct"), true),
+        dnfPct: read(
+          "dnfPct",
+          "Percent at DNF?",
+          t => (oneNumber(t, true) <= 100 ? oneNumber(t, true) : null),
+          badNumbers
+        ),
         reread: truthy(cell("reread")),
         source: cell("source"),
         found: cell("found"),
@@ -3090,14 +3208,11 @@ th .thsort {
         foundCover: cell("foundCover"),
         recordId: cell("recordId")
       };
-      // a Rating outside 0.5 to 5 is left out, as matrix scores are
-      if (b.rating != null && !(b.rating >= 0.5 && b.rating <= 5)) {
-        ISSUES.badRating.push(`${title} (“${cell("rating")}”)`);
-        b.rating = null;
-      }
+      say("badNumber", badNumbers);
       // a Publication year counts when it's a whole year up to next year; a year before 1 is written as -700
       if (
-        b.pubYear != null &&
+        cell("pubYear") &&
+        !NO_VALUE.test(cell("pubYear")) &&
         !(Number.isInteger(b.pubYear) && b.pubYear !== 0 && b.pubYear <= thisYear + 1)
       ) {
         ISSUES.badPubYear.push(`${title} (“${cell("pubYear")}”)`);
@@ -3105,7 +3220,7 @@ th .thsort {
       }
       // a title like a volume with no Series, when the sheet has a Series column: reported, never filled in
       if (col.series > -1 && !b.series && looksLikeVolume(title)) ISSUES.volumeNoSeries.push(title);
-      const has = month != null || !!end || !!part || b.rating != null;
+      const has = month != null || !!end || !!part || b.rating != null || yearRead != null;
       b.status = col.status > -1 ? normStatus(cell("status"), has) : has ? "Finished" : "Unknown";
       if (b.status === null) {
         ISSUES.badStatus.push(`${title} (“${cell("status")}”)`);
@@ -4383,13 +4498,13 @@ th .thsort {
       ],
       [
         ISSUES.badDays,
-        k => (k === 1 ? "book has" : "books have") + " a Days to read below 0",
-        "Those are left out of days to read."
+        k => (k === 1 ? "book has" : "books have") + " a Days to read the page can't use",
+        "Use a number of days, 0 or more. Until then it's worked out from the dates, when both are there."
       ],
       [
         ISSUES.badRating,
-        k => (k === 1 ? "book has" : "books have") + " a Rating outside 0.5 to 5",
-        "Those ratings are left out of every average and count."
+        k => (k === 1 ? "book has" : "books have") + " a Rating the page can't use",
+        "Use a number from 0.5 to 5. Until then those ratings are left out of every average and count."
       ],
       [
         ISSUES.badPubYear,
@@ -4403,14 +4518,24 @@ th .thsort {
         "Give each row its own Record ID. Rows that share one also share a saved cover."
       ],
       [
-        [...new Set(ISSUES.badScore)],
-        k => (k === 1 ? "book has" : "books have") + " a matrix score outside 0.5 to 5",
-        "Those scores are left out, so the matrix for those books is incomplete."
+        ISSUES.badScore,
+        k => (k === 1 ? "book has" : "books have") + " a matrix score the page can't use",
+        "Use a number from 0.5 to 5. Until then those scores are left out, so the matrix for those books is incomplete."
+      ],
+      [
+        ISSUES.badNumber,
+        k => (k === 1 ? "book has" : "books have") + " a length, speed, or percent the page can't read",
+        "Each one is treated as blank until it's fixed. Page count and Word count are numbers, Audio length is hours and minutes, such as 10:30, and Listening speed is a number, such as 1.5."
       ],
       [
         ISSUES.volumeNoSeries,
         k => (k === 1 ? "book has a title" : "books have titles") + " like a volume, but no Series",
         "Their titles have Vol., Volume, Book, or # and a number, such as Vol. 2, Book 3, or #4. If a book is part of a series, add its Series and Series # in your sheet. If it isn't, nothing needs to change."
+      ],
+      [
+        ISSUES.encoding,
+        k => (k === 1 ? "file isn't" : "files aren't") + " saved as UTF-8",
+        "Its accented letters were read the way Windows usually writes them. If any look wrong, save it again as CSV UTF-8 and load the new file."
       ]
     ].filter(g => g[0].length);
     if (
@@ -5643,12 +5768,21 @@ th .thsort {
     c.appendChild(el);
     monthColumns(el, fin);
     const pm = MONTHS.map((_, i) => fin.filter(b => b.month === i)),
-      active = pm.filter(a => a.length).length;
+      active = pm.filter(a => a.length).length,
+      noMonth = fin.filter(b => b.month == null), // a Year read and nothing else: in the year, and in no month
+      without = `${plural(noMonth.length, "book")} ${noMonth.length === 1 ? "has" : "have"} no month recorded and ${noMonth.length === 1 ? "isn't" : "aren't"} in this chart.`;
     c.appendChild(
       htmlNode(
         "p",
         { class: "insight" },
-        `An average of <b>${fmt1(fin.length / Math.max(1, active))}</b> books a month across ${plural(active, "month")}.${hasRt ? " The rating under each month is that month's average." : ""}`
+        [
+          active
+            ? `An average of <b>${fmt1((fin.length - noMonth.length) / active)}</b> ${fin.length - noMonth.length === active ? "book" : "books"} a month across ${plural(active, "month")}.${hasRt ? " The rating under each month is that month's average." : ""}`
+            : "",
+          noMonth.length ? without : ""
+        ]
+          .filter(Boolean)
+          .join(" ")
       )
     );
 
@@ -5683,17 +5817,20 @@ th .thsort {
     const mc = card(ws);
     const months = htmlNode("div", { class: "months" });
     mc.appendChild(months);
-    pm.forEach((bs, i) => {
+    // each month's books, then those with no month, so every finished book is here
+    [...pm, noMonth].forEach((bs, i) => {
       if (!bs.length) return;
-      const r = htmlNode("div", { class: "mrow" });
-      const avg = mean(bs.filter(b => b.rating != null).map(b => b.rating));
-      const lb = htmlNode(
-        "button",
-        { type: "button", class: "mlabel" },
-        `<b>${MONTHS_SHORT[i]}</b><span>${plural(bs.length, "book")}${ratingLabel(bs) ? ` · ${ratingLabel(bs)}` : ""}</span>`
-      );
-      lb.onclick = () => go(i);
-      r.appendChild(lb);
+      const r = htmlNode("div", { class: "mrow" }),
+        said = `<span>${plural(bs.length, "book")}${ratingLabel(bs) ? ` · ${ratingLabel(bs)}` : ""}</span>`;
+      if (i < 12) {
+        const lb = htmlNode(
+          "button",
+          { type: "button", class: "mlabel" },
+          `<b>${MONTHS_SHORT[i]}</b>${said}`
+        );
+        lb.onclick = () => go(i);
+        r.appendChild(lb);
+      } else r.appendChild(htmlNode("div", { class: "mlabel nolink" }, `<b>No month</b>${said}`)); // nothing to open
       const st = htmlNode("div", { class: "strip" });
       ranked(bs).forEach(b => st.appendChild(bookBtn(b, { tip: true })));
       r.appendChild(st);
@@ -14525,7 +14662,8 @@ th .thsort {
     load(sampleCSV(), "sample books", false);
   } // they just saw the connections on the welcome screen
 
-  function load(text, name, save) {
+  // notUtf8: the file was read as Windows text (see readFile), so Check your sheet says so
+  function load(text, name, save, notUtf8) {
     let books;
     try {
       books = toBooks(parseDelimited(text));
@@ -14535,6 +14673,7 @@ th .thsort {
       document.querySelector(".welcome .err")?.focus();
       return;
     }
+    if (notUtf8) ISSUES.encoding.push(name || "Your file");
     ALL_BOOKS = books;
     SOURCE_NAME = name || "";
     // Each finished or DNF book already has its year (see resolveYear); books without one stay out of every year.
@@ -14571,9 +14710,23 @@ th .thsort {
   addEventListener("resize", padForBar);
   function readFile(f) {
     if (!f) return;
-    f.text().then(t => {
+    f.arrayBuffer().then(buf => {
+      const u = new Uint8Array(buf);
+      let text,
+        notUtf8 = false;
+      if (u[0] === 0xff && u[1] === 0xfe)
+        text = new TextDecoder("utf-16le").decode(u); // Excel's "Unicode Text"
+      else if (u[0] === 0xfe && u[1] === 0xff) text = new TextDecoder("utf-16be").decode(u);
+      else
+        try {
+          text = new TextDecoder("utf-8", { fatal: true }).decode(u);
+        } catch (e) {
+          // not UTF-8: most likely Excel's plain "CSV", in Windows' own encoding
+          text = new TextDecoder("windows-1252").decode(u);
+          notUtf8 = true;
+        }
       SAMPLE = false;
-      load(t, f.name, true);
+      load(text, f.name, true, notUtf8);
     });
   }
   document.addEventListener("click", e => {

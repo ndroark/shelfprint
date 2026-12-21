@@ -183,7 +183,7 @@ module.exports = async ({ browser, HTML, bug, works: ok, pageError }) => {
     const H = ["Title","Author","Status","Start date","End date","Rating"];
     const p = await open(csv([H, ["Typo","Hale, Ann","Finished","2025-11-01","2025-11-02",45], ["Fine","Okoro, Bea","Finished","2025-11-03","2025-11-04",4], ["Zero","Lind, Mo","Finished","2025-11-05","2025-11-06",0]]));
     bug("B-4", "a Rating of 45 and one of 0 are averaged as they are (16.3)", (await tile(p, "average rating"))?.v === "16.3", show(await tiles(p)));
-    bug("B-4", "Check your sheet doesn't list them", !/2 books have a Rating outside 0.5 to 5.*Typo \(“45”\).*Zero \(“0”\)/.test(await report(p)), await report(p));
+    bug("B-4", "Check your sheet doesn't list them", !/2 books have a Rating the page can.t use.*Typo \(“45”\).*Zero \(“0”\)/.test(await report(p)), await report(p));
     await go(p, "2025-nov");
     await openDialog(p, "wrapped");
     const im = await images(p);

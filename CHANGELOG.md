@@ -4,6 +4,23 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.27.3 — 2026-12-21
+
+Fixes to how the page reads your sheet: books it left out or misread without saying so. Your saved choices and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **Books with a year but no month are on the year page.** The whole year ends with a **No month** row for them. The average under Month by month counts only books with a month, and the line says how many have none.
+- **A row with only a Title and a Year read counts as finished** when its Status is blank or the sheet has no Status column. Before, it was left out without a mention.
+- **Dates in words are read exactly, or reported.** "March 2026" counts in March without a made-up day. "Spring 2026" was read as January 1, and "30 February 2026" as March 2. Both are now under Check your sheet.
+- **Numbers with words around them are read whole.** "45 min" of audio was 45 hours, and "10h 30m" was 10. Those now read correctly, as do 4½, 4/5, ★★★★½, "85k" words, a speed of 150%, and "700 BCE". What isn't clear, such as "300-350" pages, is reported and treated as blank.
+- **Audiobook lengths from LibreOffice are right.** Its CSV can write a 15:00 length as "3:00 PM" and a 0:45 one as "12:45 AM", which the page read as 3 hours and 12.75. If you use the LibreOffice template, your listening totals may change.
+- **A rating matrix with your own column names stays** when scores use decimal commas or a cell holds a stray word. Before, either one took the whole matrix off the page.
+- **"n/a" or a dash in a number or date column is the same as blank.**
+- **Accents survive in a CSV that isn't saved as UTF-8,** such as Excel's plain CSV on Windows. Check your sheet says how the file was read.
+
+### Changed
+- **Check your sheet** names the column and shows what's in the cell for matrix scores, and has a new line for lengths, speeds, and percents the page can't read.
+
 ## 1.27.2 — 2026-12-21
 
 Fixes to My Year in Books and My Month in Books: saved choices, Share all, and what the notes say. Your sheet and the `SETTINGS` block are unchanged.
