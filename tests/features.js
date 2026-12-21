@@ -2182,6 +2182,139 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("opened again, all three are off again", show(await personal(p)) === show(["c-p-source", "c-p-found", "c-p-rec"]) && !/Josh/.test(await cardTexts()), show(await personal(p)));
   await ctxPD.close();
 
+  console.log("\nImage dialogs: each set's own choices, saved picks, and what the notes say");
+  {
+    const HI = ["Title", "Author", "Status", "End date", "Genre", "Rating", "Format", "Page count", "Tags", "Series", "Series #", "Form", "Record ID", "Author gender", "Bipoc author?", "Publication year", "Audio length", "Listening speed"];
+    const log = rows => csv([HI, ...rows.map(o => HI.map(h => o[h] ?? ""))]);
+    const year = (y, n = 12, extra = () => ({})) => Array.from({ length: n }, (_, i) => ({ Title: `Book ${y}-${String(i + 1).padStart(2, "0")}`, Author: "Hale, Ann", Status: "Finished", "End date": `${y}-${String((i % 12) + 1).padStart(2, "0")}-1${i % 9}`, Genre: i % 2 ? "Fantasy" : "Literary", Rating: [5, 4, 4.5][i % 3], Format: i % 2 ? "Print" : "Ebook", "Page count": 200 + i, Tags: ["river", "grief", "city", "moon"][i % 4], "Author gender": "Female", "Publication year": 1990 + i * 3, ...extra(i) }));
+    const page2 = async (text, init) => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      if (init) await pg.addInitScript(init);
+      await pg.route(/^https?:\/\//, r => r.abort());
+      await pg.goto("file://" + HTML);
+      await load2(pg, text);
+      return pg;
+    };
+    const load2 = async (pg, text) => { await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(text) }); await pg.waitForTimeout(500); };
+    const openSet = async (pg, y) => { if (y) { await pg.selectOption(".yearsel", y); await pg.waitForTimeout(250); } await pg.click("#wrap-open"); await shareReady(pg); };
+    const shut = async pg => { await pg.keyboard.press("Escape"); await pg.waitForTimeout(300); };
+    const row = (pg, name, what) => pg.evaluate(([n, w]) => [...document.querySelectorAll("#w-list li")].find(l => l.querySelector(".nm").textContent.startsWith(n)).querySelector(w).click(), [name, what]);
+    const include = async (pg, name) => { await row(pg, name, "input"); await shareReady(pg); };
+    const view = async (pg, name) => { await row(pg, name, ".nm"); await shareReady(pg); };
+    const notes = pg => pg.$$eval("#w-basis li", ls => ls.map(l => l.textContent));
+    const click = (pg, sel) => pg.$eval(sel, e => e.click());
+    const filterBy = async (pg, name) => { await pg.evaluate(n => [...document.querySelectorAll("svg .hit.click")].find(h => h.getAttribute("aria-label") === "Filter: " + n).dispatchEvent(new MouseEvent("click", { bubbles: true })), name); await pg.waitForTimeout(350); };
+
+    const said2 = pg => pg.$eval("#share-status", e => e.textContent.trim());
+
+    // a year's own choices
+    let q = await page2(log([...year(2025), ...year(2026)]));
+    const GENDER = '#w-copts [data-card="yprofile"] [data-opt="gender"]';
+    const both = async () => { await view(q, "My reading profile"); return `${await q.$eval(GENDER, i => i.checked)} ${(await notes(q)).some(x => /^Authors:/.test(x))}`; };
+    await openSet(q, "2026"); await include(q, "My reading profile"); await shut(q);
+    await openSet(q, "2025"); await include(q, "My reading profile"); await click(q, GENDER); await shareReady(q); await shut(q);
+    await openSet(q, "2026"); const g26 = await both(); await shut(q);
+    await openSet(q, "2025"); const g25 = await both(); await shut(q);
+    check("Author gender's box always matches the image: on in 2025, off in 2026, whichever was open before", g25 === "true true" && g26 === "false false", `2025: ${g25}, 2026: ${g26} (box, image)`);
+    await q.context().close();
+
+    q = await page2(log(year(2025)));
+    await filterBy(q, "Fantasy"); await openSet(q); await include(q, "Standouts"); await shut(q);
+    await clearFilter(q); await q.waitForTimeout(300); await filterBy(q, "Literary"); await openSet(q);
+    const menu = await q.$$eval('#w-copts [data-card="ysuper"] select option', os => os.map(o => o.textContent.split(" · ")[0]));
+    check("Standouts' pick menu lists the books in this set, not the last filter's", show(menu) === show(["None", ...[1, 3, 5, 7, 9, 11].map(n => `Book 2025-${String(n).padStart(2, "0")}`)]), show(menu));
+    await q.context().close();
+
+    // top picks that match no book any more
+    const fourteen = year(2025, 14);
+    q = await page2(log(fourteen));
+    await q.evaluate(ks => localStorage.setItem("wrapup:featured:2025", JSON.stringify(ks)), fourteen.slice(0, 10).map(b => b.Title.toLowerCase().replace(/-/g, " ") + "|ann hale"));
+    const picks = async name => { await view(q, name); return q.evaluate(() => { const i = [...document.querySelectorAll(".w-pick input")]; return `${document.querySelector(".w-pick h4").textContent} / ${i.filter(x => x.checked).length} ticked, ${i.filter(x => !x.disabled).length} can be`; }); };
+    await openSet(q); let pk = await picks("My top picks");
+    check("ten picks fill the list", pk === "My top picks: 10 of up to 10 / 10 ticked, 10 can be", pk);
+    await shut(q); await load2(q, log(fourteen.map((b, i) => ({ ...b, "Record ID": "R-" + i })))); await openSet(q); pk = await picks("My five-star reads");
+    check("picks that no longer match a book don't count, and don't stop new ones", pk === "My top picks: 0 of up to 10 / 0 ticked, 14 can be", pk);
+    await click(q, ".w-pick input"); await shareReady(q); pk = await picks("My top picks");
+    const kept = await q.evaluate(() => JSON.parse(localStorage.getItem("wrapup:featured:2025")));
+    check("a new pick takes hold, ahead of the old ones", pk === "My top picks: 1 of up to 10 / 1 ticked, 14 can be" && /^id:R-/.test(kept[0]) && kept.length === 10, pk + show(kept));
+    await shut(q); await q.click(".topshelf button.book"); await q.waitForTimeout(250);
+    check("a book's details offer it as a pick again", await q.$eval("[data-feat]", i => !i.disabled), "");
+    await q.context().close();
+
+    // threads that aren't on these books
+    q = await page2(log(year(2025)));
+    const threads = () => q.evaluate(() => ({ intro: document.querySelector("#w-threads .h3sub").textContent, on: [...document.querySelectorAll("#w-threads [data-tag]")].filter(i => i.checked).map(i => i.dataset.tag), saved: JSON.parse(localStorage.getItem("wrapup:threads:2025") || "[]").map(x => x.t) }));
+    await openSet(q); await view(q, "Threads of the year");
+    await click(q, '#w-threads [data-tag="river"]'); await shareReady(q); // the three suggestions, and river
+    const mineWas = await threads(); await shut(q);
+    await load2(q, log(year(2025).map(b => ({ ...b, Tags: { river: "Rivers", grief: "Sorrow", city: "Towns", moon: "Moons" }[b.Tags] })))); await openSet(q); await view(q, "Threads of the year");
+    let th = await threads();
+    check("with the tags respelled in the sheet, the threads shown are called suggestions", mineWas.on.length === 4 && /^Suggested from your tags\./.test(th.intro), show(mineWas) + show(th));
+    await click(q, '#w-threads [data-tag]:checked'); await shareReady(q); const after = await threads();
+    check("and unticking one takes it off", after.on.length === 2 && /^Your threads: 2 of up to 6\./.test(after.intro), show(after));
+    await q.context().close();
+
+    q = await page2(log(year(2025, 24, i => ({ Tags: ["river", "grief", "city", "moon", "salt", "fern"][i % 6] }))));
+    await openSet(q); await view(q, "Threads of the year"); await click(q, '#w-threads [data-tag="salt"]'); await shareReady(q);
+    const all4 = (await threads()).saved; await shut(q);
+    await filterBy(q, "Fantasy"); await openSet(q); await view(q, "Threads of the year"); th = await threads();
+    const here = th.on;
+    check("under a filter, threads you picked that its books don't have are counted and mentioned", here.length < all4.length && th.intro.includes(`Your threads: ${all4.length} of up to 6.`) && / more you picked (is a tag|are tags) these books don't have\.$/.test(th.intro), show(all4) + show(th));
+    await click(q, `#w-threads [data-tag="${here[0]}"]`); await shareReady(q); th = await threads();
+    check("and changing the others keeps them", show([...th.saved].sort()) === show(all4.filter(x => x !== here[0]).sort()), show(th.saved));
+    await q.context().close();
+
+    // a thread's name: the buttons while it's typed, and a set made before it changed
+    q = await page2(log(year(2025)), () => {
+      navigator.canShare = () => true;
+      navigator.share = async () => {};
+      const f = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (cb, ...a) { return f.call(this, b => setTimeout(() => cb(b), window.__slow || 0), ...a); };
+    });
+    await openSet(q); await view(q, "Threads of the year");
+    const typeName = (v, ev) => q.evaluate(([v, ev]) => { const i = document.querySelector("#w-threads [data-name]"); i.focus(); i.value = v; i.dispatchEvent(new Event(ev, { bubbles: true })); return ["share-dl", "share-copy", "share-native", "share-zip"].map(b => document.getElementById(b).disabled).join(); }, [v, ev]);
+    check("while a thread's name is typed, Download, Copy, Share, and ZIP are off", (await typeName("Water", "input")) === "true,true,true,true", "");
+    await q.waitForTimeout(700); await shareReady(q);
+    await typeName("Waters", "input"); await typeName("Water", "input"); await q.waitForTimeout(700); await shareReady(q);
+    check("typed and put back, they come on again", await q.$eval("#share-dl", b => !b.disabled), "");
+    await q.evaluate(() => { window.__slow = 250; document.querySelector("#share-native").click(); }); await q.waitForTimeout(300);
+    await typeName("Rivers I read", "change");
+    await q.waitForFunction(() => !document.querySelector("#share-native").disabled && !/Making image/.test(document.querySelector("#share-status").textContent), null, { timeout: 20000 });
+    check("renaming a thread while Share all makes the images: the old ones aren't offered", (await q.$eval("#share-native", b => b.textContent)) === "Share all…" && !/Making image|ready/.test(await said2(q)), (await said2(q)) + await q.$eval("#share-native", b => b.textContent));
+    await q.context().close();
+
+    // what the notes and the status line say
+    q = await page2(log([...year(2025, 8, i => (i < 3 ? { Format: "Audiobook", "Page count": "", "Audio length": `${8 + i}:00`, "Listening speed": 1.5 } : {}))]));
+    await openSet(q); await include(q, "Standouts"); await view(q, "Standouts");
+    const speedNote = async () => (await notes(q)).find(x => /^Longest audiobook/.test(x)) || "";
+    const spoken = await speedNote(); await click(q, '#w-copts [data-opt="hideSpeed"]'); await shareReady(q); const hushed = await speedNote();
+    check("Standouts' note follows the box that hides the listening speed", /is shown under it\.$/.test(spoken) && /Listening speed is hidden, as you chose\.$/.test(hushed), hushed);
+    await include(q, "Notes from my reading year"); await q.fill("#w-note-in", "A year of rivers"); await q.waitForTimeout(600); await shareReady(q); await view(q, "Notes from my reading year");
+    check("the note's own note says it's kept in this browser", (await notes(q)).some(x => /^Kept in this browser until you clear the box, for 2025 alone: it isn't saved in your sheet or sent anywhere/.test(x)) && !(await notes(q)).some(x => /isn't saved in your browser/.test(x)), show(await notes(q)));
+    await q.evaluate(() => { try { navigator.clipboard.write = async () => {}; } catch (e) {} if (!navigator.clipboard) Object.defineProperty(navigator, "clipboard", { value: { write: async () => {} } }); if (!window.ClipboardItem) window.ClipboardItem = class {}; });
+    await view(q, "The year"); const said = () => q.$eval("#share-status", e => e.textContent); const before = await said();
+    await click(q, "#share-copy"); await q.waitForTimeout(500); const mid = await said(); await click(q, "#share-copy"); await q.waitForTimeout(3000);
+    check("“Copied” goes away after a second copy too", /^Copied\./.test(mid) && (await said()) === before && before !== mid, `${before} → ${mid} → ${await said()}`);
+    await click(q, "#share-copy"); await q.waitForTimeout(400); await view(q, "The whole shelf"); const shelfSays = await said(); await q.waitForTimeout(2600);
+    check("and moving to another image leaves that image's own line", (await said()) === shelfSays && shelfSays !== before, `${shelfSays} → ${await said()}`);
+    await q.context().close();
+
+    q = await page2(log([...Array.from({ length: 8 }, (_, i) => ({ Title: `Tide ${i + 1}`, Author: "Sato, Ren", Status: "Finished", "End date": `2025-03-0${i + 1}`, Rating: 4, Form: "Manga", Series: "Tide", "Series #": i + 1 })), { Title: "Solo", Author: "Lind, Mo", Status: "Finished", "End date": "2025-03-20", Rating: 5 }]));
+    await q.evaluate(() => localStorage.setItem("wrapup:featured:2025", JSON.stringify(["tide 1|ren sato", "tide 2|ren sato", "tide 3|ren sato", "tide 4|ren sato", "solo|mo lind"])));
+    await openSet(q); await view(q, "The year");
+    check("The year's note counts the books picked, not the places they take", (await notes(q)).includes("Covers: the first 5 books you picked."), show(await notes(q)));
+    await view(q, "The whole shelf");
+    check("with a stack, the status line counts the covers that are drawn", (await said2(q)) === "4 books in this image show title cards.", await said2(q));
+    await q.context().close();
+
+    q = await page2(log(year(2025, 6, i => ({ Format: "", "Publication year": "", "Bipoc author?": i ? "" : "TRUE" }))));
+    await openSet(q); await include(q, "My reading profile"); for (const k of ["gender", "bipoc"]) { await click(q, `#w-copts [data-opt="${k}"]`); await q.waitForTimeout(250); }
+    const lone = await q.$eval('#w-copts [data-card="yprofile"] [data-why]', e => e.textContent);
+    check("a year's profile with one section doesn't blame a numbers image the year doesn't have", lone === "This year has only one section to show, and the image needs two.", lone);
+    await q.context().close();
+  }
+
   console.log("\nCover lookup: switching it off, changing other settings, and its pace");
   {
     const HL = ["Title", "Author", "Status", "End date", "Rating", "ISBN"];
