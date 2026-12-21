@@ -2182,6 +2182,93 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("opened again, all three are off again", show(await personal(p)) === show(["c-p-source", "c-p-found", "c-p-rec"]) && !/Josh/.test(await cardTexts()), show(await personal(p)));
   await ctxPD.close();
 
+  console.log("\nCover lookup: switching it off, changing other settings, and its pace");
+  {
+    const HL = ["Title", "Author", "Status", "End date", "Rating", "ISBN"];
+    const books = (name, n, isbn) => csv([HL, ...Array.from({ length: n }, (_, i) => [`${name} ${i + 1}`, `Writer ${i + 1}`, "Finished", `2025-${String((i % 12) + 1).padStart(2, "0")}-10`, 4, isbn ? 9780000000000 + i : ""])]);
+    const cors = { "access-control-allow-origin": "*" };
+    // stand-ins for the services: every search finds a cover unless "none" is asked for
+    const lookupPage = async (text, { none = false } = {}) => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(),
+        sent = { search: [], google: [], isbn: [] };
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, r => {
+        const u = new URL(r.request().url()), now = Date.now();
+        if (u.pathname === "/search.json") { sent.search.push({ now, title: u.searchParams.get("title") }); return r.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ docs: none ? [] : [{ title: "x", cover_i: sent.search.length }] }) }); }
+        if (/googleapis\.com$/.test(u.hostname) && u.pathname.startsWith("/books")) { sent.google.push(now); return r.fulfill({ status: 200, headers: cors, contentType: "application/json", body: "{}" }); }
+        if (u.pathname.startsWith("/b/isbn/")) sent.isbn.push(now);
+        return r.abort();
+      });
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
+      await pg.waitForTimeout(500);
+      return [pg, sent];
+    };
+    const flip = (pg, label) => pg.evaluate(l => [...document.querySelectorAll("#setm .tog")].find(x => x.querySelector("b").textContent === l).querySelector("input").click(), label);
+    const status = pg => pg.$eval("#setm .setsec", e => e.innerText.replace(/\s+/g, " "));
+    const until = async (f, ms = 15000) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 50)); };
+
+    let [pl, sent] = await lookupPage(books("Quiet Book", 12), { none: true });
+    await pl.click("#set-open");
+    await flip(pl, "Look up covers");
+    await until(() => sent.search.length >= 2);
+    await flip(pl, "Look up covers");
+    await pl.waitForTimeout(300);
+    let was = sent.search.length;
+    await pl.waitForTimeout(3500);
+    check("switching cover lookup off stops it: nothing more is sent", was >= 2 && sent.search.length === was, `${was} → ${sent.search.length}`);
+    check("and Settings says it's off, with nothing in line", /Cover lookup is off/.test(await status(pl)) && !/in line/.test(await status(pl)), await status(pl));
+    await flip(pl, "Look up covers");
+    await until(() => sent.search.length > was);
+    check("switched on again, it carries on", sent.search.length > was, `${was} → ${sent.search.length}`);
+    await pl.context().close();
+
+    [pl, sent] = await lookupPage(books("Quiet Book", 8), { none: true });
+    await pl.click("#set-open");
+    await flip(pl, "Look up covers");
+    await flip(pl, "Also try Google Books");
+    await until(() => sent.google.length >= 1);
+    await flip(pl, "Also try Google Books");
+    await pl.waitForTimeout(300);
+    was = sent.google.length;
+    const wasOL = sent.search.length;
+    await pl.waitForTimeout(3500);
+    check("switching only Google Books off stops requests to Google, and Open Library goes on", was >= 1 && sent.google.length === was && sent.search.length > wasOL, `Google ${was} → ${sent.google.length}, Open Library ${wasOL} → ${sent.search.length}`);
+    await pl.context().close();
+
+    [pl, sent] = await lookupPage(books("Quiet Book", 6));
+    await pl.click("#set-open");
+    await flip(pl, "Look up covers");
+    await until(() => sent.search.length >= 2);
+    await flip(pl, "Web font"); await flip(pl, "Share-image fallback"); await flip(pl, "Web font");
+    await until(() => sent.search.length >= 6);
+    await pl.waitForTimeout(2500);
+    check("changing the web font or the share-image fallback during a lookup doesn't start it over: one search a book", sent.search.length === 6 && new Set(sent.search.map(x => x.title)).size === 6, show(sent.search.map(x => x.title)));
+    check("and Settings counts each cover once", /Found 6 new covers this visit\./.test(await status(pl)), await status(pl));
+    const span = sent.search[5].now - sent.search[0].now;
+    check("searches go out no faster than one a second", span >= 4700, `6 in ${span} ms`);
+    await pl.context().close();
+
+    [pl, sent] = await lookupPage(books("First File", 10), { none: true });
+    await pl.click("#set-open");
+    await flip(pl, "Look up covers");
+    await until(() => sent.search.length >= 1);
+    await pl.setInputFiles("#file", { name: "second.csv", mimeType: "text/csv", buffer: Buffer.from(books("Second File", 3)) });
+    await pl.waitForTimeout(300);
+    was = sent.search.length;
+    await until(() => sent.search.length > was + 1);
+    check("loading another file stops the lookup for the first one's books", sent.search.length > was + 1 && sent.search.slice(was).every(x => /^Second File/.test(x.title)), show(sent.search.map(x => x.title)));
+    await pl.context().close();
+
+    [pl, sent] = await lookupPage(books("Numbered Book", 110, true));
+    await pl.click("#set-open");
+    await flip(pl, "Look up covers");
+    await until(() => sent.isbn.length >= 90, 30000);
+    await pl.waitForTimeout(2500);
+    check("no more than 90 covers are asked for by ISBN in five minutes; the other books are searched for by title", sent.isbn.length === 90 && sent.search.length > 0, `${sent.isbn.length} by ISBN, ${sent.search.length} searches`);
+    await pl.context().close();
+  }
+
   await browser.close();
   console.log(failed ? `\n${failed} failed.` : "\nAll passed.");
   process.exit(failed ? 1 : 0);

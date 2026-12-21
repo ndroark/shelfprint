@@ -4,6 +4,17 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.27.1 — 2026-12-21
+
+Fixes to cover lookup. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **Switching cover lookup off stops it at once.** Before, books already waiting in line were still sent to Open Library after the switch was off, for up to a minute or more with a long log. The same goes for **Also try Google Books**, and for loading another file or going back to the start during a lookup.
+- **Changing another setting doesn't start a lookup over.** Switching the web font or the share-image fallback while covers were being found sent every unfinished search again, and Settings counted some covers more than once.
+
+### Changed
+- **Lookups keep to Open Library's limits:** one search a second (it was about three), and no more than 90 covers by ISBN in five minutes. Past that, a book is searched for by title and author. The first lookup of a long log takes longer; covers already found are still remembered.
+
 ## 1.27.0 — 2026-12-14
 
 ### Added
