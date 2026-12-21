@@ -2394,7 +2394,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.27.0"; // see CHANGELOG.md
+  const VERSION = "1.27.1"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -3418,12 +3418,14 @@ th .thsort {
     });
   }
   /* ---- Each service gets its own pace, and its own pause when it can't be reached or asks the page to slow down.
-        Open Library has no tight limit; Google Books (without an account) does, so it goes one request at a time. ---- */
+        Open Library asks for no more than one search a second from callers that don't identify themselves, which a page
+        in a browser can't do; Google Books (without an account) is stricter, so it goes one request at a time. Covers
+        by ISBN are images rather than searches, and have a limit of their own (see mayAskIsbn). ---- */
   const SERVICES = {
     "openlibrary.org": {
       name: "Open Library",
       max: 2,
-      gap: 350,
+      gap: 1000,
       active: 0,
       q: [],
       pauseUntil: 0,
@@ -3443,8 +3445,35 @@ th .thsort {
       netFails: 0,
       last: 0,
       t: null
+    },
+    "covers.openlibrary.org": {
+      name: "Open Library covers",
+      images: true, // not a search service: never paused, and not one of the "other" services Settings mentions
+      max: 4,
+      gap: 100,
+      active: 0,
+      q: [],
+      pauseUntil: 0,
+      why: "",
+      netFails: 0,
+      last: 0,
+      t: null
     }
   };
+  /* Open Library allows 100 covers by ISBN every 5 minutes, then refuses them all for a while. The page asks for up to
+   90, counting the ones it remembers and shows again; past that, a book goes straight to a search by title, as it does
+   when there's no cover for its ISBN. */
+  const ISBN_MAX = 90,
+    ISBN_EVERY = 300000,
+    isbnAsked = new Map(); // address → when it was last counted
+  function mayAskIsbn(u) {
+    const now = Date.now();
+    isbnAsked.forEach((t, k) => now - t > ISBN_EVERY && isbnAsked.delete(k));
+    if (isbnAsked.has(u)) return true;
+    if (isbnAsked.size >= ISBN_MAX) return false;
+    isbnAsked.set(u, now);
+    return true;
+  }
   const serviceOf = url => SERVICES[new URL(url).hostname];
   const servicePaused = s => s.pauseUntil > Date.now();
   function pauseService(s, ms, why) {
@@ -3485,9 +3514,29 @@ th .thsort {
     pump(s);
   }
   const lookupsBusy = () => Object.values(SERVICES).some(s => s.active || s.q.length);
-  const LOOKUP = { found: 0, none: 0, failed: 0, remembered: 0, errors: {} };
-  const lookupIds = new Set(),
-    settledIds = new Set(); // books this visit that needed a lookup, and the ones settled (found, or no cover anywhere)
+  // this visit's lookups, by lookupKey, so a book looked at twice counts once
+  const LOOKUP = { found: new Set(), none: new Set(), remembered: new Set(), errors: {} };
+  const lookupKeys = new Set(),
+    settledKeys = new Set(); // books this visit that needed a lookup, and the ones settled (found, or no cover anywhere)
+  /* Stops the lookups under way: everything waiting in line is dropped unsent, and a book part of the way through its
+   searches goes no further (see findCover). Called when a cover setting changes, so switching lookup off stops it at
+   once, and when the books change. Whatever is still wanted starts again with the next redraw. A request already sent
+   can't be taken back, but it's never followed by another. */
+  let LOOKUP_RUN = 0;
+  function stopLookups() {
+    LOOKUP_RUN++;
+    Object.values(SERVICES).forEach(s => {
+      clearTimeout(s.t);
+      s.q.splice(0).forEach(j => j.rej(new Skip("stopped")));
+    });
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    retryRound = 0;
+    failedIds.clear();
+    lookupKeys.forEach(k => settledKeys.has(k) || lookupKeys.delete(k));
+    coverCache.clear();
+    exportImgCache.clear();
+  }
   function noteError(s, e) {
     const k = `${s.name}: ${e.message || e}`;
     LOOKUP.errors[k] = (LOOKUP.errors[k] || 0) + 1;
@@ -3554,7 +3603,6 @@ th .thsort {
       });
     }
     if (!failedIds.size) return;
-    LOOKUP.failed = 0;
     failedIds.forEach(id => coverCache.delete(id));
     failedIds.clear();
     if (ALL_BOOKS.length) render();
@@ -3618,20 +3666,33 @@ th .thsort {
     // a Google-hosted cover when Google is now off, or an Open-Library-only "none" when Google is now on.
     const stale =
       cached && ((isGoogleUrl(cached) && !CFG.googleBooks) || (cached === "none-ol" && CFG.googleBooks));
+    const key = lookupKey(b);
     if (cached && !stale) {
-      LOOKUP.remembered++;
+      if (!LOOKUP.found.has(key) && !LOOKUP.none.has(key)) LOOKUP.remembered.add(key);
+      if (/\/b\/isbn\//.test(cached)) mayAskIsbn(cached); // showing it asks for it again, so it counts
       return cached.startsWith("none") ? [] : [cached];
     }
-    lookupIds.add(b.id);
+    const run = LOOKUP_RUN,
+      stopped = () => run !== LOOKUP_RUN; // see stopLookups: nothing more is sent, and no answer is recorded
+    const found = u => {
+      store.set(key, u);
+      LOOKUP.none.delete(key);
+      LOOKUP.found.add(key);
+      settledKeys.add(key);
+      return [u];
+    };
+    lookupKeys.add(key);
+    settledKeys.delete(key);
     if (b.isbn) {
       // an ISBN goes straight to a cover image, no search needed
       const u = `https://covers.openlibrary.org/b/isbn/${b.isbn}-L.jpg?default=false`;
-      if (await probeImage(u)) {
-        store.set(lookupKey(b), u);
-        LOOKUP.found++;
-        settledIds.add(b.id);
-        return [u];
-      }
+      // counted when it's sent, so one dropped from the line doesn't use up the limit
+      const hit = await schedule(
+        SERVICES["covers.openlibrary.org"],
+        async () => mayAskIsbn(u) && probeImage(u)
+      ).catch(() => false);
+      if (stopped()) return out;
+      if (hit) return found(u);
     }
     const t = b.short,
       a = b.author.split(" & ")[0];
@@ -3647,23 +3708,20 @@ th .thsort {
     for (const f of tries) {
       try {
         const u = await f();
-        if (u) {
-          store.set(lookupKey(b), u);
-          LOOKUP.found++;
-          settledIds.add(b.id);
-          return [u];
-        }
+        if (stopped()) return out;
+        if (u) return found(u);
       } catch (e) {
+        if (stopped()) return out;
         failed = true;
       }
     }
     if (!failed) {
-      store.set(lookupKey(b), CFG.googleBooks ? "none" : "none-ol");
-      LOOKUP.none++;
-      settledIds.add(b.id);
+      store.set(key, CFG.googleBooks ? "none" : "none-ol");
+      LOOKUP.found.delete(key);
+      LOOKUP.none.add(key);
+      settledKeys.add(key);
     } // only remember "no cover" when every service asked answered
     else {
-      LOOKUP.failed++;
       failedIds.add(b.id);
       setTimeout(lookupsSettled, 0);
     }
@@ -6753,12 +6811,12 @@ th .thsort {
     roomForToast();
   }
   function updateToastInner() {
-    if (store.get(KEYS.lookupToastOff) || !CFG.coverLookup || !lookupIds.size) {
+    if (store.get(KEYS.lookupToastOff) || !CFG.coverLookup || !lookupKeys.size) {
       toast.hidden = true;
       return;
     }
-    const total = lookupIds.size,
-      done = settledIds.size,
+    const total = lookupKeys.size,
+      done = settledKeys.size,
       waiting = lookupsBusy(),
       retrying = failedIds.size > 0;
     const tm = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -6781,7 +6839,7 @@ th .thsort {
         toast.hidden = true;
         return;
       }
-      head = `<b>Covers are in.</b> Found ${plural(LOOKUP.found, "cover")}${LOOKUP.none ? `; ${LOOKUP.none} ${LOOKUP.none === 1 ? "book has" : "books have"} no cover at ${CFG.googleBooks ? "either service" : "Open Library"}` : ""}.`;
+      head = `<b>Covers are in.</b> Found ${plural(LOOKUP.found.size, "cover")}${LOOKUP.none.size ? `; ${LOOKUP.none.size} ${LOOKUP.none.size === 1 ? "book has" : "books have"} no cover at ${CFG.googleBooks ? "either service" : "Open Library"}` : ""}.`;
     } else {
       toastDoneAt = 0;
       toastExpired = false;
@@ -6816,12 +6874,19 @@ th .thsort {
   setInterval(updateToast, 700);
 
   /* ================= settings panel ================= */
+  // Lookups stop, and covers start over, only when a setting that decides where they come from has changed. The web font
+  // doesn't touch them, and the share-image fallback matters only to images.
+  const coverSettings = () => [CFG.coverUrls, CFG.coverLookup, CFG.googleBooks].join();
+  let coverSettingsWere = coverSettings();
   function settingsChanged() {
     saveCfg();
     applyFont();
-    coverCache.clear();
     exportImgCache.clear();
-    ALL_BOOKS.forEach(b => (b.coverSrc = null));
+    if (coverSettings() !== coverSettingsWere) {
+      coverSettingsWere = coverSettings();
+      stopLookups();
+      ALL_BOOKS.forEach(b => (b.coverSrc = null));
+    }
     if (ALL_BOOKS.length) render();
     else renderFooter();
   }
@@ -6936,12 +7001,12 @@ th .thsort {
       if (!CFG.coverLookup) lines.push("Cover lookup is off.");
       else {
         lines.push(
-          `Found <b>${LOOKUP.found}</b> new ${LOOKUP.found === 1 ? "cover" : "covers"} this visit${LOOKUP.remembered ? ` and remembered <b>${LOOKUP.remembered}</b> from before` : ""}.` +
+          `Found <b>${LOOKUP.found.size}</b> new ${LOOKUP.found.size === 1 ? "cover" : "covers"} this visit${LOOKUP.remembered.size ? ` and remembered <b>${LOOKUP.remembered.size}</b> from before` : ""}.` +
             (waiting
               ? ` Still looking: <b>${waiting}</b> ${waiting === 1 ? "search" : "searches"} in line.`
               : "") +
-            (LOOKUP.none
-              ? ` <b>${LOOKUP.none}</b> ${LOOKUP.none === 1 ? "book has" : "books have"} no cover at ${CFG.googleBooks ? "either service" : "Open Library"}.`
+            (LOOKUP.none.size
+              ? ` <b>${LOOKUP.none.size}</b> ${LOOKUP.none.size === 1 ? "book has" : "books have"} no cover at ${CFG.googleBooks ? "either service" : "Open Library"}.`
               : "")
         );
         if (failedIds.size)
@@ -6954,7 +7019,7 @@ th .thsort {
             lines.push(
               s.why === "slow"
                 ? `${s.name} asked the page to slow down, so it's paused until ${tm(s.pauseUntil)}. That's normal on a first visit with many books.`
-                : `${s.name} isn't answering right now. The page will try it again at ${tm(s.pauseUntil)}${Object.values(SERVICES).some(o => o !== s && (o.name !== "Google Books" || CFG.googleBooks) && !servicePaused(o)) ? " and uses the other service meanwhile" : ""}.`
+                : `${s.name} isn't answering right now. The page will try it again at ${tm(s.pauseUntil)}${Object.values(SERVICES).some(o => o !== s && !o.images && (o.name !== "Google Books" || CFG.googleBooks) && !servicePaused(o)) ? " and uses the other service meanwhile" : ""}.`
             )
           );
       }
@@ -7025,8 +7090,7 @@ th .thsort {
             }
           }
         } catch (e) {}
-        coverCache.clear();
-        exportImgCache.clear();
+        stopLookups();
         ALL_BOOKS.forEach(b => (b.coverSrc = null));
         if (ALL_BOOKS.length) render();
         drawCovers();
@@ -14195,6 +14259,7 @@ th .thsort {
     return `Cover links from your sheet: ${o("coverUrls")} · Cover lookup: ${o("coverLookup")}${CFG.coverLookup && CFG.googleBooks ? " (with Google Books)" : ""} · Share-image fallback: ${o("exportProxy")} · Web font: ${o("webFont")}`;
   }
   function welcome(msg) {
+    stopLookups();
     SAMPLE = false;
     const tpl = TEMPLATE_URL
       ? `<a href="${esc(TEMPLATE_URL)}" target="_blank" rel="noopener">Shelfprint Tracker template</a>`
@@ -14363,8 +14428,7 @@ th .thsort {
       store.set(KEYS.name, name || "");
       store.set(KEYS.savedAt, new Date().toISOString());
     }
-    coverCache.clear();
-    exportImgCache.clear();
+    stopLookups(); // the last file's books aren't looked up any more
     FILTER = null;
     FILTER_PUSHED = false;
     LOAD_GEN++;
