@@ -4,6 +4,19 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.27.2 — 2026-12-21
+
+Fixes to My Year in Books and My Month in Books: saved choices, Share all, and what the notes say. Your sheet and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **Author gender and BIPOC authors show the right setting for each year.** With more than one year in your log, their boxes could keep another year's setting, so one could look off while it was on the image. The other options for an image did the same, and Standouts' pick menu could list the books of an earlier filter.
+- **Picks that no longer match a book don't use up places.** After you added Record IDs or changed titles, old top picks still counted toward the 10, with no way to clear them. They're kept, in case the books come back, but new picks go ahead of them.
+- **The threads and series lists say "Suggested" when that's what is shown,** instead of "Your threads," and unticking one works. Threads and series you picked that a filter's books don't have are counted, mentioned, and kept.
+- **Renaming a thread or a genre shelf during Share all** no longer offers the images with the old name. When Share all is set aside because something changed, its status line no longer stays on "Making image…", and focus stays in the box you're typing in.
+- **Download, Copy, Share, and ZIP wait while a thread's name is typed,** as they do for a heading.
+- **What the notes say:** a note for a month or year is kept in this browser (its description still said it wasn't); Standouts' note follows the box that hides your listening speed; The year counts the books you picked rather than the places they take; and a profile with one section doesn't mention a numbers image that a year doesn't have.
+- **The status line** counts only the covers drawn when volumes are stacked, and "Copied" always gives way to the line for the image on screen.
+
 ## 1.27.1 — 2026-12-21
 
 Fixes to cover lookup. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.

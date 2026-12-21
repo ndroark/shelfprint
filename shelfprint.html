@@ -2394,7 +2394,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.27.1"; // see CHANGELOG.md
+  const VERSION = "1.27.2"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -6660,9 +6660,7 @@ th .thsort {
       refresh();
     });
     body.querySelector("[data-feat]")?.addEventListener("change", e => {
-      let k = pickedKeys(b.yr).filter(x => x !== bookKey(b));
-      if (e.target.checked) k.push(bookKey(b));
-      store.set(picksKey(b.yr), JSON.stringify(k.slice(0, PICK_MAX)));
+      setPick(b.yr, "", bookKey(b), e.target.checked);
       MYB = null;
     });
     body.querySelector("[data-legacy]")?.addEventListener("click", () => {
@@ -8010,10 +8008,13 @@ th .thsort {
             btn.disabled = $("#share-dl").disabled;
             return syncShareMode();
           }
-          // made for choices that have changed since: not offered as the set to share
+          // made for choices that have changed since: not offered as the set to share. The image is drawn again, which
+          // puts the button and the status line back in step with it
           if (snapKey(sn) !== snapKey(exportSnapshot())) {
-            btn.textContent = "Share all…"; // the status line already describes the images as they are now
-          } else if (navigator.canShare && !navigator.canShare({ files })) {
+            EXPORTING.share = false;
+            return drawMyb();
+          }
+          if (navigator.canShare && !navigator.canShare({ files })) {
             st.textContent = `This browser can't share ${files.length} images at once. Use Download this image for each one, or Download all (ZIP).`;
           } else {
             MYB_SHARE_FILES = files;
@@ -8026,7 +8027,7 @@ th .thsort {
         }
         EXPORTING.share = false;
         btn.disabled = false;
-        btn.focus();
+        if (document.activeElement === document.body) btn.focus(); // not taken from a box being typed in
         return;
       }
       try {
@@ -8091,13 +8092,20 @@ th .thsort {
       $("#share-status").textContent = "Couldn't export the image: " + e.message;
     }
   };
+  // "Copied" shows for a moment, then the line goes back to what it said, unless something else has been said since
+  const COPIED = "Copied. Paste it into your post.";
+  let copiedOver = "",
+    copiedTimer = null;
   $("#share-copy").onclick = async () => {
-    const st = $("#share-status"),
-      prev = st.textContent;
+    const st = $("#share-status");
     try {
       await copyImage(await canvasBlob());
-      st.textContent = "Copied. Paste it into your post.";
-      setTimeout(() => (st.textContent = prev), 2500);
+      if (st.textContent !== COPIED) copiedOver = st.textContent; // a second copy goes back to the same line
+      st.textContent = COPIED;
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => {
+        if (st.textContent === COPIED) st.textContent = copiedOver;
+      }, 2500);
     } catch (e) {
       st.textContent = "This browser won't copy images. Use Download PNG instead.";
     }
@@ -10508,6 +10516,40 @@ th .thsort {
   function pickedKeys(y, shelf) {
     return store.json(picksKey(y, shelf), []);
   }
+  const finishedIn = y => ALL_BOOKS.filter(b => b.yr === y && b.status === "Finished");
+  /* The picks that still match a finished book of the year (on the shelf, for a shelf's picks). A pick can stop matching
+   when a title or author is changed in the sheet, or a Record ID is added. Those don't count toward the limit, since
+   there's no book left to untick; they're kept behind the others while there's room, in case the book comes back. */
+  function livePicks(y, shelf) {
+    const sh = shelf ? getShelves(y).find(x => x.id === shelf) : null,
+      have = new Set(
+        finishedIn(y)
+          .filter(b => !sh || inShelf(b, sh))
+          .map(bookKey)
+      );
+    return pickedKeys(y, shelf).filter(k => have.has(k));
+  }
+  function setPick(y, shelf, key, on) {
+    const live = livePicks(y, shelf),
+      gone = pickedKeys(y, shelf).filter(k => !live.includes(k) && k !== key),
+      next = live.filter(k => k !== key);
+    if (on) next.push(key);
+    store.set(picksKey(y, shelf), JSON.stringify([...next.slice(0, PICK_MAX), ...gone].slice(0, PICK_MAX)));
+  }
+  /* Saved threads or series that aren't on the books a set is about: away, on other books of the year (the page's filter
+   or the manga and comics box leaves them out), and gone, on none of its books any more (a tag respelled in the sheet,
+   say). Those away count toward the limit; those gone don't. Both are kept when the reader changes the others. */
+  function picksElsewhere(saved, keyOf, here, inYear) {
+    const other = saved.filter(x => !here.has(keyOf(x)));
+    return {
+      away: other.filter(x => inYear.has(keyOf(x))),
+      gone: other.filter(x => !inYear.has(keyOf(x)))
+    };
+  }
+  const awayNote = (away, what) =>
+    away.length
+      ? ` ${away.length} more you picked ${away.length === 1 ? `is a ${what}` : `are ${what === "series" ? what : what + "s"}`} these books don't have.`
+      : "";
   /* Genre shelves: a card for one or more Genre, Sub-genre, or Form values, chosen by the reader. Stored per year, as
    {id, name, values: [{f, v}]}, where f is "genre", "sub", or "form" (shelves saved before 1.2.0 have no "form"). */
   const shelfKey = y => KEYS.shelvesPrefix + y;
@@ -10600,7 +10642,7 @@ th .thsort {
   }
   function pickToggle(b) {
     if (b.status !== "Finished" || b.yr == null) return "";
-    const keys = pickedKeys(b.yr),
+    const keys = livePicks(b.yr),
       on = keys.includes(bookKey(b)),
       full = !on && keys.length >= PICK_MAX;
     return `<div class="fix"><h3>My Year in Books</h3><label class="check"><input type="checkbox" data-feat${on ? " checked" : ""}${full ? " disabled" : ""}> Include in my top picks for ${b.yr}</label>
@@ -11057,6 +11099,9 @@ th .thsort {
       threads: true,
       threadFacts: F,
       threadList: threads,
+      mine,
+      names: threads.map(th => th.label),
+      places: p => on(p).flatMap(th => th.places),
       books: p => on(p).flatMap(th => th.places.flatMap(x => (x.stack ? x.stack : [x]))),
       draw(ctx, th, imgs, p) {
         const top = mybHeader(
@@ -11211,6 +11256,8 @@ th .thsort {
       pages,
       seriesFacts: F,
       seriesRows: rows,
+      mine,
+      places: p => on(p).map(r => r.st),
       books: p => on(p).flatMap(r => r.bs),
       draw(ctx, th, imgs, p) {
         const top = mybHeader(
@@ -11280,12 +11327,13 @@ th .thsort {
           W.when,
           ...m.map(x => x[2]),
           fk1.length
-            ? `Covers: the first ${plural(covers.length, "book")} you picked.`
+            ? `Covers: the first ${plural(covers.flatMap(x => x.stack || [x]).length, "book")} you picked.`
             : rt1.length
               ? `Covers: ${plural(covers.length, "book")} from the top reads image, spread through the year.`
               : `Covers: ${plural(covers.length, "book")} spread through the year.`
         ],
         books: () => covers.flatMap(x => (x.stack ? x.stack : [x])),
+        places: () => covers,
         draw(ctx, th, imgs) {
           let t = mybHeader(ctx, th, `MY YEAR IN BOOKS${tag}`);
           ctx.fillStyle = th.ink;
@@ -11394,6 +11442,7 @@ th .thsort {
         pickShelf: "",
         pickBooks: fin,
         books: sp.books,
+        places: sp.on,
         draw(ctx, th, imgs, p) {
           const bs = sp.on(p);
           const t = mybHeader(
@@ -11449,6 +11498,7 @@ th .thsort {
       cards.push({
         id: "g-" + sh.id,
         name: nm,
+        names: [heading],
         shelf: sh,
         ok: bs.length > 0,
         why: `No finished books in ${y} match this shelf.`,
@@ -11458,6 +11508,7 @@ th .thsort {
         pickShelf: sh.id,
         pickBooks: bs,
         books: sp.books,
+        places: sp.on,
         draw(ctx, th, imgs, p) {
           const b2 = sp.on(p),
             t = mybHeader(ctx, th, kicker, p ? `${heading}, continued` : heading, sub);
@@ -11814,6 +11865,7 @@ th .thsort {
           "A book without a cover image shows a title card."
         ].filter(Boolean),
         books: sp.books,
+        places: sp.on,
         draw(ctx, th, imgs, p) {
           const bs = sp.on(p),
             a = sp.from(p),
@@ -12424,6 +12476,7 @@ th .thsort {
           "A book without a cover image shows a title card."
         ].filter(Boolean),
         books: p => onPage(p).flatMap(x => (x.stack ? x.stack : [x])), // all of a stack's covers: see stackShown
+        places: onPage,
         draw(ctx, th, imgs, p) {
           const bs = onPage(p),
             before = count(items.slice(0, p * per)),
@@ -12875,7 +12928,9 @@ th .thsort {
         emptyWhy: () =>
           all.some(x => x.optIn && x.can && !opts()[x.key])
             ? `This ${P.unit} has only one section to show on its own. Switch on one below to make the image.`
-            : `This ${P.unit} has only one section to show, because My ${P.unit} in numbers already charts formats.`,
+            : numbersChart === "format"
+              ? `This ${P.unit} has only one section to show, because My ${P.unit} in numbers already charts formats.`
+              : `This ${P.unit} has only one section to show, and the image needs two.`,
         options: all.filter(x => x.optIn && x.can).map(x => ({ key: x.key, label: x.optIn })),
         optionsHelp:
           "Off unless you switch them on. Either one takes the place of one of the other sections. Saved with this set's other choices.",
@@ -13102,11 +13157,14 @@ th .thsort {
             b.speed && b.speed !== 1 && !setState()?.cardOpts?.[id]?.hideSpeed
               ? `${lenText(b.listenHrs)} at ${fmtSpeed(b.speed)}×`
               : "",
-          basis: `Longest audiobook: the longest Audio length among ${plural(heard.length, "audiobook")}, whatever speed it was heard at. ${
-            setState()?.cardOpts?.[id]?.hideSpeed
-              ? "Listening speed is hidden, as you chose."
-              : "When it was heard at another speed, the listening time (Audio length divided by Listening speed) is shown under it."
-          }`
+          // read when it's shown, so it follows the box that hides the speed
+          get basis() {
+            return `Longest audiobook: the longest Audio length among ${plural(heard.length, "audiobook")}, whatever speed it was heard at. ${
+              setState()?.cardOpts?.[id]?.hideSpeed
+                ? "Listening speed is hidden, as you chose."
+                : "When it was heard at another speed, the listening time (Audio length divided by Listening speed) is shown under it."
+            }`;
+          }
         },
         {
           key: "oldest",
@@ -13240,6 +13298,7 @@ th .thsort {
         },
         books: () =>
           slots().flatMap(x => (x.stacks ? x.stacks.flatMap(st => st.stack) : x.noCover ? [] : [x.b])),
+        places: () => slots().flatMap(x => x.stacks || (x.noCover ? [] : [x.b])),
         draw(ctx, th, imgs) {
           const top0 = mybHeader(
               ctx,
@@ -13374,7 +13433,7 @@ th .thsort {
       };
     }
   }
-  /* Notes (optional): the reader's own words, typed in the panel, kept for the session only */
+  /* Notes (optional): the reader's own words, typed in the panel, kept in this browser (see SET_NOTES) */
   function notesCard(P) {
     const id = P.pfx + "notes";
     {
@@ -13395,7 +13454,7 @@ th .thsort {
         },
         basis: [
           "Your own words, typed in the box under the list of images. Nothing is worked out from your sheet.",
-          `Kept only while this page is open, for ${P.name} alone: it isn't saved in your browser or your sheet, and it isn't carried into another ${P.unit}.`,
+          `Kept in this browser until you clear the box, for ${P.name} alone: it isn't saved in your sheet or sent anywhere, and it isn't carried into another ${P.unit}.`,
           "Set as large as fits. A long note continues onto more images rather than being cut off."
         ],
         books: () => [],
@@ -13498,6 +13557,15 @@ th .thsort {
     await Promise.all(bs.map(async b => m.set(b.id, await exportImage(b))));
     return m;
   }
+  /* The books whose covers are drawn on a set image, for what the status line says about covers: of a stack, only the
+   ones that show (see stackShown). books() gives every book in a stack, since any of them may have the cover. */
+  const drawnOn = (o, imgs) => [
+    ...new Set(
+      o.c.places
+        ? o.c.places(o.p).flatMap(x => (x.stack ? stackShown(x, b => imgs.get(b.id)) : [x]))
+        : o.c.books(o.p)
+    )
+  ];
   function drawMybImage(ctx, o, th, imgs, idx, total, footer = shareFooter()) {
     o.c.draw(ctx, th, imgs, o.p);
     mybFooter(ctx, th, footer, idx, total);
@@ -13530,8 +13598,9 @@ th .thsort {
     const imgs = await coverImages(bs);
     if (token !== drawShare.token) return;
     drawMybImage(sizeCanvas(cv, MYB_W, MYB_H), o, th, imgs, MYB.cur + 1, outs.length);
-    const sw = bs.filter(b => imgs.get(b.id) && swappedCover(b)).length;
-    const miss = bs.filter(b => !imgs.get(b.id)).length;
+    const drawn = drawnOn(o, imgs),
+      sw = drawn.filter(b => imgs.get(b.id) && swappedCover(b)).length,
+      miss = drawn.filter(b => !imgs.get(b.id)).length;
     const leftOut = SHARE.comics && !$("#s-comics").checked ? SHARE.comics : null;
     status.textContent =
       (leftOut
@@ -13541,10 +13610,10 @@ th .thsort {
         ? "The filter isn't named on the images, because it may name a person; they say “Selected books.” "
         : "") +
       (sw ? swapNote(sw) + " " : "") +
-      (bs.length
+      (drawn.length
         ? miss
           ? `${plural(miss, "book")} in this image ${miss === 1 ? "shows a title card" : "show title cards"}.`
-          : `All ${plural(bs.length, "cover")} in this image embedded.`
+          : `All ${plural(drawn.length, "cover")} in this image embedded.`
         : "");
     canvasBlob()
       .then(b => {
@@ -13628,9 +13697,15 @@ th .thsort {
   function renderCardOptions() {
     const box = $("#w-copts"),
       cs = Object.values(MYB.cards).filter(x => x.options && x.options.length && x.ok && !MYB.off.has(x.id));
-    const key = cs
-      .map(c => `${c.id}|${c.options.map(o => o.key + (o.choices ? o.choices.length : "")).join()}`)
-      .join(";");
+    // rebuilt when what's offered changes: another year or month, or other books in a menu. What's chosen is set below,
+    // every time, so a box kept from another set never shows that set's choices
+    const key = JSON.stringify([
+      periodId(MYB.p),
+      cs.map(c => [
+        c.id,
+        c.options.map(o => [o.key, o.choices ? o.choices.map(ch => [ch.value, ch.label]) : 0])
+      ])
+    ]);
     if (box.dataset.key !== key) {
       box.dataset.key = key;
       box.innerHTML = cs
@@ -13640,12 +13715,9 @@ th .thsort {
               .map(o =>
                 o.choices
                   ? `<label class="w-copts-sel">${esc(o.label)} <select class="handle-in" data-opt="${esc(o.key)}">${o.choices
-                      .map(
-                        ch =>
-                          `<option value="${esc(ch.value)}"${(MYB.cardOpts[c.id]?.[o.key] || "") === ch.value ? " selected" : ""}>${esc(ch.label)}</option>`
-                      )
+                      .map(ch => `<option value="${esc(ch.value)}">${esc(ch.label)}</option>`)
                       .join("")}</select></label>`
-                  : `<label class="check"><input type="checkbox" data-opt="${esc(o.key)}"${MYB.cardOpts[c.id]?.[o.key] ? " checked" : ""}> ${esc(o.label)}</label>`
+                  : `<label class="check"><input type="checkbox" data-opt="${esc(o.key)}"> ${esc(o.label)}</label>`
               )
               .join("")}<p class="howto" data-why></p></div>`
         )
@@ -13654,14 +13726,15 @@ th .thsort {
         box.querySelectorAll(`[data-card="${c.id}"] [data-opt]`).forEach(
           el =>
             (el.onchange = () => {
-              const o = (MYB.cardOpts[c.id] = { ...(MYB.cardOpts[c.id] || {}) }),
+              const now = MYB.cards[c.id], // the image as it is now, not when this box was built
+                o = (MYB.cardOpts[c.id] = { ...(MYB.cardOpts[c.id] || {}) }),
                 v = el.type === "checkbox" ? el.checked : el.value;
               if (v) o[el.dataset.opt] = v;
               else delete o[el.dataset.opt];
               if (!Object.keys(o).length) delete MYB.cardOpts[c.id];
-              const was = c.empty?.();
+              const was = now.empty?.();
               saveMyb();
-              if (was && !c.empty?.())
+              if (was && !now.empty?.())
                 MYB.cur = Math.max(
                   0,
                   mybOutputs().findIndex(x => x.c.id === c.id)
@@ -13672,6 +13745,14 @@ th .thsort {
       );
     }
     cs.forEach(c => {
+      box.querySelectorAll(`[data-card="${c.id}"] [data-opt]`).forEach(el => {
+        const v = MYB.cardOpts[c.id]?.[el.dataset.opt];
+        if (el.type === "checkbox") el.checked = !!v;
+        else {
+          el.value = v || "";
+          if (el.selectedIndex < 0) el.value = ""; // a pick that isn't among these books
+        }
+      });
       const why = box.querySelector(`[data-card="${c.id}"] [data-why]`);
       if (!why) return;
       const t = c.empty?.() ? c.emptyWhy() : c.optionsHelp || "";
@@ -13768,11 +13849,7 @@ th .thsort {
       pl.querySelectorAll("input").forEach(
         cb =>
           (cb.onchange = () => {
-            const sh = o.c.pickShelf,
-              key = picksKey(MYB.y, sh);
-            let k = pickedKeys(MYB.y, sh).filter(x => x !== cb.value);
-            if (cb.checked) k.push(cb.value);
-            store.set(key, JSON.stringify(k.slice(0, PICK_MAX)));
+            setPick(MYB.y, o.c.pickShelf, cb.value, cb.checked);
             const cur = MYB.cur;
             mybInit();
             MYB.cur = cur;
@@ -13793,7 +13870,7 @@ th .thsort {
   }
   /* Picking books for "My picks" without opening each one: every finished book, highest rated first. */
   function pickerHTML(c) {
-    const keys = pickedKeys(MYB.y, c.pickShelf),
+    const keys = livePicks(MYB.y, c.pickShelf),
       full = keys.length >= PICK_MAX;
     const list = [...c.pickBooks].sort(
       (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || a.short.localeCompare(b.short)
@@ -13822,9 +13899,23 @@ th .thsort {
     }
     const y = MYB.y,
       F = c.threadFacts,
-      mine = threadPicks(y).length > 0,
+      mine = c.mine, // the threads shown are the reader's, not suggestions
       shown = c.ok ? c.threadList : [], // when the image can't be made, nothing is ticked until the reader picks
-      key = JSON.stringify([y, mine, shown.map(t => [t.t, t.name, t.books]), THREADS_UI, stackOpts()]);
+      { away, gone } = picksElsewhere(
+        threadPicks(y),
+        x => x.t,
+        new Set(F.tags.map(x => x.t)),
+        new Set(finishedIn(y).flatMap(b => b.tags))
+      ),
+      key = JSON.stringify([
+        LOAD_GEN,
+        MYB.pop,
+        y,
+        mine,
+        shown.map(t => [t.t, t.name, t.books]),
+        away,
+        THREADS_UI
+      ]);
     if (box.dataset.key === key) return;
     // what had focus, and where the lists were scrolled, to put back after the box is rebuilt
     const act = document.activeElement,
@@ -13832,7 +13923,7 @@ th .thsort {
       scrolls = [...box.querySelectorAll(".w-pick-list")].map(l => [l.dataset.list, l.scrollTop]);
     box.dataset.key = key;
     const names = new Set(shown.map(t => t.t)),
-      full = names.size >= THREAD_MAX,
+      full = names.size + away.length >= THREAD_MAX,
       // the threads shown first, in their order, then the rest
       tags = [
         ...shown.map(t => t.f),
@@ -13841,11 +13932,11 @@ th .thsort {
       rule = `${plural(F.min, "book")} from three titles or series`;
     let h = `<p class="legend-like">Threads of the year</p><p class="h3sub">${
       mine
-        ? `Your threads: ${names.size} of up to ${THREAD_MAX}. More than three are shared between two images.`
+        ? `Your threads: ${names.size + away.length} of up to ${THREAD_MAX}. More than three are shared between two images.`
         : names.size
           ? `Suggested from your tags. Tick tags to choose your own threads, up to ${THREAD_MAX}; more than three go on a second image.`
           : `${F.sug.length ? `Only one tag, ${esc(F.sug[0].t)}, is suggested this year, and the image needs two.` : "No tag is suggested this year."} Tick tags to choose your own threads, up to ${THREAD_MAX}.`
-    }</p><div class="w-pick-list" data-list="tags">${
+    }${awayNote(away, "tag")}</p><div class="w-pick-list" data-list="tags">${
       tags.length
         ? tags
             .map(
@@ -13890,13 +13981,17 @@ th .thsort {
       }
     }
     // the threads as the reader's picks: what's picked, or the suggestions, so any change makes them picks
-    const base = () => (mine ? threadPicks(y) : shown.map(t => ({ t: t.t, name: "", books: [] })));
-    const save = a => {
-      setThreadPicks(y, a);
+    const base = () =>
+      mine ? threadPicks(y).filter(x => names.has(x.t)) : shown.map(t => ({ t: t.t, name: "", books: [] }));
+    const redo = () => {
       const curI = MYB.cur;
       mybInit();
       MYB.cur = curI;
       drawMyb();
+    };
+    const save = a => {
+      setThreadPicks(y, a.length ? [...a, ...away, ...gone] : away);
+      redo();
     };
     box.querySelectorAll("input[data-tag]").forEach(
       cb =>
@@ -13910,7 +14005,11 @@ th .thsort {
       THREADS_UI.all = e.target.checked;
       renderThreadsBox(cur);
     };
-    $("#w-th-reset")?.addEventListener("click", () => save([]));
+    // the suggestions again: every pick for the year is forgotten, those away too
+    $("#w-th-reset")?.addEventListener("click", () => {
+      setThreadPicks(y, []);
+      redo();
+    });
     box.querySelectorAll("details.w-th-ed").forEach(d =>
       d.addEventListener("toggle", () => {
         if (d.open) THREADS_UI.open = d.dataset.t;
@@ -13918,17 +14017,22 @@ th .thsort {
       })
     );
     box.querySelectorAll("input[data-name]").forEach(inp => {
-      let timer;
+      let timer,
+        typing = false;
       const apply = () => {
         clearTimeout(timer);
         const a = base(),
           x = a.find(t => t.t === inp.dataset.name);
-        if (!x || (x.name || "") === inp.value) return;
+        if (!x || (x.name || "") === inp.value) return typing && drawMyb(); // typed and put back: the buttons come on again
         x.name = inp.value;
         save(a);
       };
       inp.oninput = () => {
         clearTimeout(timer);
+        typing = true;
+        SHARE_BLOB = null; // the image on screen has the old name until the redraw, as for a heading
+        MYB_SHARE_FILES = null;
+        setShareBusy(true);
         timer = setTimeout(apply, 350);
       };
       inp.onchange = apply;
@@ -13962,25 +14066,35 @@ th .thsort {
     }
     const y = MYB.y,
       F = c.seriesFacts,
-      mine = seriesPicks(y).length > 0,
+      mine = c.mine,
       shown = c.seriesRows.map(r => r.k),
-      key = JSON.stringify([y, mine, shown, SERIES_UI]);
+      { away, gone } = picksElsewhere(
+        seriesPicks(y),
+        k => k,
+        new Set(F.all.map(x => x.k)),
+        new Set(
+          finishedIn(y)
+            .filter(b => b.series)
+            .map(b => seriesKey(b.series))
+        )
+      ),
+      key = JSON.stringify([LOAD_GEN, MYB.pop, y, mine, shown, away, SERIES_UI]);
     if (box.dataset.key === key) return;
     const scroll = box.querySelector(".w-pick-list")?.scrollTop || 0,
       act = document.activeElement,
       focus = box.contains(act) ? act.dataset.focus : null;
     box.dataset.key = key;
     const on = new Set(shown),
-      full = on.size >= SERIES_MAX,
+      full = on.size + away.length >= SERIES_MAX,
       list = [
         ...shown.map(k => F.all.find(x => x.k === k)),
         ...F.all.filter(x => !on.has(x.k) && (SERIES_UI.all || x.bs.length >= 2))
       ];
     box.innerHTML = `<p class="legend-like">A year in series</p><p class="h3sub">${
       mine
-        ? `Your series: ${on.size} of up to ${SERIES_MAX}. More than four are shared between two images.`
+        ? `Your series: ${on.size + away.length} of up to ${SERIES_MAX}. More than four are shared between two images.`
         : `Suggested: the series you read the most books of. Tick series to choose your own, up to ${SERIES_MAX}; more than four go on a second image.`
-    }</p><div class="w-pick-list">${
+    }${awayNote(away, "series")}</p><div class="w-pick-list">${
       list.length
         ? list
             .map(
@@ -13996,17 +14110,20 @@ th .thsort {
     }`;
     box.querySelector(".w-pick-list").scrollTop = scroll;
     if (focus) [...box.querySelectorAll("[data-focus]")].find(e => e.dataset.focus === focus)?.focus();
-    const save = a => {
-      setSeriesPicks(y, a);
+    const redo = () => {
       const curI = MYB.cur;
       mybInit();
       MYB.cur = curI;
       drawMyb();
     };
+    const save = a => {
+      setSeriesPicks(y, a.length ? [...a, ...away, ...gone] : away);
+      redo();
+    };
     box.querySelectorAll("input[data-series]").forEach(
       cb =>
         (cb.onchange = () => {
-          const a = (mine ? seriesPicks(y) : shown).filter(k => k !== cb.dataset.series);
+          const a = shown.filter(k => k !== cb.dataset.series);
           if (cb.checked) a.push(cb.dataset.series);
           save(a);
         })
@@ -14015,7 +14132,10 @@ th .thsort {
       SERIES_UI.all = e.target.checked;
       renderSeriesBox(cur);
     };
-    $("#w-se-reset")?.addEventListener("click", () => save([]));
+    $("#w-se-reset")?.addEventListener("click", () => {
+      setSeriesPicks(y, []);
+      redo();
+    });
   }
   /* Genre shelves: list, add, edit, remove. A shelf is any mix of Genre and Sub-genre values, and Form values too
    when the year has manga or comics (or the shelf being edited already uses a Form). Form values are listed in a
@@ -14143,7 +14263,8 @@ th .thsort {
   // what a snapshot would make, as text: two snapshots that read the same make the same images
   const snapKey = sn =>
     JSON.stringify([
-      sn.outs.map(o => [o.c.id, o.p, inSnapshot(sn, () => (o.c.books(o.p) || []).map(b => b.id))]),
+      // names: the reader's names for threads and shelves, which are drawn but aren't in heads
+      sn.outs.map(o => [o.c.id, o.p, o.c.names, inSnapshot(sn, () => (o.c.books(o.p) || []).map(b => b.id))]),
       sn.th.bg,
       sn.scale,
       sn.footer,
