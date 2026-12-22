@@ -2182,6 +2182,116 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
   check("opened again, all three are off again", show(await personal(p)) === show(["c-p-source", "c-p-found", "c-p-rec"]) && !/Josh/.test(await cardTexts()), show(await personal(p)));
   await ctxPD.close();
 
+  console.log("\nReading the sheet: words with numbers and dates, books with no month, and other encodings");
+  {
+    const read = async (text, name = "log.csv") => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, r => r.abort());
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name, mimeType: "text/csv", buffer: Buffer.isBuffer(text) ? text : Buffer.from(text) });
+      await pg.waitForTimeout(600);
+      return pg;
+    };
+    const report = async pg => {
+      await pg.evaluate(() => [...document.querySelectorAll(".report button")].find(b => b.textContent === "Show which")?.click());
+      await pg.waitForTimeout(150);
+      return pg.evaluate(() => (document.querySelector(".report")?.textContent || "").replace(/\s+/g, " "));
+    };
+    const bookSays = async (pg, title) => {
+      await pg.evaluate(t => [...document.querySelectorAll("button.book")].find(b => b.getAttribute("aria-label").startsWith(t + " by ")).click(), title);
+      await pg.waitForTimeout(120);
+      const s = await pg.$eval("#bookm-body", e => e.textContent.replace(/\s+/g, " "));
+      await pg.keyboard.press("Escape"); await pg.waitForTimeout(150);
+      return s;
+    };
+    const rowsOf = pg => pg.$$eval(".mrow", rs => rs.map(r => `${r.querySelector(".mlabel b").textContent}: ${[...r.querySelectorAll(".book")].map(b => b.getAttribute("aria-label").split(" by ")[0]).join(", ")}`));
+
+    // dates in words
+    const D = (t, d) => [t, "Hale, Ann", "Finished", d, 4];
+    let r = await read(csv([["Title", "Author", "Status", "End date", "Rating"], D("A", "5 March 2026"), D("B", "Mar 5th, 2026"), D("C", "Thursday, March 5, 2026"), D("D", "5-Mar-26"), D("E", "2026 March 5"), D("F", "March 2026"), D("G", "3/14/2026 0:00"), D("H", "30 February 2026"), D("I", "Spring 2026"), D("J", "Week 12"), D("K", "Mar-26"), D("L", "maybe 2026")]));
+    let rows = await rowsOf(r), rep = await report(r);
+    check("dates with the month in words count in that month, a month alone included", show(rows) === show(["Mar: A, B, C, D, E, F, G"]), show(rows));
+    check("“30 February” is reported, not moved to March", /H \(End date “30 February 2026” isn't a real date\)/.test(rep), rep);
+    check("“Spring 2026”, “Week 12”, “Mar-26”, and “maybe 2026” are reported, not guessed", ["I", "J", "K", "L"].every(x => new RegExp(`${x} \\(End date “[^”]+” isn't a date the page can read\\)`).test(rep)), rep);
+    const monthOnly = await bookSays(r, "F"), dayToo = await bookSays(r, "B");
+    check("a month in words has no day made up for it", !/2026/.test(monthOnly.replace(/My Year in Books.*/, "")) && /2026/.test(dayToo.replace(/My Year in Books.*/, "")), monthOnly);
+    await r.context().close();
+
+    // numbers with words
+    const HN = ["Title", "Author", "Status", "End date", "Rating", "Format", "Page count", "Word count", "Audio length", "Listening speed", "Publication year"];
+    const N = (t, o) => { const b = { Title: t, Author: "Hale, Ann", Status: "Finished", "End date": "2026-03-05", ...o }; return HN.map(h => b[h] ?? ""); };
+    r = await read(csv([HN,
+      N("Min", { "Audio length": "45 min", Format: "Audiobook", Rating: "4½" }), N("Hm", { "Audio length": "10h 30m", Format: "Audiobook", Rating: "★★★★½" }), N("Hrs", { "Audio length": "2 hrs 45 min", Format: "Audiobook", Rating: "3/5", "Listening speed": "150%" }), N("Colon", { "Audio length": "1:30:00 AM", Format: "Audiobook", Rating: "★★★☆☆", "Listening speed": "1.5x" }),
+      N("Pages", { "Page count": "352 pages", "Word count": "85k", Format: "Print", "Publication year": "700 BCE", Rating: "n/a" }), N("Space", { "Page count": "1 234", Format: "Print", "Publication year": "03/05/2019", Rating: "-" }), N("Circa", { "Page count": "~300", Format: "Print", "Publication year": "c. 1850", Rating: "4 stars" }),
+      N("Range", { "Page count": "300-350", Format: "Print", "Publication year": "19th century", Rating: "four" }), N("Long", { "Audio length": "about a day", "Listening speed": "15", Format: "Audiobook", "Publication year": "1850.5", Rating: "8/10" })]));
+    const saw = {};
+    for (const x of ["Min", "Hm", "Hrs", "Colon", "Pages", "Space", "Circa", "Range", "Long"]) saw[x] = await bookSays(r, x);
+    check("audio lengths in words are read whole: 45 min, 10h 30m, 2 hrs 45 min, and a time of day", /0\.8 hours/.test(saw.Min) && /10\.5 hours/.test(saw.Hm) && /2\.8 hours/.test(saw.Hrs) && /1\.5 hours/.test(saw.Colon), show(saw));
+    check("ratings as 4½, ★★★★½, 3/5, ★★★☆☆, and 4 stars are read", /4\.5\/5/.test(saw.Min) && /4\.5\/5/.test(saw.Hm) && /\b3\/5/.test(saw.Hrs) && /\b3\/5/.test(saw.Colon) && /\b4\/5/.test(saw.Circa), show(saw));
+    check("“352 pages”, “85k” words, “1 234”, and “~300” are read", /352 pages · 85,000 words/.test(saw.Pages) && /1,234 pages/.test(saw.Space) && /300 pages/.test(saw.Circa), show(saw));
+    check("“700 BCE”, a date, and “c. 1850” give the publication year", /published 700 BCE/.test(saw.Pages) && /published 2019/.test(saw.Space) && /published 1850/.test(saw.Circa), show(saw));
+    check("what isn't clear is left blank: 300-350 pages, “four”, 8/10, 19th century, and a speed of 15", !/\d pages|published|\d\/5/.test(saw.Range) && !/\d hours|published|\d\/5/.test(saw.Long), saw.Range + saw.Long);
+    rep = await report(r);
+    check("and reported, with the column and what it says", ["2 books have a Rating the page can't use", "Range (“four”)", "Long (“8/10”)", "2 books have a length, speed, or percent the page can't read", "Range (Page count “300-350”)", "Listening speed “15”", "Audio length “about a day”", "Range (“19th century”)", "Long (“1850.5”)"].every(x => rep.includes(x)), rep);
+    check("“n/a” and a dash are blank, and aren't reported", !/Pages \(|Space \(/.test(rep), rep);
+    await r.context().close();
+
+    // LibreOffice writes a length as a time of day: 15:00, 0:45, 12:30, and 30:30 from the template
+    r = await read(csv([HN, ...[["Fifteen", "03:00:00 PM"], ["Quarters", "12:45:00 AM"], ["Noon", "12:30:00 PM"], ["Thirty", "30:30:00"]].map(([x, l]) => N(x, { "Audio length": l, Format: "Audiobook" }))]));
+    const lo = []; for (const x of ["Fifteen", "Quarters", "Noon", "Thirty"]) lo.push((await bookSays(r, x)).match(/([\d.]+) hours/)?.[1]);
+    check("audio lengths written as a time of day, as LibreOffice does, keep their hours", show(lo) === show(["15", "0.8", "12.5", "30.5"]), show(lo));
+    await r.context().close();
+
+    // a matrix with the reader's own names
+    const own = (cells, sep) => [["Title", "Author", "Status", "End date", "Plot", "Prose", "Heart", "Matrix Average", "Rating"], ...cells].map(x => x.join(sep)).join("\n");
+    const hasMatrix = pg => pg.$$eval("#main h2", hs => hs.some(h => h.textContent === "The matrix, month by month"));
+    r = await read(own([["A", "X", "Finished", "2026-03-01", "4,5", "4", "3,5", "4", "4,5"], ["B", "X", "Finished", "2026-03-02", "4", "4", "3", "3,67", "4"]], ";"));
+    check("a renamed matrix with decimal commas is on the page", await hasMatrix(r), "");
+    await r.context().close();
+    r = await read(own([["A", "X", "Finished", "2026-03-01", "4.5", "4", "3.5", "4", "4.5"], ["B", "X", "Finished", "2026-03-02", "4", "4", "n/a", "#DIV/0!", "4"], ["C", "X", "Finished", "2026-03-03", ".5", "good", "3", "", ".5"]], ","));
+    rep = await report(r);
+    check("and one with a stray word, which is reported; “n/a” isn't", (await hasMatrix(r)) && rep.includes("1 book has a matrix score the page can't use") && rep.includes("C (Prose “good”)"), rep);
+    const rowB = await r.$$eval(".tbl-wrap tbody tr", ts => ts.map(t => [...t.children].map(c => c.textContent)).find(c => c[0] === "B"));
+    check("a rating and a score of “.5” are 0.5, not 5", !/“\.5”/.test(rep) && /\b0\.5\/5/.test(await bookSays(r, "C")), rep);
+    check("a formula's error in Matrix Average isn't an average of 0", !!rowB && !rowB.includes("0"), show(rowB));
+    await r.context().close();
+    r = await read(["Title,Author,Status,End date,My notes,Plot,Matrix Average,Rating", "A,X,Finished,2026-03-01,loved it,4,4,4", "B,X,Finished,2026-03-02,fine,3,3,3"].join("\n"));
+    const heads = await r.$$eval(".tbl-wrap th", ts => ts.map(t => t.dataset.k));
+    check("a column of words beside the matrix isn't taken for a score", heads.includes("plot") && !heads.includes("my notes"), show(heads));
+    await r.context().close();
+
+    // a year and no month
+    r = await read(csv([["Title", "Author", "Status", "Year read", "Month read", "Rating"], ["Dated", "A", "Finished", 2025, "March", 4], ["Old One", "B", "Finished", 2025, "", 5], ["Old Two", "B", "", 2025, "", ""]]));
+    rows = await rowsOf(r);
+    const line = await r.$eval("#main .insight", e => e.textContent);
+    check("a row with only a Title and Year read counts as finished, Status blank", (await tiles(r))[0].v === "3", show((await tiles(r))[0]));
+    check("books with no month have a row of their own, last, which isn't a button", show(rows) === show(["Mar: Dated", "No month: Old One, Old Two"]) && (await r.$$eval(".mrow", rs => rs.map(x => x.querySelector(".mlabel").tagName).join())) === "BUTTON,DIV", show(rows));
+    check("the monthly average leaves them out, and the line says so", /^An average of 1 book a month across 1 month\./.test(line) && /2 books have no month recorded and aren't in this chart\.$/.test(line), line);
+    await r.evaluate(() => document.querySelectorAll(".mrow .book")[0].click()); await r.waitForTimeout(200);
+    await r.keyboard.press("ArrowDown"); await r.waitForTimeout(200);
+    check("the arrow keys reach that row", /Old One/.test(await r.$eval("#bookm-h", e => e.textContent)), "");
+    await r.context().close();
+    r = await read(csv([["Title", "Author", "Year read"], ["Only One", "A", 2024]]));
+    const lone1 = await r.$eval("#main .insight", e => e.textContent);
+    check("the same with no Status column; and with no months at all, no average is given", (await tiles(r))[0].v === "1" && lone1 === "1 book has no month recorded and isn't in this chart.", lone1);
+    await r.context().close();
+
+    // encodings
+    const accents = 'Title,Author,Status,End date,Rating\nLes Misérables,"Brontë, Emily",Finished,2026-03-01,4';
+    const label = pg => pg.$eval("button.book", b => b.getAttribute("aria-label"));
+    r = await read(Buffer.from(accents, "latin1"), "plain.csv");
+    rep = await report(r);
+    check("a Windows CSV keeps its accents, and Check your sheet says how it was read", (await label(r)).startsWith("Les Misérables by Emily Brontë") && /1 file isn't saved as UTF-8/.test(rep) && rep.includes("plain.csv"), (await label(r)) + rep);
+    await r.context().close();
+    r = await read(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Title\tAuthor\tStatus\tEnd date\tRating\r\nLes Misérables\tBrontë, Emily\tFinished\t2026-03-01\t4', "utf16le")]), "unicode.txt");
+    check("so does Excel's Unicode Text, with nothing to report", (await label(r)).startsWith("Les Misérables by Emily Brontë") && !(await report(r)), await label(r));
+    await r.context().close();
+    r = await read(accents);
+    check("a UTF-8 file is read as before", (await label(r)).startsWith("Les Misérables by Emily Brontë") && !(await report(r)), await label(r));
+    await r.context().close();
+  }
+
   console.log("\nImage dialogs: each set's own choices, saved picks, and what the notes say");
   {
     const HI = ["Title", "Author", "Status", "End date", "Genre", "Rating", "Format", "Page count", "Tags", "Series", "Series #", "Form", "Record ID", "Author gender", "Bipoc author?", "Publication year", "Audio length", "Listening speed"];

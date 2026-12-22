@@ -165,14 +165,15 @@ A few columns worth knowing about:
 
 - **Author:** "Last, First" or "First Last" both work. Separate co-authors with a semicolon.
 - **Status:** Finished, Reading, DNF, or Paused. A few plain wordings that mean the same also work, such as Read, Currently reading, Did not finish, and On hold. The page reports any other status and doesn't count that book.
-- **Dates:** 2026-03-05 is best, because it can't be misread. Dates like 05/03/2026 work too: the page reads them as month/day or day/month by looking for dates in your sheet that can be read only one way, such as 13/03/2026, and **Check your sheet** says when it couldn't tell. A date that doesn't exist, such as 2026-02-30, is reported and treated as blank. An End date of just a year and month (2026-03) counts in that month.
-- **Rating and matrix scores:** any number from 0.5 to 5, in whatever steps you like (3.75 is fine). Anything outside that is left out, and the page reports it. A decimal comma (4,5) works too.
-- **Publication year:** the year the book was first published. Write a year before 1 as a negative number, such as -700 for 700 BCE.
-- **Audio length:** hours:minutes, such as `10:30`. **Listening speed:** a decimal such as `1.5`; blank means 1×. The page reports both total audio length and actual listening time.
+- **Dates:** 2026-03-05 is best, because it can't be misread. Dates like 05/03/2026 work too: the page reads them as month/day or day/month by looking for dates in your sheet that can be read only one way, such as 13/03/2026, and **Check your sheet** says when it couldn't tell. A date that doesn't exist, such as 2026-02-30, is reported and treated as blank. A month in words works as well (5 March 2026, or Mar 5, 2026). An End date of just a year and month (2026-03, or March 2026) counts in that month. Anything looser, such as "Spring 2026," is reported, not guessed.
+- **Rating and matrix scores:** any number from 0.5 to 5, in whatever steps you like (3.75 is fine). Anything outside that is left out, and the page reports it. A decimal comma (4,5) works too, and so do 4½, 4/5, and ★★★★½.
+- **Publication year:** the year the book was first published. Write a year before 1 as a negative number, such as -700. "700 BCE" works too.
+- **Audio length:** hours:minutes, such as `10:30`. The page also reads 10h 30m and 45 min. **Listening speed:** a decimal such as `1.5`; blank means 1×. The page reports both total audio length and actual listening time.
 - **Form:** how the book is told: Prose, Verse, Short stories, Graphic novel, Manga, Manhwa, Manhua, Webtoon, or Comics. Add your own on the Lists tab. See [Manga and comics](#manga-and-comics) for what the page does with it. **Audience:** who the book was published for, such as Adult, Young adult, Shonen, or Josei.
 - **Tags and Sub-genre(s):** comma-separated, all in one cell. Reuse the same wording each time ("Grief", not "Grieving") so they count together. The Checks tab catches tags that differ only by capital letters or a final s.
 - **How I found it / Recommended by:** fill themselves in from the TBR tab when the title matches there. Type over them for books that weren't on your TBR.
 - **Cover URL:** a link to a cover image you chose. It always wins over looked-up covers.
+- **Blanks:** leave a cell empty when there's nothing to record. For numbers and dates, "n/a" and a dash count as empty too. The page reports a number it can't read, such as a Page count of "300-350," and treats it as blank.
 - **Record ID:** optional. A code for the row that never changes, such as `2026-001`. Use it when you log two editions of the same title, or a reread, and want each row to keep its own cover. Don't reuse an ID.
 
 The page finds columns **by their header names**, not their positions. You can reorder columns, and other spreadsheets work too, as long as the headers match. A few alternative headers are also recognized, such as "Date finished" for End date or "Pages" for Page count.
@@ -220,7 +221,7 @@ You can keep several years in one sheet. At 100–150 books a year, that's six y
 The Excel template has the same tabs, formulas, dropdowns, and checks as the Google Sheets version.
 
 - **Requires Microsoft 365 or Excel 2019 or later.** The checks use TEXTJOIN, MAXIFS, and MINIFS, which older versions show as `#NAME?`.
-- **To export:** select the **Reading Log** tab, then **File → Save a Copy** (or **Save As**) **→ CSV UTF-8 (Comma delimited)**. Excel saves only the active tab, so make sure Reading Log is the one selected.
+- **To export:** select the **Reading Log** tab, then **File → Save a Copy** (or **Save As**) **→ CSV UTF-8 (Comma delimited)**. (Plain **CSV** can lose accents. The page reads it the way Windows usually writes it, and **Check your sheet** says so.) Excel saves only the active tab, so make sure Reading Log is the one selected.
 - Where Excel uses a comma as the decimal mark, as in much of Europe, it saves this file with semicolons between fields and decimal commas in numbers. The page reads it either way.
 - LibreOffice Calc also opens the template and calculates it correctly.
 
@@ -298,11 +299,13 @@ After each load, the page lists anything it couldn't settle, with a **Show which
 - Month read values it can't read
 - End dates that disagree with Year read
 - Month read values that don't match the End date, with where the book counts
-- End dates before the Start date, and Days to read below 0
-- ratings outside 0.5–5
+- End dates before the Start date, and Days to read it can't use
+- ratings it can't use, including any outside 0.5–5
 - publication years it can't use
 - duplicate Record IDs
-- matrix scores outside 0.5–5
+- matrix scores it can't use, including any outside 0.5–5
+- lengths, speeds, and percents it can't read
+- a file that isn't saved as UTF-8
 - titles that look like a volume (Vol. 2, Book 3, #4) with no Series, when your sheet has a Series column
 
 Nothing drops out of the counts without a mention.
