@@ -4,6 +4,21 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.28.1 — 2026-12-21
+
+Faster long book cards, images that no longer wait forever for a cover, and small display fixes. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **Long-form cards are about 10 times faster to make.** A 1,200-word review froze the page for about 3 seconds each time anything changed; it now takes about 0.3. The cards themselves are the same.
+- **One slow cover no longer blocks an image.** An image waits about 10 seconds for covers that aren't arriving or are still being looked up, then shows title cards for those books, says so, and updates itself when they come. If a cover's host never answers, the Found cover or the share-image fallback gets its turn, and otherwise the page says the host isn't answering. **Download all (ZIP)** and **Share all…** say when a cover didn't load in time.
+- **"(latest)" isn't given to a book with only a month** when another book was finished that month, since the page can't know which came last.
+- **Show which,** in the footer's line about picked covers, keeps keyboard focus.
+- **Accents in file names survive inside a ZIP of book cards.**
+- **Copied Found covers carry your own date.** In the evening, they could carry tomorrow's.
+- **Series numbers:** 0.5 and 1.5 are no longer shown as "0.5–1.5," and a book numbered 0 shows its number.
+- **A book with no author** no longer has an empty button in its details, and isn't announced as "by" nobody.
+- **Settings' status timer** stops when Settings closes.
+
 ## 1.28.0 — 2026-12-21
 
 A way to remove everything the page has saved, and fixes to loading and saving your log. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.

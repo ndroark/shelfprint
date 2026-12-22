@@ -2400,7 +2400,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.28.0"; // see CHANGELOG.md
+  const VERSION = "1.28.1"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -3940,7 +3940,7 @@ th .thsort {
     btn.className = "book";
     btn.setAttribute(
       "aria-label",
-      `${b.short} by ${b.author}${b.rating != null ? `, rated ${b.rating}` : ""}. Open details`
+      `${b.short}${b.author ? ` by ${b.author}` : ""}${b.rating != null ? `, rated ${b.rating}` : ""}. Open details`
     );
     btn.dataset.id = b.id;
     btn.appendChild(coverEl(b, opts));
@@ -5006,7 +5006,7 @@ th .thsort {
           `<div class="meta"><div class="diamonds" aria-hidden="true">${diamonds(b.rating)}</div>
         <div class="btitle">${esc(b.short)}</div><div class="bauthor">${esc(b.author)}</div>
         <div class="bline">${esc([b.genre, len].filter(Boolean).join(" · "))}</div>
-        <div class="bline">${b.isNew ? '<span class="badge">new author</span>' : ""}${b.reread ? '<span class="badge">reread</span>' : ""}${b.series && b.seriesNum ? `<span class="badge">${esc(b.series)} #${b.seriesNum}</span>` : ""}</div></div>`
+        <div class="bline">${b.isNew ? '<span class="badge">new author</span>' : ""}${b.reread ? '<span class="badge">reread</span>' : ""}${b.series && b.seriesNum != null ? `<span class="badge">${esc(b.series)} #${b.seriesNum}</span>` : ""}</div></div>`
         );
         shelf.appendChild(btn);
       });
@@ -6122,7 +6122,8 @@ th .thsort {
     const runs = [];
     nums.forEach(n => {
       const last = runs[runs.length - 1];
-      if (last && n - last[1] === 1) last[1] = n;
+      // only whole numbers follow on: 0.5 and 1.5 are two novellas, not a run
+      if (last && n - last[1] === 1 && Number.isInteger(n)) last[1] = n;
       else runs.push([n, n]);
     });
     return runs.map(([a, b]) => (a === b ? a : `${a}–${b}`)).join(", ");
@@ -6688,7 +6689,7 @@ th .thsort {
     NAV.i = j;
     openBook(b);
     $("#bookm .modal-box").scrollTop = 0;
-    announce(`${b.title}, ${displayAuthor(b.author)}`);
+    announce([b.title, displayAuthor(b.author)].filter(Boolean).join(", "));
   });
   function openBook(b) {
     if (!b) return;
@@ -6725,7 +6726,7 @@ th .thsort {
       [
         "Series",
         b.series
-          ? `<button class="linky" data-f="series" data-v="${esc(b.series)}">${esc(b.series)}</button>${b.seriesNum ? ` #${b.seriesNum}` : ""}`
+          ? `<button class="linky" data-f="series" data-v="${esc(b.series)}">${esc(b.series)}</button>${b.seriesNum != null ? ` #${b.seriesNum}` : ""}`
           : ""
       ],
       [
@@ -6802,7 +6803,7 @@ th .thsort {
     ].filter(([, v]) => v && v.replace(/<[^>]*>/g, "").trim());
     body.innerHTML = `<div class="detail"><div class="dcov"></div>
     <div><h4 id="bookm-h">${esc(b.title)}</h4>
-      <div class="bauthor" style="font-size:15px;margin-top:4px"><button class="linky" data-f="author" data-v="${esc(b.author)}">${esc(b.author)}</button>${b.isNew ? ' <span class="badge">new author</span>' : ""}</div>
+      <div class="bauthor" style="font-size:15px;margin-top:4px">${b.author ? `<button class="linky" data-f="author" data-v="${esc(b.author)}">${esc(b.author)}</button>` : ""}${b.isNew ? ' <span class="badge">new author</span>' : ""}</div>
       <p class="facts">${esc(facts)}</p>
       ${b.rating != null ? `<div class="diamonds" style="font-size:20px">${diamonds(b.rating)} <span style="font-size:13px;color:var(--text-secondary)">${b.rating}/5</span></div>` : ""}
       ${b.thoughts ? `<p class="serif" style="font-size:17px;font-style:italic">${esc(b.thoughts)}</p>` : ""}
@@ -6964,7 +6965,7 @@ th .thsort {
       (pickListOpen
         ? `<div class="picklist">${bs.map(b => `<button class="linky" type="button" data-pickbook="${b.id}">${esc(b.short)}</button>`).join(" · ")}<br><span>Open a book and use <b>Copy link</b>, then paste it into that book's Cover URL in your sheet.</span></div>`
         : "");
-    if (el.innerHTML !== html) el.innerHTML = html;
+    setHTMLKeepFocus(el, html);
   }
   document.addEventListener("click", e => {
     if (e.target.closest?.("[data-picklist]")) {
@@ -6994,9 +6995,13 @@ th .thsort {
           ? `#${a.id}`
           : a.dataset.t
             ? `[data-t="${a.dataset.t}"]`
-            : a.tagName === "SUMMARY"
-              ? "summary"
-              : null);
+            : a.dataset.pickbook
+              ? `[data-pickbook="${a.dataset.pickbook}"]`
+              : "picklist" in a.dataset
+                ? "[data-picklist]"
+                : a.tagName === "SUMMARY"
+                  ? "summary"
+                  : null);
     el.innerHTML = html;
     el._html = html;
     if (key) el.querySelector(key)?.focus({ preventScroll: true });
@@ -7152,7 +7157,7 @@ th .thsort {
     }
   }
   function foundCovers() {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = isoDay(new Date()); // the reader's own day, not UTC's
     return ALL_BOOKS.filter(b => !b.coverUrl)
       .map(b => {
         const pin = store.get(pinKey(b)),
@@ -7191,7 +7196,6 @@ th .thsort {
     const st = htmlNode("div", { class: "setsec" });
     body.appendChild(st);
     const drawStatus = () => {
-      if (!document.contains(st)) return clearInterval(stT);
       const tm = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       const waiting = Object.values(SERVICES).reduce((n, s) => n + s.active + s.q.length, 0);
       const errs = Object.entries(LOOKUP.errors).sort((a, b) => b[1] - a[1]);
@@ -7249,7 +7253,7 @@ th .thsort {
       }
     });
     drawStatus();
-    const stT = setInterval(drawStatus, 1000);
+    const stT = setInterval(() => ($("#setm").hidden ? clearInterval(stT) : drawStatus()), 1000);
     const cov = htmlNode("div", { class: "setsec" });
     body.appendChild(cov);
     const drawCovers = () => {
@@ -7368,14 +7372,40 @@ th .thsort {
   light:{bg:"#f6f4ef",ink:"#0b0b0b",sec:"#52514e",accent:"#8a3b1f",rule:"#d9d6cc",chip:"#e8e4da"},
   dark: {bg:"#141413",ink:"#f0efec",sec:"#c3c2b7",accent:"#e39a76",rule:"#33322f",chip:"#2a2926"}
 };
+  /* An image waits for its covers, but never without end (see coverImages). A request is given up on when its host has
+   answered nothing at all for COVER_LIMIT, so covers waiting their turn on a slow connection aren't cut off. */
+  const COVER_WAIT = 10000,
+    COVER_LIMIT = 20000;
+  const hostAnswered = new Map(); // host → when it last answered
   function loadCors(src) {
     return new Promise((res, rej) => {
-      const i = new Image();
+      const i = new Image(),
+        host = src.replace(/^(\w+:\/\/[^/?#]*)[^]*$/, "$1"),
+        began = Date.now();
+      let timer;
+      const answered = () => {
+        clearTimeout(timer);
+        hostAnswered.set(host, Date.now());
+      };
+      const check = () => {
+        const left = Math.max(began, hostAnswered.get(host) || 0) + COVER_LIMIT - Date.now();
+        if (left > 0) return (timer = setTimeout(check, left));
+        i.onload = i.onerror = null;
+        i.src = ""; // stops the request
+        rej(Object.assign(new Error("no answer"), { slow: true }));
+      };
       i.crossOrigin = "anonymous";
       i.referrerPolicy = "no-referrer";
-      i.onload = () => (i.naturalWidth > 20 ? res(i) : rej(new Error("tiny")));
-      i.onerror = () => rej(new Error("load"));
+      i.onload = () => {
+        answered();
+        i.naturalWidth > 20 ? res(i) : rej(new Error("tiny"));
+      };
+      i.onerror = () => {
+        answered();
+        rej(new Error("load"));
+      };
       i.src = src;
+      check();
     });
   }
   const cacheBust = u => u + (u.includes("?") ? "&" : "?") + "share=1";
@@ -7431,42 +7461,112 @@ th .thsort {
     if (big)
       try {
         return await loadCors(proxyUrl(big));
-      } catch (e) {}
+      } catch (e) {
+        if (e.slow) throw e; // it won't answer for the other address either
+      }
     return loadCors(proxyUrl(u));
   }
+  /* A book's cover for an image, or null. The promise also says how it's going: looking (its address is still being
+   looked up), done and image (once it's settled), slow (nothing came because a host didn't answer), and gaveUp (an
+   image went ahead without it; see coverImages). */
   function exportImage(b) {
     if (exportImgCache.has(b.id)) return exportImgCache.get(b.id);
+    const how = { looking: true };
     const p = (async () => {
       const cands = await coverCandidates(b);
+      how.looking = false;
       b._hasCover = cands.length > 0;
       b._wantUrl = cands[0] || null;
       b._gotUrl = null; // the cover shown on the page, and the one that made it into the image
+      let slow = false;
       for (const u of cands) {
-        const big = biggerCover(u);
-        if (big)
+        const big = biggerCover(u),
+          direct = [big, u].filter(Boolean).map(x => () => loadCors(cacheBust(x)));
+        for (const load of direct)
           try {
-            const i = await loadCors(cacheBust(big));
+            const i = await load();
             b._gotUrl = u;
             return i;
-          } catch (e) {}
-        try {
-          const i = await loadCors(cacheBust(u));
-          b._gotUrl = u;
-          return i;
-        } catch (e) {}
+          } catch (e) {
+            if (e.slow) {
+              slow = true;
+              break; // it won't answer for the other address either
+            }
+          }
         if (CFG.exportProxy) {
           try {
             const i = await loadProxied(u);
             b._gotUrl = u;
             return i;
-          } catch (e) {}
+          } catch (e) {
+            slow = slow || !!e.slow;
+          }
         }
       }
+      how.slow = slow;
       return null;
     })();
+    p.how = how;
+    p.then(i => Object.assign(how, { done: true, image: i }));
     exportImgCache.set(b.id, p);
     return p;
   }
+  // covers whose host didn't answer are asked for again the next time an image dialog opens
+  const retrySlowCovers = () => exportImgCache.forEach((p, id) => p.how.slow && exportImgCache.delete(id));
+  /* The covers for an image, by book id. It goes ahead without the ones still missing when 10 seconds have passed with
+   nothing arriving, or, for books still being looked up, 10 seconds in all. Those are listed in .late: the image shows
+   title cards for them, says so, and is drawn again when they're settled (see drawAgainWhenIn). */
+  async function coverImages(bs) {
+    const began = Date.now(),
+      all = [...new Set(bs)].map(b => ({ b, p: exportImage(b) })),
+      // one that an earlier image went ahead without isn't waited for twice
+      waiting = new Set(all.filter(x => x.p.how.done || !x.p.how.gaveUp));
+    let moved = began,
+      wake = () => {};
+    waiting.forEach(x =>
+      x.p.then(() => {
+        waiting.delete(x);
+        moved = Date.now();
+        wake();
+      })
+    );
+    while (waiting.size) {
+      await new Promise(r => {
+        wake = r;
+        setTimeout(r, 250);
+      });
+      const now = Date.now();
+      if (now - moved >= COVER_WAIT) break;
+      if (now - began >= COVER_WAIT) waiting.forEach(x => x.p.how.looking && waiting.delete(x));
+    }
+    const got = new Map(all.map(x => [x.b.id, x.p.how.image || null]));
+    got.late = all.filter(x => !x.p.how.done);
+    got.late.forEach(x => (x.p.how.gaveUp = true));
+    got.isLate = b => got.late.some(x => x.b === b);
+    got.isSlow = b => all.some(x => x.b === b && x.p.how.done && x.p.how.slow);
+    return got;
+  }
+  /* Draws an image again once every cover it went ahead without is settled. state() says whether that's still wanted:
+   "no" when anything has been drawn since, "wait" while an export is running. Focus stays where it was. */
+  function drawAgainWhenIn(got, state, draw) {
+    if (!got.late.length) return;
+    const go = async () => {
+      const now = state();
+      if (now === "wait") return setTimeout(go, 1000);
+      if (now === "no") return;
+      const a = document.activeElement;
+      await draw();
+      if (document.activeElement === document.body) a?.focus({ preventScroll: true });
+    };
+    Promise.all(got.late.map(x => x.p)).then(go);
+  }
+  // what an image's status line says about covers that are late, or whose host didn't answer
+  const waitingNotes = (late, slow) => [
+    late &&
+      `${late} ${late === 1 ? "cover is" : "covers are"} still loading, so ${late === 1 ? "that book shows a title card" : "those books show title cards"} for now. The image updates when ${late === 1 ? "it arrives" : "they arrive"}.`,
+    slow &&
+      `${slow} ${slow === 1 ? "cover's host isn't" : "covers' hosts aren't"} answering, so ${slow === 1 ? "that book shows a title card" : "those books show title cards"}. To try again, close this window and open it again.`
+  ];
   /* ---------- text and shapes on a canvas ---------- */
   /* Graphemes keep accents and emoji whole when a word has to be broken between characters. */
   const GRAPHEME =
@@ -7762,6 +7862,7 @@ th .thsort {
 
   /* ================= the month or year image ================= */
   function openShare(books, title, kicker, mode) {
+    retrySlowCovers();
     SHARE = { books: ranked(books), title, kicker };
     MYB = null;
     SHARE_SESSION++;
@@ -7922,8 +8023,8 @@ th .thsort {
     await fontsReady("400 96px Newsreader", "italic 400 30px Newsreader");
     if (token !== drawShare.token) return;
     // every book's cover is fetched, so a stack can put one with a cover in front (see stackShown)
-    const got = await Promise.all(books.map(exportImage)),
-      imgOf = new Map(books.map((b, i) => [b, got[i]])),
+    const got = await coverImages(books),
+      imgOf = new Map(books.map(b => [b, got.get(b.id)])),
       drawn = items.flatMap(x => (x.stack ? stackShown(x, b => imgOf.get(b)) : [x])), // the covers that are drawn
       imgs = drawn.map(b => imgOf.get(b));
     if (token !== drawShare.token) return;
@@ -8121,8 +8222,10 @@ th .thsort {
         }
       }
     });
-    const noUrl = drawn.filter((b, i) => !imgs[i] && !b._hasCover).length,
-      blocked = missing - noUrl;
+    const late = drawn.filter(got.isLate).length,
+      slow = drawn.filter(got.isSlow).length,
+      noUrl = drawn.filter((b, i) => !imgs[i] && !b._hasCover && !got.isLate(b)).length,
+      blocked = missing - noUrl - late - slow;
     const notes = [];
     if (VIEW === "year" && SHARE.noFit.size) {
       const sizes = listAnd(
@@ -8156,6 +8259,7 @@ th .thsort {
       notes.push(
         `${blocked} ${blocked === 1 ? "cover's" : "covers'"} host wouldn't let ${blocked === 1 ? "it" : "them"} into the image${CFG.exportProxy ? "" : "; the share-image fallback in Settings can fix that"}.`
       );
+    notes.push(...waitingNotes(late, slow).filter(Boolean));
     const swapped = drawn.filter((b, i) => imgs[i] && swappedCover(b)).length;
     if (swapped) notes.push(swapNote(swapped));
     status.textContent = notes.join(" ");
@@ -8165,7 +8269,17 @@ th .thsort {
       })
       .catch(() => {});
     setShareBusy(false);
+    drawAgainWhenIn(got, () => shareWants(token), drawShare);
   }
+  // whether the image on screen is still the one drawn with this token, with nothing about to replace it
+  const shareWants = token =>
+    token !== drawShare.token || $("#share").hidden || MYB_SHARE_FILES
+      ? "no"
+      : EXPORTING.zip || EXPORTING.share
+        ? "wait"
+        : $("#share-dl").disabled
+          ? "no"
+          : "yes";
   const CAN_SHARE_FILES = (() => {
     try {
       return !!(navigator.canShare && navigator.canShare({ files: [pngFile(new Blob(["x"]), "x.png")] }));
@@ -8220,7 +8334,7 @@ th .thsort {
             MYB_SHARE_FILES = files;
             MYB_SHARE_FILES.title = setTitle(sn.p);
             btn.textContent = `Share ${plural(files.length, "image")}`;
-            st.textContent = `${plural(files.length, "image")} ready. Tap Share ${plural(files.length, "image")} to open your share sheet.`;
+            st.textContent = `${plural(files.length, "image")} ready. Tap Share ${plural(files.length, "image")} to open your share sheet.${files.lateNote}`;
           }
         } catch (e) {
           st.textContent = "Couldn't make the images: " + e.message;
@@ -8532,8 +8646,9 @@ th .thsort {
   /* Recently finished books, for a card about a book still being read ("Finished / Up next"): the 10 most recent
    finishes in the whole log, newest first, by End date. A book with only a Month read goes with its month, after that
    month's dated books; a book with neither isn't offered. Read more than once, a book is offered once, at its latest
-   reading, and this book itself isn't offered. The newest is marked "(latest)" only when no other book shares its day
-   (or, for a month alone, its month): ties are listed, never settled for the reader. */
+   reading, and this book itself isn't offered. The newest is marked "(latest)" only when it's certain: not when
+   another shares its day, or when it has only a month and another was finished that month. Ties are listed, never
+   settled for the reader. */
   const RECENT_MAX = 10;
   const finishedWhen = x =>
     x.end ? +x.end : x.month != null && x.yr != null ? +new Date(x.yr, x.month + 1, 0, 23, 59, 59) : null;
@@ -8548,8 +8663,16 @@ th .thsort {
       if (!had || finishedWhen(x) > finishedWhen(had)) seen.set(k, x);
     });
     const list = [...seen.values()].sort((a, z) => finishedWhen(z) - finishedWhen(a)).slice(0, RECENT_MAX),
-      latest = list[0] && !(list[1] && finishedWhen(list[1]) === finishedWhen(list[0])) ? list[0] : null;
-    return { list, latest };
+      [a, z] = list,
+      day = x => new Date(finishedWhen(x)),
+      // a book with only a month sorts after that month's dated books, so when one is newest, z may be as new
+      tied =
+        a &&
+        z &&
+        (a.end
+          ? finishedWhen(a) === finishedWhen(z)
+          : day(a).getFullYear() === day(z).getFullYear() && day(a).getMonth() === day(z).getMonth());
+    return { list, latest: a && !tied ? a : null };
   }
   // when a recently finished book was finished, as its caption says it: "November 30", or "in November"
   const finishedOn = x =>
@@ -8595,8 +8718,8 @@ th .thsort {
         ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
         : null;
     const graphemes = t => (SEGMENTER ? [...SEGMENTER.segment(t)].map(s => s.segment) : Array.from(t));
-    function split(ctx, t, maxW) {
-      if (ctx.measureText(t).width <= maxW) return [t];
+    function split(ctx, t, maxW, w = ctx.measureText(t).width) {
+      if (w <= maxW) return [t];
       const out = [];
       let cur = "";
       for (const g of graphemes(t)) {
@@ -8647,22 +8770,44 @@ th .thsort {
         });
       return out;
     }
+    /* Planning a long card lays the same words out thousands of times, and measuring is slow, so while a plan is made
+     (ctx.known) each word is measured once for each typeface and size. Kept for one plan only, since a web font that
+     arrives later changes the widths. Returns the width of a word in that font; the canvas may be left in another. */
+    function wordWidths(ctx, font) {
+      let known = ctx.known?.get(font);
+      if (!known) {
+        known = new Map();
+        ctx.known?.set(font, known);
+      }
+      return t => {
+        let w = known.get(t);
+        if (w === undefined) {
+          ctx.font = font;
+          known.set(t, (w = ctx.measureText(t).width));
+        }
+        return w;
+      };
+    }
     function layout(ctx, words, maxW, size) {
       const lines = [];
       let line = [],
         x = 0;
-      const f = it => `${it ? "italic " : ""}400 ${size}px ${SERIF}`;
+      const f = it => `${it ? "italic " : ""}400 ${size}px ${SERIF}`,
+        plain = wordWidths(ctx, f(false)),
+        italic = wordWidths(ctx, f(true));
       for (const w0 of words) {
-        ctx.font = f(w0.it);
-        split(ctx, w0.t, maxW).forEach((t, i) => {
+        const width = w0.it ? italic : plain,
+          whole = width(w0.t);
+        if (whole > maxW) ctx.font = f(w0.it); // broken between characters, which split measures itself
+        split(ctx, w0.t, maxW, whole).forEach((t, i) => {
           if (!i && w0.para) {
             if (line.length) lines.push(line);
             lines.push(null);
             line = [];
             x = 0;
           }
-          const ww = ctx.measureText(t).width,
-            sp = line.length ? ctx.measureText(" ").width : 0;
+          const ww = width(t),
+            sp = line.length ? width(" ") : 0;
           if (line.length && (i || w0.glue || x + sp + ww > maxW)) {
             lines.push(line);
             line = [];
@@ -8673,6 +8818,7 @@ th .thsort {
           x = at + ww;
         });
       }
+      if (words.length) ctx.font = f(words[words.length - 1].it);
       if (line.length) lines.push(line);
       lines.maxW = maxW;
       return lines;
@@ -9519,6 +9665,7 @@ th .thsort {
         { ctx, topY, footY } = frame,
         b = opts.b;
       delete ctx.fillText;
+      ctx.known = new Map(); // see wordWidths
       const mode = modeOf(opts),
         ind = opts.kind === "quote" ? 84 : 0,
         tw = WIDTH - 2 * PAD - ind,
@@ -9797,6 +9944,7 @@ th .thsort {
     return CARD.b.thoughts.trim();
   }
   function openCard(b) {
+    retrySlowCovers();
     if (!b) return;
     const p = cardPrefs();
     if (CARD?.url) URL.revokeObjectURL(CARD.url);
@@ -10137,16 +10285,20 @@ th .thsort {
     const st = $("#card-status");
     st.textContent = "Making the card…";
     await fontsReady("400 60px Newsreader", "italic 400 40px Newsreader");
-    const fetched = CARD.img || CARD.proxied ? null : await exportImage(b);
+    const own = CARD.img || CARD.proxied ? null : await coverImages([b]),
+      fetched = own && own.get(b.id);
     if (token !== drawCard.token) return;
     const pv = radioVal("clayout") === "feature" ? cardPrev() : null,
       pvOwn = pv && CARD.prevOwn && CARD.prevOwn.b === pv ? CARD.prevOwn.img : null, // an image from this device
       pvProx = pv && CARD.prevProxied && CARD.prevProxied.b === pv ? CARD.prevProxied.img : null, // fetched through the proxy
-      pvFetched = pv && !pvOwn && !pvProx ? await exportImage(pv) : null, // the same covers, settings, and fallbacks as any other image
+      pvGot = pv && !pvOwn && !pvProx ? await coverImages([pv]) : null, // the same covers, settings, and fallbacks as any other image
+      pvFetched = pvGot && pvGot.get(pv.id),
       pvImg = pvOwn || pvProx || pvFetched;
     if (token !== drawCard.token) return;
     const img = CARD.img || CARD.proxied || fetched,
-      blocked = !img && b._hasCover;
+      late = !!own && own.late.length > 0, // still loading: a title card for now
+      pvLate = !!pvGot && pvGot.late.length > 0,
+      blocked = !img && b._hasCover && !late;
     // a different cover made it into the image than the one shown on the page: say so, never swap quietly
     const swapped = !!fetched && !CARD.img && !CARD.proxied && swappedCover(b);
     const via = u => (/openlibrary\.org/.test(u) ? "Open Library" : isGoogleUrl(u) ? "Google Books" : null); // who serves the cover in use
@@ -10312,8 +10464,9 @@ th .thsort {
     $("#card-keep").textContent = src ? `Use ${src} cover` : "Use this cover";
     const m = $("#card-blocked-msg");
     if (blocked)
-      m.textContent =
-        "This cover’s host won’t let it be copied into an image, so the card shows a title card instead.";
+      m.textContent = own?.isSlow(b)
+        ? "This cover’s host isn’t answering, so the card shows a title card instead."
+        : "This cover’s host won’t let it be copied into an image, so the card shows a title card instead.";
     else {
       m.innerHTML = "";
       m.append(
@@ -10358,7 +10511,7 @@ th .thsort {
     /* The earlier book's cover, like this book's: if its host won't let it into the image, or only another cover could
      be used, say so and offer an image from this device or (with the Share-image fallback off) the proxy, for this
      card only. It doesn't stop the card being saved: the earlier book shows a title card, or the other cover. */
-    const pvBlocked = !!pv && !pvImg && pv._hasCover,
+    const pvBlocked = !!pv && !pvImg && pv._hasCover && !pvLate,
       pvSwapped = !!pvFetched && swappedCover(pv),
       pvNotice = pvBlocked || pvSwapped,
       pvSrc = pvSwapped ? via(pv._gotUrl) : null;
@@ -10368,7 +10521,7 @@ th .thsort {
         ? `The ${otherBook()}’s cover can’t be included in this image. `
         : `The ${otherBook()}’s custom cover can’t be included in this image. `;
       $("#card-prev-msg").textContent = pvBlocked
-        ? `Its host won’t let it be copied into an image, so the card shows a title card for it instead. ${proxyOk ? "You can choose an image from your device or try loading the cover through an image proxy." : "You can choose an image from your device."}`
+        ? `Its host ${pvGot?.isSlow(pv) ? "isn’t answering" : "won’t let it be copied into an image"}, so the card shows a title card for it instead. ${proxyOk ? "You can choose an image from your device or try loading the cover through an image proxy." : "You can choose an image from your device."}`
         : `Shelfprint is showing ${pvSrc ? `the available ${pvSrc} cover` : "another available cover"} for it instead. ${proxyOk ? "You can keep it, choose an image from your device, or try loading your custom cover through an image proxy." : "You can keep it or choose an image from your device."}`;
       $("#card-prev-proxy").hidden = !proxyOk;
       $("#card-prev-proxy-note").hidden = !proxyOk;
@@ -10379,7 +10532,20 @@ th .thsort {
     $("#card-own-one").hidden = !!opts.prev;
     $("#card-own-two").hidden = !opts.prev;
     $("#card-own-other").textContent = `the ${otherBook()}’s cover`;
-    if (!CARD.img && !img && !b._hasCover)
+    if (late || pvLate)
+      notes.push(
+        `${late ? (pvLate ? "The covers are" : "The cover is") : `The ${otherBook()}’s cover is`} still loading, so the card shows ${late && pvLate ? "title cards" : "a title card"} for now. It updates when ${late && pvLate ? "they arrive" : "the cover arrives"}.`
+      );
+    [own, pvGot].forEach(
+      g =>
+        g &&
+        drawAgainWhenIn(
+          g,
+          () => (token !== drawCard.token || $("#cardm").hidden || $("#card-dl").disabled ? "no" : "yes"),
+          drawCard
+        )
+    );
+    if (!CARD.img && !img && !b._hasCover && !late)
       notes.push("There’s no cover to use for this book, so the card shows a title card.");
     st.textContent = notes.join(" ");
     if (res.over) return;
@@ -13752,11 +13918,6 @@ th .thsort {
     });
     return o;
   }
-  async function coverImages(bs) {
-    const m = new Map();
-    await Promise.all(bs.map(async b => m.set(b.id, await exportImage(b))));
-    return m;
-  }
   /* The books whose covers are drawn on a set image, for what the status line says about covers: of a stack, only the
    ones that show (see stackShown). books() gives every book in a stack, since any of them may have the cover. */
   const drawnOn = (o, imgs) => [
@@ -13800,7 +13961,10 @@ th .thsort {
     drawMybImage(sizeCanvas(cv, MYB_W, MYB_H), o, th, imgs, MYB.cur + 1, outs.length);
     const drawn = drawnOn(o, imgs),
       sw = drawn.filter(b => imgs.get(b.id) && swappedCover(b)).length,
-      miss = drawn.filter(b => !imgs.get(b.id)).length;
+      late = drawn.filter(imgs.isLate).length,
+      slow = drawn.filter(imgs.isSlow).length,
+      waits = waitingNotes(late, slow).filter(Boolean).join(" "),
+      miss = drawn.filter(b => !imgs.get(b.id)).length - late - slow;
     const leftOut = SHARE.comics && !$("#s-comics").checked ? SHARE.comics : null;
     status.textContent =
       (leftOut
@@ -13812,8 +13976,8 @@ th .thsort {
       (sw ? swapNote(sw) + " " : "") +
       (drawn.length
         ? miss
-          ? `${plural(miss, "book")} in this image ${miss === 1 ? "shows a title card" : "show title cards"}.`
-          : `All ${plural(drawn.length, "cover")} in this image embedded.`
+          ? `${plural(miss, "book")} in this image ${miss === 1 ? "shows a title card" : "show title cards"}.${waits && " " + waits}`
+          : waits || `All ${plural(drawn.length, "cover")} in this image embedded.`
         : "");
     canvasBlob()
       .then(b => {
@@ -13821,6 +13985,7 @@ th .thsort {
       })
       .catch(() => {});
     setShareBusy(false);
+    drawAgainWhenIn(imgs, () => shareWants(token), drawShare);
   }
   /* The heading box for the image being shown. It's only rebuilt when another image is shown, so typing in it isn't
    interrupted when the image redraws. */
@@ -14485,6 +14650,7 @@ th .thsort {
   };
   async function mybFiles(progress, sn = exportSnapshot()) {
     const files = [],
+      late = new Set(), // books whose covers didn't arrive in time (see coverImages)
       total = sn.outs.length;
     await fontsReady("400 96px Newsreader", "italic 400 30px Newsreader"); // one typeface across the set, as the preview
     for (let i = 0; i < total; i++) {
@@ -14492,12 +14658,16 @@ th .thsort {
       const o = sn.outs[i],
         imgs = await coverImages(inSnapshot(sn, () => o.c.books(o.p))),
         cv = document.createElement("canvas");
-      inSnapshot(sn, () =>
-        drawMybImage(sizeCanvas(cv, MYB_W, MYB_H, sn.scale), o, sn.th, imgs, i + 1, total, sn.footer)
-      );
+      inSnapshot(sn, () => {
+        drawMybImage(sizeCanvas(cv, MYB_W, MYB_H, sn.scale), o, sn.th, imgs, i + 1, total, sn.footer);
+        drawnOn(o, imgs).forEach(b => (imgs.isLate(b) || imgs.isSlow(b)) && late.add(b));
+      });
       files.push(pngFile(await canvasToBlob(cv), `${sn.fileBase}-${pad2(i + 1)}.png`));
       cv.width = cv.height = 0; // its memory goes back before the next image is drawn
     }
+    files.lateNote = late.size
+      ? ` ${plural(late.size, "cover")} didn't load in time, so ${late.size === 1 ? "that book shows a title card" : "those books show title cards"}.`
+      : "";
     return files;
   }
   /* A plain ZIP (stored, not compressed: PNGs are compressed already), made in the browser. Each header is a list of
@@ -14523,6 +14693,7 @@ th .thsort {
     );
     return v;
   };
+  const ZIP_UTF8 = 0x800; // says the file names are UTF-8, so accents in them survive
   async function makeZip(files) {
     const parts = [],
       central = [];
@@ -14533,9 +14704,9 @@ th .thsort {
         name = new TextEncoder().encode(f.name),
         n = f.size;
       // prettier-ignore
-      const local=zipHeader(30,[[0,0x04034b50,4],[4,20,2],[6,0,2],[8,0,2],[10,0,2],[12,0x21,2],[14,crc,4],[18,n,4],[22,n,4],[26,name.length,2],[28,0,2]]);
+      const local=zipHeader(30,[[0,0x04034b50,4],[4,20,2],[6,ZIP_UTF8,2],[8,0,2],[10,0,2],[12,0x21,2],[14,crc,4],[18,n,4],[22,n,4],[26,name.length,2],[28,0,2]]);
       // prettier-ignore
-      const entry=zipHeader(46,[[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0,2],[10,0,2],[12,0,2],[14,0x21,2],[16,crc,4],[20,n,4],[24,n,4],[28,name.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]]);
+      const entry=zipHeader(46,[[0,0x02014b50,4],[4,20,2],[6,20,2],[8,ZIP_UTF8,2],[10,0,2],[12,0,2],[14,0x21,2],[16,crc,4],[20,n,4],[24,n,4],[28,name.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]]);
       parts.push(local, name, f);
       central.push(entry, name);
       off += 30 + name.length + n;
@@ -14564,7 +14735,7 @@ th .thsort {
       if (here()) st.textContent = `Packing ${plural(files.length, "image")} into a ZIP…`;
       downloadBlob(await makeZip(files), zn);
       if (here())
-        st.textContent = `Downloaded ${plural(files.length, "image")} as ${zn}${MYB && snapKey(sn) === snapKey(exportSnapshot()) ? "" : ", made with the choices you had when you started it"}.`;
+        st.textContent = `Downloaded ${plural(files.length, "image")} as ${zn}${MYB && snapKey(sn) === snapKey(exportSnapshot()) ? "" : ", made with the choices you had when you started it"}.${files.lateNote}`;
     } catch (e) {
       if (here()) st.textContent = "Couldn't make the ZIP: " + e.message;
     }
