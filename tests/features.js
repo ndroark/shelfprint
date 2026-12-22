@@ -2647,6 +2647,161 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await q.context().close();
   }
 
+  console.log("\nCovers that hold up an image, planning long cards, and small display fixes");
+  {
+    const HL = ["Title", "Author", "Status", "End date", "Rating", "Cover URL", "Found cover", "Series", "Series #", "Month read", "Year read", "Freeform thoughts"];
+    const log = rows => csv([HL, ...rows.map(r => HL.map(h => r[h] ?? (h === "Status" ? "Finished" : h === "Rating" ? 4 : "")))]);
+    const png = await (async () => { const pg = await browser.newPage(); const u = await pg.evaluate(() => { const c = document.createElement("canvas"); c.width = 60; c.height = 90; c.getContext("2d").fillRect(0, 0, 60, 90); return c.toDataURL("image/png").split(",")[1]; }); await pg.close(); return Buffer.from(u, "base64"); })();
+    const img = { status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: png };
+    // good.test answers, slow.test never does until told to, late.test answers after 13 seconds
+    const coverPage = async (text, opts = {}) => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opts })).newPage(), net = { slow: false };
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      if (opts.init) await pg.addInitScript(opts.init);
+      await pg.route(/^https?:\/\//, async r => {
+        const u = new URL(r.request().url());
+        if (u.hostname === "good.test" || (u.hostname === "slow.test" && net.slow)) return r.fulfill(img);
+        if (u.hostname === "slow.test") return;
+        if (u.hostname === "late.test") { if (!u.search) return; await new Promise(s => setTimeout(s, 13000)); return r.fulfill(img).catch(() => {}); }
+        if (u.pathname === "/search.json") return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"docs":[]}' });
+        return r.abort();
+      });
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
+      await pg.waitForTimeout(600);
+      return [pg, net];
+    };
+    const ready = async (pg, sel, ms) => { const t0 = Date.now(); await pg.waitForFunction(s => !document.querySelector(s).disabled, sel, { timeout: ms }).catch(() => {}); return (await pg.$eval(sel, b => b.disabled)) ? Infinity : Date.now() - t0; };
+    const says = (pg, sel, re, ms) => pg.waitForFunction(([s, r]) => new RegExp(r).test(document.querySelector(s).textContent), [sel, re.source], { timeout: ms }).then(() => true, () => false);
+    const three = u => log([{ Title: "Good One", Author: "Hale, Ann", "End date": "2025-01-10", "Cover URL": "https://good.test/1.png" }, { Title: "Good Two", Author: "Hale, Ann", "End date": "2025-01-11", "Cover URL": "https://good.test/2.png" }, { Title: "Held Up", Author: "Hale, Ann", "End date": "2025-01-12", ...u }]);
+    const st = pg => pg.textContent("#share-status");
+
+    // on its own: with other windows open, Firefox may not move focus when asked
+    {
+      const [q, net] = await coverPage(three({ "Cover URL": "https://slow.test/3.png" }));
+      await q.evaluate(() => (location.hash = "2025-jan")); await q.waitForTimeout(300);
+      await q.click("#share-open");
+      const one = await q.$("input[name=smode][value=single]"); if (one) await one.evaluate(i => i.click());
+      let ms = await ready(q, "#share-dl", 16000);
+      check("a cover that never answers holds an image up for about 10 seconds, not for good", ms < 15000, `${ms} ms`);
+      check("the status says it's still loading, and shows a title card", /1 cover is still loading, so that book shows a title card for now\. The image updates when it arrives\./.test(await st(q)) && !/wouldn't let/.test(await st(q)), await st(q));
+      await q.evaluate(() => document.querySelector("#share-dl").focus());
+      check("once its host is given up on, the status says it isn't answering", await says(q, "#share-status", /1 cover's host isn't answering, so that book shows a title card\. To try again, close this window and open it again\./, 16000), await st(q));
+      await q.waitForTimeout(300);
+      check("and the redraw leaves focus on Download", await q.evaluate(() => document.activeElement?.id === "share-dl"), await q.evaluate(() => document.activeElement?.id || document.activeElement?.tagName));
+      net.slow = true;
+      await q.keyboard.press("Escape"); await q.waitForTimeout(300);
+      await q.click("#share-open");
+      const again = await q.$("input[name=smode][value=single]"); if (again) await again.evaluate(i => i.click());
+      check("opening the dialog again asks for it again", await says(q, "#share-status", /All 3 covers embedded/, 15000), await st(q));
+      await q.context().close();
+    }
+    await Promise.all([
+      (async () => {
+        const [q] = await coverPage(three({ "Cover URL": "https://late.test/3.png" }));
+        await q.click("#wrap-open");
+        const ms = await ready(q, "#share-dl", 12500);
+        check("My Year in Books goes ahead without a slow cover too", ms < 12500 && /1 cover is still loading/.test(await st(q)), `${ms} ms; ${await st(q)}`);
+        const [d] = await Promise.all([q.waitForEvent("download", { timeout: 20000 }).catch(() => null), q.evaluate(() => document.querySelector("#share-zip").click())]);
+        await q.waitForTimeout(200);
+        check("a ZIP made meanwhile says whose cover it's missing", !!d && /1 cover didn't load in time, so that book shows a title card\./.test(await st(q)), await st(q));
+        check("when the cover arrives, the image is drawn again with it", await says(q, "#share-status", /All 3 covers in this image embedded/, 12000), await st(q));
+        await q.context().close();
+      })(),
+      (async () => {
+        const [q] = await coverPage(three({ "Cover URL": "https://slow.test/3.png", "Found cover": "https://good.test/3.png" }));
+        await q.click("#wrap-open");
+        await ready(q, "#share-dl", 16000);
+        check("a cover that never answers gives way to the Found cover", await says(q, "#share-status", /1 cover uses a different image/, 16000), await st(q));
+        await q.context().close();
+      })(),
+      (async () => {
+        const [q] = await coverPage(three({ "Cover URL": "https://slow.test/3.png" }));
+        await q.evaluate(() => [...document.querySelectorAll("button.book")].find(b => /Held Up/.test(b.getAttribute("aria-label"))).click());
+        await q.waitForTimeout(300); await q.click("#bookm-card");
+        const ms = await ready(q, "#card-dl", 16000);
+        check("a book card goes ahead without a cover that never answers, and says so", ms < 15000 && /The cover is still loading, so the card shows a title card for now\./.test(await q.textContent("#card-status")) && (await q.evaluate(() => document.querySelector("#card-blocked").hidden)), `${ms} ms; ${await q.textContent("#card-status")}`);
+        check("then says its host isn't answering, and offers another image", (await says(q, "#card-blocked-msg", /This cover’s host isn’t answering, so the card shows a title card instead\./, 16000)) && !(await q.evaluate(() => document.querySelector("#card-blocked").hidden)), await q.textContent("#card-blocked-msg"));
+        await q.context().close();
+      })(),
+      (async () => {
+        const [q] = await coverPage(log(Array.from({ length: 30 }, (_, i) => ({ Title: `Bare ${i + 1}`, Author: `Writer ${i + 1}`, "End date": `2025-01-${String(i + 1).padStart(2, "0")}` }))));
+        await q.click("#set-open");
+        await q.evaluate(() => [...document.querySelectorAll("#setm .tog")].find(x => x.querySelector("b").textContent === "Look up covers").querySelector("input").click());
+        await q.keyboard.press("Escape"); await q.waitForTimeout(300);
+        await q.click("#wrap-open");
+        const ms = await ready(q, "#share-dl", 25000);
+        check("an image waits no more than about 10 seconds for a cover lookup under way", ms < 15000 && /covers are still loading/.test(await st(q)), `${ms} ms; ${await st(q)}`);
+        await q.context().close();
+      })()
+    ]);
+
+    // planning long cards
+    const review = Array.from({ length: 100 }, (_, i) => `This is sentence number ${i} about the book, with a clause; and more.`).join(" ");
+    let [q] = await coverPage(log([{ Title: "Long", Author: "Hale, Ann", "End date": "2025-01-10", "Freeform thoughts": review }]), { init: () => { const m = CanvasRenderingContext2D.prototype.measureText; window.__n = 0; CanvasRenderingContext2D.prototype.measureText = function (t) { window.__n++; return m.call(this, t); }; } });
+    await q.click("button.book"); await q.waitForTimeout(300); await q.click("#bookm-card");
+    await ready(q, "#card-zip", 30000);
+    const n = await q.evaluate(() => { const c = document.querySelectorAll("#card-thumbs img").length; return [c, window.__n]; });
+    check("a long review's cards are planned without measuring the same words over and over", n[0] >= 5 && n[1] < 60000, `${n[0]} cards, ${n[1]} measurements`);
+    await q.context().close();
+
+    // ZIP names
+    q = (await coverPage(log([{ Title: "Les Misérables", Author: "Hugo, Victor", "End date": "2025-01-10", "Freeform thoughts": review }])))[0];
+    await q.click("button.book"); await q.waitForTimeout(300); await q.click("#bookm-card");
+    await ready(q, "#card-zip", 30000);
+    const [dz] = await Promise.all([q.waitForEvent("download"), q.evaluate(() => document.querySelector("#card-zip").click())]);
+    const z = require("fs").readFileSync(await dz.path()), cd = z.indexOf(Buffer.from([0x50, 0x4b, 1, 2]));
+    check("a ZIP says its file names are UTF-8, so accents survive", (z.readUInt16LE(6) & 0x800) && (z.readUInt16LE(cd + 8) & 0x800) && z.includes(Buffer.from("misérables")), `${z.readUInt16LE(6)}, ${z.readUInt16LE(cd + 8)}`);
+    await q.context().close();
+
+    // "(latest)"
+    const latest = async rows => {
+      const [pg] = await coverPage(log([{ Title: "Now", Author: "Poe, Tess", Status: "Reading" }, ...rows]));
+      await pg.evaluate(() => [...document.querySelectorAll("button.book")].find(b => /^Now/.test(b.getAttribute("aria-label"))).click());
+      await pg.waitForTimeout(300); await pg.click("#bookm-card"); await pg.waitForTimeout(500);
+      const o = await pg.$$eval("#c-prev option", os => os.map(x => x.textContent).slice(1));
+      await pg.context().close();
+      return o;
+    };
+    const dated = { Title: "Dated", Author: "Hale, Ann", "End date": "2025-12-20" }, undated = { Title: "Undated", Author: "Okoro, Bea", "Month read": "December", "Year read": 2025 };
+    let o = await latest([dated, undated]);
+    check("“(latest)” isn't given to a book with only a month when another was finished that month", o.length === 2 && !o.some(x => /\(latest\)/.test(x)), show(o));
+    o = await latest([{ ...dated, "End date": "2025-11-20" }, undated]);
+    check("it is when that month has no other", /^Undated.*\(latest\)$/.test(o[0]), show(o));
+    o = await latest([dated, { ...undated, "Month read": "November" }]);
+    check("and a dated book in a later month still has it", /^Dated.*\(latest\)$/.test(o[0]), show(o));
+
+    // the footer's list, Settings' timer, and small slips
+    q = (await coverPage(log([{ Title: "Pinned", "End date": "2025-01-10", Rating: 5 }, { Title: "Zero", Author: "Hale, Ann", "End date": "2025-01-11", Series: "Roads", "Series #": 0 }, { Title: "Half", Author: "Hale, Ann", "End date": "2025-01-12", Series: "Roads", "Series #": 0.5 }, { Title: "One and a Half", Author: "Hale, Ann", "End date": "2025-01-13", Series: "Roads", "Series #": 1.5 }]), { init: () => { const s = window.setInterval, c = window.clearInterval; window.__on = new Set(); window.setInterval = (f, ms) => { const id = s(f, ms); if (ms === 1000) window.__on.add(id); return id; }; window.clearInterval = id => { window.__on.delete(id); c(id); }; } }))[0];
+    check("a book with no author is announced by its title alone", await q.evaluate(() => [...document.querySelectorAll("button.book")].some(b => /^Pinned, rated 5\. Open details$/.test(b.getAttribute("aria-label")))), await q.evaluate(() => document.querySelector("button.book").getAttribute("aria-label")));
+    const list = await q.$$eval("#main ul.list li", ls => ls.map(l => l.innerText.replace(/\s+/g, " ")));
+    check("series numbers 0.5 and 1.5 aren't shown as a run", list.some(x => /books 0, 0\.5, 1\.5 /.test(x)), show(list));
+    await q.evaluate(() => [...document.querySelectorAll("button.book")].find(b => /^Pinned/.test(b.getAttribute("aria-label"))).click()); await q.waitForTimeout(300);
+    check("and its details have no empty button", await q.evaluate(() => ![...document.querySelectorAll("#bookm-body button")].some(b => !b.textContent.trim() && !b.getAttribute("aria-label"))), "");
+    await q.evaluate(() => { const i = document.querySelector("#bookm-body .fix input[type=url]"); i.value = "https://good.test/9.png"; i.dispatchEvent(new Event("change")); }); await q.waitForTimeout(400);
+    await q.keyboard.press("Escape"); await q.waitForTimeout(400);
+    await q.evaluate(() => { const b = document.querySelector("#foot [data-picklist]"); b.focus(); b.click(); });
+    const held = [];
+    for (let i = 0; i < 5; i++) { held.push(await q.evaluate(() => document.activeElement?.textContent)); await q.waitForTimeout(1000); }
+    check("“Show which” in the footer keeps focus", held.every(x => x === "Hide"), show(held));
+    await q.evaluate(() => (location.hash = "2025-jan")); await q.waitForTimeout(400);
+    check("series number 0 has its badge on a month's shelf", (await q.$$eval("#main .badge", bs => bs.map(b => b.textContent))).includes("Roads #0"), show(await q.$$eval("#main .badge", bs => bs.map(b => b.textContent))));
+    await q.click("#set-open"); await q.waitForTimeout(300);
+    const on = await q.evaluate(() => window.__on.size);
+    await q.keyboard.press("Escape"); await q.waitForTimeout(1500);
+    check("Settings' timer stops when Settings closes", on === 1 && (await q.evaluate(() => window.__on.size)) === 0, `${on} → ${await q.evaluate(() => window.__on.size)}`);
+    await q.context().close();
+    const days = [];
+    for (const timezoneId of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) { // one of them is always on another day than UTC
+      const [pg] = await coverPage(three({ "Found cover": "https://good.test/3.png" }), { timezoneId, init: () => Object.defineProperty(navigator, "clipboard", { value: { writeText: async t => { window.__copied = t; } } }) });
+      await pg.click("#set-open"); await pg.waitForTimeout(300);
+      await pg.evaluate(() => document.querySelector("#cf-copy").click()); await pg.waitForTimeout(200);
+      days.push(await pg.evaluate(() => { const d = new Date(), p = n => String(n).padStart(2, "0"); return [window.__copied.split("\t").pop(), `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`]; }));
+      await pg.context().close();
+    }
+    check("copied Found covers carry the reader's own date", days.every(([a, b]) => a === b), show(days));
+  }
+
   await browser.close();
   console.log(failed ? `\n${failed} failed.` : "\nAll passed.");
   process.exit(failed ? 1 : 0);
