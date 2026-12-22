@@ -4,6 +4,20 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.28.0 — 2026-12-21
+
+A way to remove everything the page has saved, and fixes to loading and saving your log. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Added
+- **Forget everything.** **Forget the saved data**, at the bottom of the page, now says what stays (your notes, picks, shelves, picked covers, and Settings) and has a second choice that removes those too. It asks once more first, because they can't be brought back. It also says when a published sheet will load again.
+
+### Fixed
+- **A log too big for your browser to save is no longer mixed up with the last one.** The page said it was saved, and the next visit showed the old books under the new file's name. Now it says the log couldn't be saved and what opens next time, and the earlier log keeps its own name.
+- **A file that can't be read no longer closes the log you had open.** A notice names the file and says what went wrong. A folder, or a file that has been moved, gets the same notice; before, nothing happened.
+- **A published link that answers with something else, such as a sign-in page,** no longer hides the copy saved in your browser. The page shows that copy, marked **Not up to date**, and Settings says "Couldn't load that link" instead of "Loaded."
+- **The Not up to date notice goes away** when you open a file yourself, and a published sheet loaded over the sample books isn't labeled as samples.
+- **A column name is always shown as text.** One containing HTML could run as code in the table, which mattered if you opened a log someone else made. Names with quotation marks no longer break sorting, and neither do names the page uses itself, such as Pace.
+
 ## 1.27.3 — 2026-12-21
 
 Fixes to how the page reads your sheet: books it left out or misread without saying so. Your saved choices and the `SETTINGS` block are unchanged.

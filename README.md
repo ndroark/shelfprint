@@ -239,9 +239,9 @@ The major spreadsheet functions have been checked in LibreOffice Calc, and a CSV
 
 ### Loading your log
 
-Drop a CSV onto the page, or click **Choose a file…**. The file is read in your browser and kept in that browser, so the page shows the same data next time you open it. To update, export again, and use **Load new export…** at the top of the page. This is the default, and the most private way: your log goes only where you put it.
+Drop a CSV onto the page, or click **Choose a file…**. The file is read in your browser and kept in that browser, so the page shows the same data next time you open it. To update, export again, and use **Load new export…** at the top of the page. This is the default, and the most private way: your log goes only where you put it. If a file can't be read, the log you had open stays, and the page says what went wrong. If a log is too big for your browser to save (most allow about 5 MB for each site), or saving is blocked, the page still shows it until you close it, and says so.
 
-**Optional: load straight from a published sheet.** In Google Sheets you can publish the Reading Log tab as a CSV (**File → Share → Publish to web**, then choose the Reading Log tab and CSV) and paste that link into the page's **Settings**. The page then loads your latest data each time it opens. Publishing makes the whole tab readable by anyone with the link, including personal columns such as Source, How I found it, and Recommended by, so share the link with care. If the link can't be reached, the page shows the copy saved in your browser with a **Not up to date** notice, rather than presenting old data as current.
+**Optional: load straight from a published sheet.** In Google Sheets you can publish the Reading Log tab as a CSV (**File → Share → Publish to web**, then choose the Reading Log tab and CSV) and paste that link into the page's **Settings**. The page then loads your latest data each time it opens. Publishing makes the whole tab readable by anyone with the link, including personal columns such as Source, How I found it, and Recommended by, so share the link with care. If the link can't be reached, or answers with something that isn't a reading log, the page shows the copy saved in your browser with a **Not up to date** notice, rather than presenting old data as current.
 
 ### Year and month views
 
@@ -497,6 +497,8 @@ All of these live in your browser's local storage, on that device only. Nothing 
 - My Year in Books choices for each year: image order, images switched off, top picks, threads, series, genre shelves, and notes
 - My Month in Books choices, one set for every month: image order and images switched off, and whether a month's share dialog opens as a set or one image
 - The month and year images' size, and their look (Paper or Ink), which My Year in Books and My Month in Books share
+
+**To remove what's saved,** click **Forget the saved data** at the bottom of the page. **Forget the log** removes your log and leaves everything else on this list. **Forget everything…** removes all of it, notes and picks included, after asking once more. Neither can be undone, and neither touches your sheet. If you load from a published sheet, forgetting only the log brings it back from that link.
 
 Your sheet is the permanent record. To keep a picked cover for good, copy its link into your sheet's Cover URL column. To keep looked-up covers, use **Copy found covers**.
 

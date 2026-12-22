@@ -2400,7 +2400,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.27.3"; // see CHANGELOG.md
+  const VERSION = "1.28.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2525,6 +2525,39 @@ th .thsort {
   shareLook:"wrapup:share-look",             // Paper or Ink for the month and year images and sets: "light" or "dark"
   stack:"wrapup:stack"                       // stacking volumes of a series on a month's covers: {comics, other}
 };
+  // every key this page has saved, whichever version saved it; other pages on the same site have their own
+  function savedKeys() {
+    try {
+      return Object.keys(localStorage).filter(k => /^wrapup[:-]/.test(k));
+    } catch (e) {
+      return [];
+    }
+  }
+  const LOG_KEYS = [KEYS.data, KEYS.name, KEYS.savedAt];
+  /* Saves the log with its name and date, all three or none: a file's name is never left beside another file's books.
+   When the browser won't take it (too big, or saving is blocked), what was saved before is put back. */
+  function saveLog(text, name) {
+    let was = null;
+    try {
+      const old = LOG_KEYS.map(k => localStorage.getItem(k));
+      localStorage.setItem(KEYS.data, text);
+      was = old; // from here on, a failure has something to undo
+      localStorage.setItem(KEYS.name, name);
+      localStorage.setItem(KEYS.savedAt, new Date().toISOString());
+      return true;
+    } catch (e) {
+      if (was)
+        try {
+          LOG_KEYS.forEach(k => localStorage.removeItem(k));
+          LOG_KEYS.forEach((k, i) => was[i] != null && localStorage.setItem(k, was[i]));
+        } catch (e2) {
+          LOG_KEYS.forEach(store.del);
+        }
+      return false;
+    }
+  }
+  const longDate = iso =>
+    new Date(iso).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
   const savedHandle = () => store.get(KEYS.handle) ?? SETTINGS.handle; // the reader's name or handle for images, or the page's default
 
   /* ================= state =================
@@ -2540,7 +2573,10 @@ th .thsort {
   let DATE_ORDER = { dayFirst: false, decided: false }; // how the file writes dates like 05/03/2026 (see dateOrder)
   let SOURCE_NAME = ""; // the file's name, for the footer
   let SAMPLE = false; // showing the built-in sample books
+  let NOT_SAVED = false; // the browser wouldn't save the file that's open (see saveLog)
   let STALE_NOTE = ""; // set when a published sheet couldn't be reached and a saved copy is showing
+  let UNSAVED_NOTE = ""; // set when a file you opened couldn't be saved, until it's dismissed
+  let FILE_NOTE = ""; // set when a file couldn't be read and what was open is still showing
   // what is on screen
   let YEAR = null; // the selected year
   let VIEW = "year"; // "year", or a month number 0-11
@@ -4251,6 +4287,24 @@ th .thsort {
     return d;
   }
 
+  /* A notice at the top of the page that stays until it's dismissed. btn: a button of its own, or null. */
+  function notice(html, cls, btn, dismiss) {
+    const n = htmlNode(
+      "div",
+      { class: `filterbar stale ${cls}`.trim(), role: "status", tabindex: "-1" },
+      `<span>${html}</span>`
+    );
+    const ok = htmlNode("button", { class: "btn small", type: "button" }, "Dismiss");
+    ok.onclick = () => {
+      dismiss();
+      FOCUS_NEXT = "#main h1";
+      render();
+    };
+    if (btn) n.append(btn);
+    n.append(ok);
+    main.appendChild(n);
+  }
+
   /* ================= drawing the page ================= */
   function render() {
     const findFocused = !!FIND.el && FIND.el.contains(document.activeElement);
@@ -4386,21 +4440,19 @@ th .thsort {
         main.appendChild(nb);
       }
     }
-    if (STALE_NOTE) {
-      const sb = htmlNode(
-        "div",
-        { class: "filterbar stale", role: "status" },
-        `<span><b>Not up to date.</b> ${esc(STALE_NOTE)}</span>`
+    if (FILE_NOTE) {
+      const pick = htmlNode(
+        "button",
+        { class: "btn small", type: "button", "data-pick": "" },
+        "Choose another file…"
       );
-      const tr = htmlNode("button", { class: "btn small", type: "button" }, "Try again");
-      tr.onclick = () => location.reload();
-      const ok = htmlNode("button", { class: "btn small", type: "button" }, "Dismiss");
-      ok.onclick = () => {
-        STALE_NOTE = "";
-        render();
-      };
-      sb.append(tr, ok);
-      main.appendChild(sb);
+      notice(FILE_NOTE, "badfile", pick, () => (FILE_NOTE = ""));
+    }
+    if (UNSAVED_NOTE) notice(UNSAVED_NOTE, "unsaved", null, () => (UNSAVED_NOTE = ""));
+    if (STALE_NOTE) {
+      const again = htmlNode("button", { class: "btn small", type: "button" }, "Try again");
+      again.onclick = () => location.reload();
+      notice(`<b>Not up to date.</b> ${esc(STALE_NOTE)}`, "", again, () => (STALE_NOTE = ""));
     }
     renderReport();
     if (FILTER) {
@@ -6322,7 +6374,7 @@ th .thsort {
       ...(isYear ? [["month", "Month", b => (b.month != null ? MONTHS_SHORT[b.month] : "")]] : []),
       ["status", "Status"],
       ["genre", "Genre"],
-      ...DIMS.map(dm => [dm.key, dm.tiny, b => b.scores[dm.key], 1]),
+      ...DIMS.map(dm => [dm.key, dm.tiny, b => b.scores[dm.key], 1, b => b.scores[dm.key]]),
       ["avg", "Matrix", b => (b.avg != null ? fmt1(b.avg) : ""), 1],
       ["rating", "Rating", null, 1],
       ["format", "Format"],
@@ -6352,7 +6404,7 @@ th .thsort {
         if (y == null || y === "") return -1;
         return (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) * TABLE_SORT.dir;
       });
-      wrap.innerHTML = `<table><thead><tr>${cols.map(c => `<th class="${c[3] ? "n" : ""}" data-k="${c[0]}" aria-sort="${TABLE_SORT.k === c[0] ? (TABLE_SORT.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" class="thsort">${c[1]}${TABLE_SORT.k === c[0] ? (TABLE_SORT.dir > 0 ? " ↑" : " ↓") : ""}</button></th>`).join("")}</tr></thead><tbody>${rows
+      wrap.innerHTML = `<table><thead><tr>${cols.map(c => `<th class="${c[3] ? "n" : ""}" data-k="${esc(c[0])}" aria-sort="${TABLE_SORT.k === c[0] ? (TABLE_SORT.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" class="thsort">${esc(c[1])}${TABLE_SORT.k === c[0] ? (TABLE_SORT.dir > 0 ? " ↑" : " ↓") : ""}</button></th>`).join("")}</tr></thead><tbody>${rows
         .map(
           b =>
             `<tr>${cols
@@ -6372,7 +6424,8 @@ th .thsort {
                 ? { k, dir: -TABLE_SORT.dir }
                 : { k, dir: cols.find(c => c[0] === k)[3] ? -1 : 1 };
             draw();
-            wrap.querySelector(`th[data-k="${k}"] button`)?.focus(); // stays on the column just sorted
+            // stays on the column just sorted
+            [...wrap.querySelectorAll("th")].find(x => x.dataset.k === k)?.firstElementChild.focus();
           })
       );
       wrap.querySelectorAll("td button").forEach(
@@ -6399,7 +6452,7 @@ th .thsort {
     $("#foot").innerHTML = `<div>${
       SAMPLE
         ? `Showing <b>sample books</b>. Nothing is saved. `
-        : `${SOURCE_NAME ? `Showing <b>${esc(SOURCE_NAME)}</b>, saved in this browser only. ` : ""}Your reading data is read and kept in this browser.
+        : `${SOURCE_NAME ? `Showing <b>${esc(SOURCE_NAME)}</b>, ${NOT_SAVED ? "which isn't saved in this browser" : "saved in this browser only"}. ` : ""}Your reading data is read ${NOT_SAVED ? "" : "and kept "}in this browser.
     <button class="linky" type="button" id="forget">Forget the saved data</button>`
     }</div>
     <div>Outside connections: cover links from your sheet <b>${on(CFG.coverUrls)}</b> · cover lookup (Open Library) <b>${on(CFG.coverLookup)}</b>${CFG.coverLookup ? ` · Google Books <b>${on(CFG.googleBooks)}</b>` : ""} · share-image fallback (images.weserv.nl) <b>${on(CFG.exportProxy)}</b> · web font (Google Fonts) <b>${on(CFG.webFont)}</b>${CFG.dataUrl ? " · auto-load from your published sheet <b>on</b>" : ""}. ${LOCKED ? "Set by whoever installed this page." : `<button class="linky" type="button" id="foot-set">Change</button>`}</div>
@@ -6408,23 +6461,33 @@ th .thsort {
     <div class="foot-brand"><b>Shelfprint</b> ${VERSION} · Make something of your reading${TEMPLATE_URL ? ` · <a href="${esc(TEMPLATE_URL)}" target="_blank" rel="noopener">Get the tracker template</a>` : ""}${sourceUrl() ? ` · <a href="${esc(sourceUrl())}" target="_blank" rel="noopener">Guide and source</a>` : ""}</div>`;
     $("#foot-set")?.addEventListener("click", openSettings);
     updateUnsavedLine();
-    // one tap deletes the saved log, so it asks first
+    // Forgetting can't be undone, so it asks first; removing notes and picks too, which are nowhere else, asks twice.
     if ($("#forget"))
       $("#forget").onclick = () => {
-        const ask = htmlNode(
-          "span",
-          { role: "group", "aria-label": "Forget the saved data?" },
-          `<b>Forget the saved data?</b> This removes your log from this browser. Your sheet isn't touched. <button class="linky" type="button" data-f="yes">Forget it</button> · <button class="linky" type="button" data-f="no">Keep it</button>`
-        );
+        const link = (f, t) => `<button class="linky" type="button" data-f="${f}">${t}</button>`,
+          ask = htmlNode(
+            "span",
+            { role: "group", "aria-label": "Forget the saved data?" },
+            `<b>Forget the saved data?</b> This removes your log from this browser. Your notes, picks, shelves, picked covers, and Settings stay. Your sheet isn't touched.${CFG.dataUrl ? " Your published sheet will load again, because the page still has its link." : ""} ${link("yes", "Forget the log")} · ${link("all", "Forget everything…")} · ${link("no", "Keep it")}`
+          );
+        const keepFocused = () => ask.querySelector('[data-f="no"]').focus();
         $("#forget").replaceWith(ask);
-        ask.querySelector('[data-f="no"]').focus();
+        keepFocused();
+        const forget = keys => {
+          stopLookups(); // a cover found now would be saved again
+          keys.forEach(store.del);
+          location.hash = "";
+          location.reload();
+        };
         ask.onclick = e => {
-          if (e.target.dataset.f === "yes") {
-            store.del(KEYS.data);
-            store.del(KEYS.name);
-            location.hash = "";
-            location.reload();
-          } else if (e.target.dataset.f === "no") {
+          const f = e.target.dataset.f;
+          if (f === "yes") forget(LOG_KEYS);
+          else if (f === "all") {
+            ask.setAttribute("aria-label", "Forget everything?");
+            ask.innerHTML = `<b>Forget everything?</b> This removes your log and everything else this page has saved in this browser: notes, picks, threads, series, shelves, covers, image choices, your handle, and Settings. It can't be undone. Your sheet isn't touched. ${link("really", "Yes, forget everything")} · ${link("no", "Keep it")}`;
+            keepFocused();
+          } else if (f === "really") forget(savedKeys());
+          else if (f === "no") {
             renderFooter();
             $("#forget")?.focus();
           }
@@ -7074,8 +7137,8 @@ th .thsort {
           try {
             const r = await fetch(CFG.dataUrl);
             if (!r.ok) throw new Error(r.status);
-            STALE_NOTE = "";
-            load(await r.text(), "your published sheet", true);
+            if (!load(await r.text(), PUBLISHED, { save: true, link: true }))
+              throw new Error("not a reading log");
             sv.textContent = "Loaded";
           } catch (e) {
             sv.textContent = "Couldn't load that link";
@@ -14657,23 +14720,50 @@ th .thsort {
     return [head.join(","), ...rows].join("\n");
   }
   function loadSample() {
-    SAMPLE = true;
     if (!cfgSeen()) saveCfg();
-    load(sampleCSV(), "sample books", false);
+    load(sampleCSV(), "sample books", { sample: true });
   } // they just saw the connections on the welcome screen
 
-  // notUtf8: the file was read as Windows text (see readFile), so Check your sheet says so
-  function load(text, name, save, notUtf8) {
-    let books;
+  const PUBLISHED = "your published sheet"; // the name a log loaded from a link goes by
+  /* The books in a file's text. A file that can't be read throws, and leaves the page as it was: reading one sets what's
+   known about its columns, so that's put back for the log still open. */
+  function parseLog(text) {
+    const was = [DIMS, HAS_COLUMN, ISSUES, DECIMAL_COMMA, DATE_ORDER];
     try {
-      books = toBooks(parseDelimited(text));
+      const books = toBooks(parseDelimited(text));
       if (!books.length) throw new Error("no rows with a Title.");
+      return books;
     } catch (e) {
-      welcome("Couldn't read that file: " + e.message);
+      [DIMS, HAS_COLUMN, ISSUES, DECIMAL_COMMA, DATE_ORDER] = was;
+      throw e;
+    }
+  }
+  // A file that couldn't be read. An open log stays open, with a notice; otherwise the start screen says so.
+  function badFile(name, why) {
+    if (!ALL_BOOKS.length) {
+      welcome("Couldn't read that file: " + why);
       document.querySelector(".welcome .err")?.focus();
       return;
     }
+    FILE_NOTE = `<b>Couldn't read ${esc(name || "that file")}:</b> ${esc(why)} What's on the page hasn't changed.`;
+    render();
+    main.querySelector(".badfile")?.focus();
+  }
+  /* Opens a log, and says whether it could. save: keep it for the next visit. sample: the built-in books. link: it came
+   from a published sheet, so the caller says what went wrong. stale: why a saved copy is showing instead of the sheet.
+   notUtf8: the file was read as Windows text (see readFile), so Check your sheet says so. */
+  function load(text, name, { save, sample, link, stale, notUtf8 } = {}) {
+    let books;
+    try {
+      books = parseLog(text);
+    } catch (e) {
+      if (!link) badFile(name, e.message);
+      return false;
+    }
     if (notUtf8) ISSUES.encoding.push(name || "Your file");
+    SAMPLE = !!sample;
+    STALE_NOTE = stale || "";
+    FILE_NOTE = UNSAVED_NOTE = "";
     ALL_BOOKS = books;
     SOURCE_NAME = name || "";
     // Each finished or DNF book already has its year (see resolveYear); books without one stay out of every year.
@@ -14683,10 +14773,17 @@ th .thsort {
     migrateCoverKeys(books);
     const ph = parseHash();
     YEAR = ph.y && YEARS.includes(ph.y) ? ph.y : (YEARS[0] ?? null);
-    if (save) {
-      store.set(KEYS.data, text);
-      store.set(KEYS.name, name || "");
-      store.set(KEYS.savedAt, new Date().toISOString());
+    NOT_SAVED = !!save && !saveLog(text, name || "");
+    // a published sheet loads again by itself, so only the footer mentions it
+    if (NOT_SAVED && !link) {
+      const at = store.get(KEYS.savedAt);
+      UNSAVED_NOTE = `<b>This log couldn't be saved in your browser.</b> It may be too big, or saving may be blocked. You can use the page as usual until you close it. Next time, ${
+        CFG.dataUrl
+          ? "your published sheet loads instead."
+          : store.get(KEYS.data)
+            ? `the page opens the last log it saved (${esc(store.get(KEYS.name) || "no name")}${at ? `, ${longDate(at)}` : ""}).`
+            : "you'll need to load it again."
+      }`;
     }
     stopLookups(); // the last file's books aren't looked up any more
     FILTER = null;
@@ -14702,6 +14799,7 @@ th .thsort {
     $("#bar").hidden = false;
     padForBar();
     render();
+    return true;
   }
   // a control focused with the keyboard is never hidden under the sticky top bar
   function padForBar() {
@@ -14710,7 +14808,7 @@ th .thsort {
   addEventListener("resize", padForBar);
   function readFile(f) {
     if (!f) return;
-    f.arrayBuffer().then(buf => {
+    const read = buf => {
       const u = new Uint8Array(buf);
       let text,
         notUtf8 = false;
@@ -14725,9 +14823,10 @@ th .thsort {
           text = new TextDecoder("windows-1252").decode(u);
           notUtf8 = true;
         }
-      SAMPLE = false;
-      load(text, f.name, true, notUtf8);
-    });
+      load(text, f.name, { save: true, notUtf8 });
+    };
+    // a folder, or a file that has been moved
+    f.arrayBuffer().then(read, () => badFile(f.name, "the browser couldn't open it."));
   }
   document.addEventListener("click", e => {
     if (e.target.closest?.("[data-pick]")) $("#file").click();
@@ -14781,7 +14880,9 @@ th .thsort {
       try {
         const r = await fetch(CFG.dataUrl);
         if (!r.ok) throw new Error("HTTP " + r.status);
-        load(await r.text(), "your published sheet", true);
+        // a link can also answer with something else, such as a sign-in page
+        if (!load(await r.text(), PUBLISHED, { save: true, link: true }))
+          throw new Error("not a reading log");
         return;
       } catch (e) {
         console.warn("dataUrl failed", e);
@@ -14790,11 +14891,12 @@ th .thsort {
     }
     const saved = store.get(KEYS.data);
     if (saved) {
-      if (refreshFailed) {
-        const at = store.get(KEYS.savedAt);
-        STALE_NOTE = `Couldn't load your published sheet just now, so this is the copy saved in this browser${at ? ` on ${new Date(at).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}` : ""}. Books you've added since then won't show yet.`;
-      }
-      load(saved, store.get(KEYS.name) || "", false);
+      const at = store.get(KEYS.savedAt);
+      load(saved, store.get(KEYS.name) || "", {
+        stale:
+          refreshFailed &&
+          `Couldn't load your published sheet just now, so this is the copy saved in this browser${at ? ` on ${longDate(at)}` : ""}. Books you've added since then won't show yet.`
+      });
       return;
     }
     if (refreshFailed) {

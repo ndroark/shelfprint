@@ -2512,6 +2512,141 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await pl.context().close();
   }
 
+  console.log("\nLoading and saving: logs that can't be saved or read, a published sheet, and forgetting");
+  {
+    const HL = ["Title", "Author", "Status", "End date", "Rating"];
+    const log = (name, n) => csv([HL, ...Array.from({ length: n }, (_, i) => [`${name} ${i + 1}`, "Hale, Ann", "Finished", `2025-0${i + 1}-10`, 4])]);
+    const file = (name, text) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+    const give = async (pg, name, text) => { await pg.setInputFiles("#file", file(name, text)); await pg.waitForTimeout(700); };
+    const say = (pg, sel) => pg.$$eval(sel, es => es.map(e => e.innerText.replace(/\s+/g, " ")).join(" | "));
+    const count = async pg => (await tiles(pg))[0]?.v;
+    const saved = pg => pg.evaluate(() => [localStorage.getItem("wrapup:data")?.slice(0, 60).split("\n")[1] ?? null, localStorage.getItem("wrapup:name")]);
+    const tap = (pg, sel) => pg.evaluate(s => document.querySelector(s)?.click(), sel);
+    const big = csv([[...HL, "My own notes"], ["Big Book 1", "Hale, Ann", "Finished", "2025-01-10", 4, "x".repeat(5.6e6)], ["Big Book 2", "Hale, Ann", "Finished", "2025-02-10", 4, ""], ["Big Book 3", "Hale, Ann", "Finished", "2025-02-11", 4, ""]]);
+
+    // a log the browser won't save
+    let q = await open(log("Old Book", 2));
+    await give(q, "new-log.csv", big);
+    check("a log too big to save still opens", (await count(q)) === "3", await count(q));
+    check("and the page says it couldn't be saved, and what opens next time", /This log couldn't be saved in your browser\..*Next time, the page opens the last log it saved \(log\.csv, .*20\d\d\)\./.test(await say(q, "#main .filterbar")), await say(q, "#main .filterbar"));
+    check("the footer doesn't say it's saved", /Showing new-log\.csv, which isn't saved in this browser\. Your reading data is read in this browser\./.test(await say(q, "#foot")), await say(q, "#foot"));
+    check("the log saved before keeps its own name", /^Old Book 1/.test((await saved(q))[0]) && (await saved(q))[1] === "log.csv", show(await saved(q)));
+    await q.reload(); await q.waitForTimeout(700);
+    check("the next visit opens that log, under that name", (await count(q)) === "2" && /Showing log\.csv, saved in this browser only/.test(await say(q, "#foot")), `${await count(q)}; ${await say(q, "#foot")}`);
+    await q.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "wrapup:name" && v === "half.csv") throw new Error("full"); return set.call(this, k, v); }; });
+    await give(q, "half.csv", log("Half Book", 1));
+    check("when only the file's name won't save, the earlier log and name are put back together", /^Old Book 1/.test((await saved(q))[0]) && (await saved(q))[1] === "log.csv", show(await saved(q)));
+    await give(q, "small.csv", log("Small Book", 1));
+    check("the notice goes when a log that can be saved is opened", !/couldn't be saved/.test(await say(q, "#main")) && (await saved(q))[1] === "small.csv", show(await saved(q)));
+    await q.context().close();
+    q = await (await browser.newContext()).newPage();
+    await q.route(/^https?:\/\//, r => r.abort());
+    await q.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("blocked"); }; });
+    await q.goto("file://" + HTML);
+    await give(q, "log.csv", log("Old Book", 2));
+    check("with saving blocked, the page says the log will need loading again", (await count(q)) === "2" && /Next time, you'll need to load it again\./.test(await say(q, "#main .filterbar")), await say(q, "#main .filterbar"));
+    await q.context().close();
+
+    // a file that can't be read
+    q = await open("Title;Author;Status;End date;Rating\nUn livre;Hale, Ann;Finished;2025-01-10;3,5\nDeux;Hale, Ann;Finished;2025-02-10;4,5");
+    await give(q, "<b>wrong</b>.csv", "a,b\n1,2");
+    check("a file that can't be read leaves the open log on the page", (await count(q)) === "2" && !(await q.$(".welcome")) && (await q.evaluate(() => !document.querySelector("#bar").hidden)), await say(q, "#main"));
+    check("and a notice says so, names the file, and has focus", /Couldn't read <b>wrong<\/b>\.csv: couldn't find a header row with a Title column\. What's on the page hasn't changed\./.test(await say(q, "#main .filterbar")) && (await q.evaluate(() => document.activeElement?.classList.contains("badfile"))), await say(q, "#main .filterbar"));
+    check("the log is still saved under its own name", (await saved(q))[1] === "log.csv" && /Showing log\.csv, saved/.test(await say(q, "#foot")), show(await saved(q)));
+    await q.evaluate(() => [...document.querySelectorAll(".badfile .btn")].find(b => b.textContent === "Dismiss")?.click());
+    check("Dismiss removes it and puts focus on the heading", !(await q.$(".badfile")) && (await q.evaluate(() => document.activeElement?.tagName === "H1")), await say(q, "#main .filterbar"));
+    await q.evaluate(() => { Blob.prototype.arrayBuffer = () => Promise.reject(new Error("gone")); });
+    await give(q, "folder", "Title\nx");
+    check("a folder, or a file that's gone, is reported too", /Couldn't read folder: the browser couldn't open it\./.test(await say(q, "#main .filterbar")), await say(q, "#main .filterbar"));
+    await q.context().close();
+    q = await (await browser.newContext()).newPage();
+    await q.route(/^https?:\/\//, r => r.abort());
+    await q.goto("file://" + HTML);
+    await q.click("#try-sample"); await q.waitForTimeout(500);
+    const samples = await count(q);
+    await give(q, "wrong.csv", "a,b\n1,2");
+    check("with the sample books open, they stay, still marked as samples", !!samples && (await count(q)) === samples && /Showing sample books/.test(await say(q, "#foot")), await say(q, "#foot"));
+    await q.context().close();
+
+    // a published sheet
+    const PUB = "https://sheet.test/pub?output=csv";
+    let answer = { status: 200, contentType: "text/html", body: "<!DOCTYPE html><title>Sign in</title><p>Sign in, to continue</p>" };
+    const pubPage = async () => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, r => (r.request().url() === PUB ? r.fulfill({ ...answer, headers: { "access-control-allow-origin": "*" } }) : r.abort()));
+      await pg.goto("file://" + HTML);
+      return pg;
+    };
+    const link = async pg => {
+      await pg.evaluate(() => document.querySelector("#bar").hidden ? document.querySelector("#foot-set").click() : document.querySelector("#set-open").click());
+      await pg.fill("#setm .urlrow input", PUB);
+      await pg.click("#setm .urlrow button"); await pg.waitForTimeout(600);
+      const says = await pg.textContent("#setm .urlrow button");
+      await pg.keyboard.press("Escape"); await pg.waitForTimeout(300);
+      return says;
+    };
+    q = await pubPage();
+    await give(q, "log.csv", log("Old Book", 2));
+    let says = await link(q);
+    check("Settings says when a published link isn't a reading log", says === "Couldn't load that link", says);
+    check("and the log that was open stays open", (await count(q)) === "2", await say(q, "#main"));
+    await q.reload(); await q.waitForTimeout(700);
+    check("the next visit shows the saved copy, marked Not up to date", (await count(q)) === "2" && /Not up to date\. Couldn't load your published sheet just now/.test(await say(q, "#main .filterbar")), await say(q, "#main"));
+    await give(q, "fresh.csv", log("Fresh Book", 3));
+    check("opening a file yourself takes that notice away", (await count(q)) === "3" && !/Not up to date/.test(await say(q, "#main")), await say(q, "#main .filterbar"));
+    answer = { status: 200, contentType: "text/csv", body: log("Sheet Book", 4) };
+    says = await link(q);
+    check("a link that is a reading log loads", says === "Loaded" && (await count(q)) === "4", `${says}, ${await count(q)}`);
+    await tap(q, "#forget");
+    check("Forget the saved data says the published sheet will load again", /Your published sheet will load again/.test(await say(q, "#foot")), await say(q, "#foot"));
+    answer = { status: 200, contentType: "text/csv", body: big };
+    await q.reload(); await q.waitForTimeout(1200);
+    check("a published sheet too big to save opens with no notice, and the footer says it isn't saved", (await count(q)) === "3" && !/couldn't be saved/.test(await say(q, "#main")) && /your published sheet, which isn't saved in this browser/.test(await say(q, "#foot")), await say(q, "#foot"));
+    await q.context().close();
+    q = await pubPage();
+    await q.click("#try-sample"); await q.waitForTimeout(500);
+    answer = { status: 200, contentType: "text/csv", body: log("Sheet Book", 4) };
+    await link(q);
+    check("a published sheet loaded over the sample books isn't marked as samples", (await count(q)) === "4" && !/sample/i.test(await say(q, "#foot")), await say(q, "#foot"));
+    await q.context().close();
+
+    // forgetting
+    const seed = pg => pg.evaluate(() => { localStorage.setItem("wrapup:note:2025", "a good year"); localStorage.setItem("wrapup:featured:2025", "[]"); localStorage.setItem("wrapup-handle", "@me"); localStorage.setItem("wrapup-look:x|y", "none"); localStorage.setItem("another-page", "1"); });
+    const keys = pg => pg.evaluate(() => Object.keys(localStorage).sort());
+    q = await open(log("Old Book", 2));
+    await seed(q);
+    await tap(q, "#forget");
+    check("Forget the saved data says what stays", /Your notes, picks, shelves, picked covers, and Settings stay\./.test(await say(q, "#foot")), await say(q, "#foot"));
+    await tap(q, '#foot [data-f="yes"]'); await q.waitForTimeout(800);
+    let ks = await keys(q);
+    check("Forget the log removes the log, its name, and its date, and nothing else", !!(await q.$(".welcome")) && !ks.some(k => /^wrapup:(data|name|saved-at)$/.test(k)) && ["wrapup:note:2025", "wrapup:featured:2025", "wrapup-handle", "wrapup:settings", "another-page"].every(k => ks.includes(k)), show(ks));
+    await give(q, "log.csv", log("Old Book", 2));
+    await tap(q, "#forget"); await tap(q, '#foot [data-f="all"]');
+    check("Forget everything asks again first, with focus on Keep it", /Forget everything\? .*It can't be undone\./.test(await say(q, "#foot")) && (await q.evaluate(() => document.activeElement?.dataset.f === "no")) && (await keys(q)).includes("wrapup:note:2025"), await say(q, "#foot"));
+    await tap(q, '#foot [data-f="no"]');
+    check("Keep it keeps everything", (await keys(q)).includes("wrapup:data") && (await keys(q)).includes("wrapup:note:2025") && (await q.evaluate(() => document.activeElement?.id === "forget")), show(await keys(q)));
+    await tap(q, "#forget"); await tap(q, '#foot [data-f="all"]'); await tap(q, '#foot [data-f="really"]'); await q.waitForTimeout(800);
+    ks = await keys(q);
+    check("Yes, forget everything removes all the page has saved, and nothing of another page's", !!(await q.$(".welcome")) && show(ks) === show(["another-page"]), show(ks));
+    await q.context().close();
+
+    // column names are text, never HTML
+    const bad = `"><img src=x onerror="window.__ran=1">`;
+    q = await open(csv([["Title", "Author", "Status", "End date", "Rating", bad, 'The "Wow" factor', "Pace", "Matrix Average"], ["Plot A", "Hale, Ann", "Finished", "2025-01-10", 4, 4, 2, 1, 3], ["Plot B", "Hale, Ann", "Finished", "2025-01-12", 4, 3, 5, 3, 3], ["Plot C", "Hale, Ann", "Finished", "2025-02-12", 4, "great", 3, 2, 3]]));
+    await q.evaluate(() => { const d = document.querySelector("details.table"); if (d) d.open = true; document.querySelector(".filterbar.report .btn")?.click(); });
+    await month(q, "2025-jan"); await month(q, "year");
+    await q.evaluate(() => document.querySelector("details.table") && (document.querySelector("details.table").open = true));
+    check("HTML in a column's name is shown as text and never runs", !(await q.evaluate(() => window.__ran)) && !(await q.$('#root img[src="x"]')), await q.evaluate(() => `ran: ${window.__ran}`));
+    const sortBy = async i => { await q.evaluate(i => document.querySelectorAll("details.table th button")[i].click(), i); return q.$$eval("details.table td button", bs => bs.map(b => b.textContent).join()); };
+    const at = await q.$$eval("details.table th", ts => ts.findIndex(t => /wow/i.test(t.dataset.k)));
+    const order = await sortBy(at);
+    check("a column with quotation marks in its name sorts, and keeps focus", order === "Plot B,Plot C,Plot A" && (await q.evaluate(() => /wow/i.test(document.activeElement?.closest("th")?.dataset.k || ""))), order);
+    const pace = await sortBy(at + 1);
+    check("so does one named like something the page works out itself", pace === "Plot B,Plot C,Plot A", pace);
+    await q.context().close();
+  }
+
   await browser.close();
   console.log(failed ? `\n${failed} failed.` : "\nAll passed.");
   process.exit(failed ? 1 : 0);
