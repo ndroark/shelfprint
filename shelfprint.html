@@ -7408,7 +7408,8 @@ th .thsort {
       check();
     });
   }
-  const cacheBust = u => u + (u.includes("?") ? "&" : "?") + "share=1";
+  let shareTry = 1; // goes up when covers are asked for again: Safari won't ask twice for an address that never answered
+  const cacheBust = u => u + (u.includes("?") ? "&" : "?") + "share=" + shareTry;
   /* A bigger copy of a cover, where its address says what size to send: Google Books sends a thumbnail about 128 px
    wide unless asked for more; Amazon and Goodreads put a size in the file name (._SY75_); Open Library has -S and -M;
    WordPress sites name a smaller copy by its size (-300x450).
@@ -7512,7 +7513,11 @@ th .thsort {
     return p;
   }
   // covers whose host didn't answer are asked for again the next time an image dialog opens
-  const retrySlowCovers = () => exportImgCache.forEach((p, id) => p.how.slow && exportImgCache.delete(id));
+  function retrySlowCovers() {
+    const n = exportImgCache.size;
+    exportImgCache.forEach((p, id) => p.how.slow && exportImgCache.delete(id));
+    if (exportImgCache.size < n) shareTry++;
+  }
   /* The covers for an image, by book id. It goes ahead without the ones still missing when 10 seconds have passed with
    nothing arriving, or, for books still being looked up, 10 seconds in all. Those are listed in .late: the image shows
    title cards for them, says so, and is drawn again when they're settled (see drawAgainWhenIn). */

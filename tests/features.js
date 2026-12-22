@@ -2676,26 +2676,27 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     const three = u => log([{ Title: "Good One", Author: "Hale, Ann", "End date": "2025-01-10", "Cover URL": "https://good.test/1.png" }, { Title: "Good Two", Author: "Hale, Ann", "End date": "2025-01-11", "Cover URL": "https://good.test/2.png" }, { Title: "Held Up", Author: "Hale, Ann", "End date": "2025-01-12", ...u }]);
     const st = pg => pg.textContent("#share-status");
 
+    // on its own: with other windows open, Firefox may not move focus when asked
+    {
+      const [q, net] = await coverPage(three({ "Cover URL": "https://slow.test/3.png" }));
+      await q.evaluate(() => (location.hash = "2025-jan")); await q.waitForTimeout(300);
+      await q.click("#share-open");
+      const one = await q.$("input[name=smode][value=single]"); if (one) await one.evaluate(i => i.click());
+      let ms = await ready(q, "#share-dl", 16000);
+      check("a cover that never answers holds an image up for about 10 seconds, not for good", ms < 15000, `${ms} ms`);
+      check("the status says it's still loading, and shows a title card", /1 cover is still loading, so that book shows a title card for now\. The image updates when it arrives\./.test(await st(q)) && !/wouldn't let/.test(await st(q)), await st(q));
+      await q.evaluate(() => document.querySelector("#share-dl").focus());
+      check("once its host is given up on, the status says it isn't answering", await says(q, "#share-status", /1 cover's host isn't answering, so that book shows a title card\. To try again, close this window and open it again\./, 16000), await st(q));
+      await q.waitForTimeout(300);
+      check("and the redraw leaves focus on Download", await q.evaluate(() => document.activeElement?.id === "share-dl"), await q.evaluate(() => document.activeElement?.id || document.activeElement?.tagName));
+      net.slow = true;
+      await q.keyboard.press("Escape"); await q.waitForTimeout(300);
+      await q.click("#share-open");
+      const again = await q.$("input[name=smode][value=single]"); if (again) await again.evaluate(i => i.click());
+      check("opening the dialog again asks for it again", await says(q, "#share-status", /All 3 covers embedded/, 15000), await st(q));
+      await q.context().close();
+    }
     await Promise.all([
-      (async () => {
-        const [q, net] = await coverPage(three({ "Cover URL": "https://slow.test/3.png" }));
-        await q.evaluate(() => (location.hash = "2025-jan")); await q.waitForTimeout(300);
-        await q.click("#share-open");
-        const one = await q.$("input[name=smode][value=single]"); if (one) await one.evaluate(i => i.click());
-        let ms = await ready(q, "#share-dl", 16000);
-        check("a cover that never answers holds an image up for about 10 seconds, not for good", ms < 15000, `${ms} ms`);
-        check("the status says it's still loading, and shows a title card", /1 cover is still loading, so that book shows a title card for now\. The image updates when it arrives\./.test(await st(q)) && !/wouldn't let/.test(await st(q)), await st(q));
-        await q.evaluate(() => document.querySelector("#share-dl").focus());
-        check("once its host is given up on, the status says it isn't answering", await says(q, "#share-status", /1 cover's host isn't answering, so that book shows a title card\. To try again, close this window and open it again\./, 16000), await st(q));
-        await q.waitForTimeout(300);
-        check("and the redraw leaves focus on Download", await q.evaluate(() => document.activeElement?.id === "share-dl"), await q.evaluate(() => document.activeElement?.id || document.activeElement?.tagName));
-        net.slow = true;
-        await q.keyboard.press("Escape"); await q.waitForTimeout(300);
-        await q.click("#share-open");
-        const again = await q.$("input[name=smode][value=single]"); if (again) await again.evaluate(i => i.click());
-        check("opening the dialog again asks for it again", await says(q, "#share-status", /All 3 covers embedded/, 15000), await st(q));
-        await q.context().close();
-      })(),
       (async () => {
         const [q] = await coverPage(three({ "Cover URL": "https://late.test/3.png" }));
         await q.click("#wrap-open");
