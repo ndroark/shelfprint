@@ -254,7 +254,7 @@ const CUSTOM = (() => {
     await p.reload(); await settle(p, 900); rec('B.reload', await html(p, '#main') + p.url().split('#')[1]);
     await clk(p, '#forget'); await settle(p, 900); rec('B.forgot', await html(p, '#root') + await storage(p));
     // bad file
-    await loadCsv(p, 'a,b\n1,2', 'bad.csv'); rec('B.bad', await html(p, '.dropzone'));
+    await loadCsv(p, 'a,b\n1,2', 'bad.csv'); rec('B.bad', await html(p, '.dropzone, .badfile'));
     await p.context().close();
   }
 
