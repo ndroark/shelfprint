@@ -4,6 +4,15 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.28.2 — 2026-12-29
+
+Better cover grids in My Month in Books, My Year in Books, and the single image. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **No more lone book on the last row.** Books are shared out evenly over the rows, in the same order as before: 15 are 5, 5, and 5, not 7, 7, and 1, and 13 are 5, 4, and 4.
+- **Larger covers in full months.** When height is what limits the covers, titles run a little wider than their covers, in slightly smaller type if that helps, so they take fewer lines and leave more room for covers. Titles are also cut short less often.
+- **Rows no longer hold space nothing uses,** such as a line for volume numbers under a title that has none.
+
 ## 1.28.1 — 2026-12-21
 
 Faster long book cards, images that no longer wait forever for a cover, and small display fixes. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
