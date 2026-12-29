@@ -2847,6 +2847,33 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
       }
       await closeShare(pg);
     }
+    // full months: 18 on one image; more go over two, and the higher rated never have smaller covers. A cover's width
+    // is told by its rating's diamonds and its title's type, so the type is compared here.
+    await pg.addInitScript(() => {
+      const f = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { if (this.canvas.id === "share-canvas") (window.__type ||= []).push([String(t), parseFloat(this.font.match(/([\d.]+)px/)[1])]); return f.call(this, t, ...r); };
+    });
+    for (const [n, want, long] of [[18, [18]], [19, [9, 10]], [21, [10, 11]], [22, [10, 12]], [21, [10, 11], true], [40, [12, 14, 14]]]) {
+      await pg.goto("about:blank"); await pg.goto("file://" + HTML);
+      const bs = Array.from({ length: n }, (_, i) => [`Book${i + 1} of the ${long && i < 10 ? "Extraordinarily Disappointing Circumstances Surrounding" : "Road"}`, "Hale, Ann", "Finished", "2025-06-01", `2025-06-${String(1 + (i % 28)).padStart(2, "0")}`, 5 - i / 10]);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([["Title", "Author", "Status", "Start date", "End date", "Rating"], ...bs])) });
+      await pg.waitForTimeout(700);
+      await month(pg, "2025-jun"); await pg.click("#share-open"); await shareReady(pg);
+      await pg.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(pg);
+      const seen = [], type = [];
+      for (let k = 0; k < want.length; k++) {
+        await pg.evaluate(() => (window.__type = []));
+        if (k) await pg.click("#w-next"); else await pg.$eval("input[name=smode][value=wrapped]", i => i.click());
+        await shareReady(pg);
+        const t = (await pg.evaluate(() => window.__type)).filter(x => /^Book\d/.test(x[0]));
+        seen.push([...new Set(t.map(x => +x[0].match(/\d+/)[0]))].sort((a, b) => a - b));
+        type.push(t[t.length - 1][1]);
+      }
+      const what = `${n} books${long ? ", the best rated with long titles" : ""}`;
+      check(`${what}: ${want.join(", then ")} on ${want.length === 1 ? "one image" : "each image"}, highest rated first`, show(seen.map(x => x.length)) === show(want) && show(seen.flat()) === show(Array.from({ length: n }, (_, i) => i + 1)), show(seen));
+      if (want.length > 1) check(`${what}: covers are never larger on a later image`, type.every((s, i) => !i || s <= type[i - 1]), show(type));
+      await closeShare(pg);
+    }
     await pg.context().close();
   }
 

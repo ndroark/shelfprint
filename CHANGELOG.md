@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.28.3 — 2026-12-29
+
+Less crowded shelves for big months in My Month in Books. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Changed
+- **The shelf continues onto another image above 18 places,** instead of 21. A stack is one place. The single image still shows the whole month at once.
+
+### Fixed
+- **Higher rated books never get smaller covers than lower rated ones.** When the shelf took two images, the first could have more books and so smaller covers. Now the first has fewer when the numbers aren't even: 21 are 10 and 11.
+
 ## 1.28.2 — 2026-12-29
 
 Better cover grids in My Month in Books, My Year in Books, and the single image. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
