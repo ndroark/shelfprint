@@ -2400,7 +2400,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.28.2"; // see CHANGELOG.md
+  const VERSION = "1.28.3"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -11222,8 +11222,33 @@ th .thsort {
     }
     return { best };
   }
+  /* How many of a ranked shelf's n places go on each image, at most `most`. The numbers are within two of each other and
+   never go down, so earlier images, with the higher rated books, get covers as large as the later ones or larger. Of
+   those splits: the one whose smallest covers (widthOf(k), for k places) are largest, then the one with the larger
+   covers first. 21 places are 10 and 11, and 22 are 10 and 12. */
+  function shelfSplit(n, pages, most, widthOf) {
+    let best = null;
+    const better = (a, b) => {
+      const i = a.findIndex((w, j) => w !== b[j]);
+      return i >= 0 && a[i] > b[i];
+    };
+    for (let lo = Math.floor(n / pages); lo >= Math.max(1, Math.floor(n / pages) - 1); lo--)
+      for (let twos = 0; twos < pages; twos++) {
+        const ones = n - lo * pages - 2 * twos;
+        if (ones < 0 || ones + twos >= pages || lo + (twos ? 2 : ones ? 1 : 0) > most) continue;
+        const sizes = Array.from(
+            { length: pages },
+            (_, p) => lo + (p >= pages - twos ? 2 : p >= pages - twos - ones ? 1 : 0)
+          ),
+          ws = sizes.map(widthOf),
+          rank = [Math.min(...ws), ...ws];
+        if (!best || better(rank, best.rank)) best = { sizes, rank };
+      }
+    return best ? best.sizes : [n];
+  }
   // cols: { only, most } fixes the number of columns, or caps it (The whole shelf's full images are eight across).
   // bs may hold stacks (see stackCells): one place each, with the series' volume numbers under its title.
+  /* cols.maxW: covers no wider than this. cols.measure: draws nothing, and gives the width the covers would have. */
   function gridCovers(ctx, th, bs, imgs, top, titles, ratings = false, cols = {}) {
     const aw = MYB_W - 2 * MYB_PAD,
       ah = MYB_BOTTOM - top,
@@ -11272,7 +11297,7 @@ th .thsort {
       n: k,
       maxC: Math.min(cols.only || cols.most || 12, k),
       onlyRows: !!cols.only,
-      widest: c => Math.min(260, (aw - (c - 1) * gridGap(c)) / c),
+      widest: c => Math.min(260, cols.maxW || 260, (aw - (c - 1) * gridGap(c)) / c),
       minW: 40,
       ah,
       plan
@@ -11293,6 +11318,7 @@ th .thsort {
       };
       best.h = best.rows * best.w * 1.5 + (best.rows - 1) * best.gapY;
     }
+    if (cols.measure) return best.w;
     const { w, gap, gapY, pitch, tw, rowsOf, fs, dS, showT, rows, tl, metas } = best,
       // room left over goes between the rows first (up to 56 px each), the rest above and below, as in the single image
       slack = Math.max(0, ah - best.h),
@@ -12884,17 +12910,36 @@ th .thsort {
           .filter(Boolean)
           .join(" · "),
         ah = MYB_BOTTOM - setHeaderBottom(true),
-        MIN_W = 110, // a cover narrower than this is hard to recognize: more images instead
+        MOST = 18, // more places than this take seven columns, which is crowded: more images instead
         items = stackCells(fin, stackOpts()), // a place in the grid each: a book, or a stack of one series' books
         nI = items.length,
         stacks = items.filter(x => x.stack),
         // the books on an image (a stack's covers that are drawn), and how many come before it
-        onPage = p => items.slice(p * per, p * per + per),
+        onPage = p => items.slice(starts[p], starts[p] + sizes[p]),
         count = xs => xs.reduce((a, x) => a + (x.stack ? x.stack.length : 1), 0);
-      let per = nI;
-      while (per > 1 && !((gridLayout(per, ah, true, true).best || {}).w >= MIN_W)) per--;
-      const pages = Math.max(1, Math.ceil(nI / per));
-      per = Math.max(1, Math.ceil(nI / pages)); // the same number of places on each image, give or take one
+      const pages = Math.max(1, Math.ceil(nI / MOST)),
+        sizes = shelfSplit(nI, pages, MOST, k => (gridLayout(k, ah, true, true).best || { w: 0 }).w),
+        starts = sizes.map((_, p) => sizes.slice(0, p).reduce((a, k) => a + k, 0));
+      const header = (ctx, th, p) => {
+        const before = count(items.slice(0, starts[p]));
+        return mybHeader(
+          ctx,
+          th,
+          // the month moves up to the top line when the heading no longer names it
+          `${ownHeading("mshelf") ? `${MONTHS[m].toUpperCase()} ${y} · ` : ""}MY MONTH IN BOOKS${tag}`,
+          setHeading("mshelf", mName, p),
+          pages > 1 ? `${sub} · books ${before + 1}–${before + count(onPage(p))}` : sub
+        );
+      };
+      // long titles can make an image's covers smaller than its number of books would: the ones after it follow, so
+      // lower rated books never get larger covers
+      const widestOn = (th, p) => {
+        const c = document.createElement("canvas").getContext("2d");
+        let maxW = 0;
+        for (let q = 0; q < p; q++)
+          maxW = gridCovers(c, th, onPage(q), null, header(c, th, q), true, true, { maxW, measure: true });
+        return maxW;
+      };
       cards.push({
         id: "mshelf",
         name: "The shelf",
@@ -12909,23 +12954,15 @@ th .thsort {
             ? `Average: the mean of the ${plural(rated.length, "rating")} recorded${rated.length < n ? `; ${n - rated.length} ${n - rated.length === 1 ? "book has" : "books have"} none and ${n - rated.length === 1 ? "isn't" : "aren't"} counted` : ""}.`
             : "No ratings recorded, so there's no average.",
           ...stackBasis(stacks, true),
-          pages > 1 ? `Split over ${pages} images, so every cover stays recognizable.` : "",
+          pages > 1
+            ? `Split over ${pages} images, no more than ${MOST} places on each, so covers aren't crowded. The highest rated come first, and later images never have larger covers.`
+            : "",
           "A book without a cover image shows a title card."
         ].filter(Boolean),
         books: p => onPage(p).flatMap(x => (x.stack ? x.stack : [x])), // all of a stack's covers: see stackShown
         places: onPage,
         draw(ctx, th, imgs, p) {
-          const bs = onPage(p),
-            before = count(items.slice(0, p * per)),
-            t = mybHeader(
-              ctx,
-              th,
-              // the month moves up to the top line when the heading no longer names it
-              `${ownHeading("mshelf") ? `${MONTHS[m].toUpperCase()} ${y} · ` : ""}MY MONTH IN BOOKS${tag}`,
-              setHeading("mshelf", mName, p),
-              pages > 1 ? `${sub} · books ${before + 1}–${before + count(bs)}` : sub
-            );
-          gridCovers(ctx, th, bs, imgs, t, true, true);
+          gridCovers(ctx, th, onPage(p), imgs, header(ctx, th, p), true, true, { maxW: widestOn(th, p) });
         }
       });
     }
