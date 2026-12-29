@@ -2802,6 +2802,54 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     check("copied Found covers carry the reader's own date", days.every(([a, b]) => a === b), show(days));
   }
 
+  console.log("\nCover grids: rows shared out evenly, in order, with nothing past the margins");
+  {
+    const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+    pg.on("pageerror", e => check("no errors on the page", false, e.message));
+    await pg.addInitScript(() => {
+      window.__at = [];
+      const f = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, x, y, ...r) { if (this.canvas.id === "share-canvas") window.__at.push([String(t), x, y, x + this.measureText(t).width]); return f.call(this, t, x, y, ...r); };
+    });
+    await pg.route(/^https?:\/\//, r => r.abort());
+    await pg.goto("file://" + HTML);
+    // months of 7, 13, 15, and 16 books, best rated first; each title starts with a word of its own, with enough after it to wrap
+    const counts = { jan: 7, feb: 13, mar: 15, apr: 16 };
+    const log = Object.values(counts).flatMap((n, m) => Array.from({ length: n }, (_, i) => [`Book${i + 1} of the Long Winter Road Home`, "Hale, Ann", "Finished", `2025-0${m + 1}-01`, `2025-0${m + 1}-${String(i + 1).padStart(2, "0")}`, 5 - i / 4]));
+    await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([["Title", "Author", "Status", "Start date", "End date", "Rating"], ...log])) });
+    await pg.waitForTimeout(700);
+    // the books in each row, by number: a title's first line is drawn on its title card, then again under its cover
+    const rows = async n => {
+      const at = await pg.evaluate(() => window.__at.slice()), byY = new Map();
+      for (let i = 1; i <= n; i++) {
+        const t = at.filter(a => a[0].split(" ")[0] === `Book${i}`).pop();
+        if (!t) return `Book${i} is missing`;
+        const y = Math.round(t[2]);
+        byY.set(y, [...(byY.get(y) || []), [t[1], i]]);
+      }
+      return [...byY].sort((a, b) => a[0] - b[0]).map(([, r]) => r.sort((a, b) => a[0] - b[0]).map(x => x[1]));
+    };
+    for (const [m, n] of Object.entries(counts)) {
+      await month(pg, `2025-${m}`);
+      await pg.evaluate(() => (window.__at = []));
+      await pg.click("#share-open"); await shareReady(pg);
+      for (const mode of ["wrapped", "single"]) {
+        await pg.evaluate(() => (window.__at = []));
+        await pg.$eval(`input[name=smode][value=${mode === "wrapped" ? "single" : "wrapped"}]`, i => i.click()); await shareReady(pg);
+        await pg.evaluate(() => (window.__at = []));
+        await pg.$eval(`input[name=smode][value=${mode}]`, i => i.click()); await shareReady(pg);
+        const r = await rows(n), what = `${n} books, ${mode === "wrapped" ? "in the set" : "on one image"}`,
+          lens = Array.isArray(r) ? r.map(x => x.length) : [];
+        check(`${what}: rows differ by one book at most, in rating order`, lens.length > 0 && Math.max(...lens) - Math.min(...lens) <= 1 && show(r.flat()) === show(Array.from({ length: n }, (_, i) => i + 1)), show(r));
+        if (n === 15) check(`${what}: three rows of five`, show(lens) === "[5,5,5]", show(lens));
+        const pad = mode === "wrapped" ? 72 : 68, over = await pg.evaluate(pad => window.__at.filter(a => a[1] >= pad && a[1] < 1000 && a[3] > 1080 - pad + 1 && !/Shelfprint/.test(a[0])).map(a => a[0]), pad);
+        check(`${what}: no title runs past the margin`, !over.length, show(over));
+      }
+      await closeShare(pg);
+    }
+    await pg.context().close();
+  }
+
   await browser.close();
   console.log(failed ? `\n${failed} failed.` : "\nAll passed.");
   process.exit(failed ? 1 : 0);
