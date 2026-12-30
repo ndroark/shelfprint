@@ -4,6 +4,18 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.29.0 — 2026-12-30
+
+Make My Year in Books a day or two early, without "so far." Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Changed
+- **The month under way counts as complete.** In December, The year says "I finished 138 books," and Month by month runs to December 31 with December drawn like the other months. Before, both said "so far" until January 1. Earlier in the year, the current month is drawn in full, The year still says "so far," and the months to come stay empty.
+
+### Added
+- **Mark 2026 incomplete,** in My Year in Books, brings back "so far" on both images when you're not done. Before December, it's the month: **Mark November incomplete.** The mark is for that month alone, and it's remembered in your browser until you untick it or the month ends.
+
+My Month in Books never says "so far," so it's the same as before.
+
 ## 1.28.3 — 2026-12-29
 
 Less crowded shelves for big months in My Month in Books. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
