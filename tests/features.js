@@ -2088,6 +2088,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
       await month(p, "2025-year");
       await p.click("#wrap-open"); await shareReady(p);
       const show1 = async name => { await p.evaluate(() => (window.__texts = [])); await p.$$eval("#w-list li", (ls, n) => [...ls].find(l => l.querySelector(".nm").textContent.trim().startsWith(n)).querySelector(".nm").click(), name); await shareReady(p); return p.evaluate(() => window.__texts.slice()); };
+      if (under) { await p.click("#s-sofar"); await shareReady(p); } // June marked incomplete
       let mt = await show1("Month by month");
       if (under) {
         check("on June 15, the period is January 1 to June 15", mt.includes("January 1 to June 15"), show(mt));
@@ -2106,6 +2107,72 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
       }
       await ctxM.close();
     }
+  }
+
+  console.log("\nMarking the month or year under way incomplete");
+  {
+    const HM = ["Title", "Author", "Status", "Start date", "End date", "Rating", "Page count"];
+    const MB = ["01-10", "02-10", "03-10", "10-05", "11-04", "11-20", "12-03", "12-20"].map((d, i) => [`Done ${i + 1}`, "Hale, Ann", "Finished", `2025-${d}`, `2025-${d}`, 4, 100 + i]);
+    const ctxD = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctxD.addInitScript(() => {
+      window.__texts = []; window.__dashes = 0;
+      const P = CanvasRenderingContext2D.prototype, f = P.fillText, d = P.setLineDash;
+      P.fillText = function (t, ...r) { window.__texts.push(String(t)); return f.call(this, t, ...r); };
+      P.setLineDash = function (a) { if (a.length) window.__dashes++; return d.call(this, a); };
+    });
+    p = await ctxD.newPage();
+    p.on("pageerror", e => check("no errors on the page", false, e.message));
+    await p.route(/^https?:\/\//, r => r.abort());
+    const open = async (when, view = "2025-year") => {
+      await p.clock.setFixedTime(new Date(when));
+      await p.goto("file://" + HTML);
+      await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HM, ...MB])) });
+      await p.waitForTimeout(700);
+      await month(p, view);
+      await p.click(view.endsWith("year") ? "#wrap-open" : "#share-open"); await shareReady(p);
+    };
+    const image = async name => { await p.evaluate(() => { window.__texts = []; window.__dashes = 0; }); await p.$$eval("#w-list li", (ls, n) => [...ls].find(l => l.querySelector(".nm").textContent.trim().startsWith(n)).querySelector(".nm").click(), name); await shareReady(p); return p.evaluate(() => ({ t: window.__texts.slice(), dashes: window.__dashes, notes: document.querySelector("#w-basis").textContent })); };
+    const label = () => p.$eval("#s-sofar-f", e => e.textContent).catch(() => null);
+    const tick = async () => { await p.click("#s-sofar"); await shareReady(p); };
+    const kept = () => p.evaluate(() => localStorage.getItem("wrapup:incomplete"));
+
+    await open("2025-12-30T12:00:00");
+    let y1 = await image("The year"), m1 = await image("Month by month");
+    check("on December 30, the box offers to mark the year incomplete, and starts unticked", (await label()) === "Mark 2025 incomplete" && !(await p.isChecked("#s-sofar")), await label());
+    check("the year counts as complete: I finished, not so far", y1.t.includes("I finished 8 books") && !y1.t.some(t => /so far/.test(t)), show(y1.t));
+    check("and Month by month runs to December 31, with December drawn like the rest", m1.t.includes("January 1 to December 31") && !m1.t.includes("so far") && m1.dashes === 0, show(m1.t));
+    check("and the notes on both say the year isn't over", /2025 isn't over on this device/.test(y1.notes) && /December isn't over on this device/.test(m1.notes), y1.notes);
+    await tick();
+    y1 = await image("The year"); m1 = await image("Month by month");
+    check("marked incomplete, both images say so far, and the period ends today", y1.t.includes("I've finished 8 books so far") && m1.t.includes("January 1 to December 30") && m1.t.includes("so far") && m1.dashes > 0, show(m1.t));
+    await p.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(p);
+    check("the single image never says so far, so the box isn't offered there", !(await p.isVisible("#s-sofar-f")));
+    await open("2025-12-31T09:00:00");
+    check("the mark is remembered the next day", await p.isChecked("#s-sofar"));
+    await tick();
+    y1 = await image("The year");
+    check("unticking it makes the year complete again, and forgets the mark", y1.t.includes("I finished 8 books") && (await kept()) === null, show(y1.t));
+
+    await open("2025-11-29T12:00:00");
+    check("in November, the box offers to mark November", (await label()) === "Mark November incomplete", await label());
+    y1 = await image("The year"); m1 = await image("Month by month");
+    check("November counts as complete: the period ends November 30, and it's drawn in full", m1.t.includes("January 1 to November 30") && !m1.t.includes("so far") && m1.dashes === 0, show(m1.t));
+    check("but the year isn't over, so it still says so far", y1.t.includes("I've finished 8 books so far"), show(y1.t));
+    await tick();
+    m1 = await image("Month by month");
+    check("November marked incomplete is so far", m1.t.includes("January 1 to November 29") && m1.t.includes("so far") && m1.dashes > 0, show(m1.t));
+    await open("2025-12-02T12:00:00");
+    m1 = await image("Month by month");
+    check("November's mark doesn't carry into December", !(await p.isChecked("#s-sofar")) && !m1.t.includes("so far"), show(m1.t));
+    await open("2025-12-30T12:00:00", "2025-dec");
+    check("the December view opens as a month's set", (await p.$eval("#share-h", e => e.textContent)) === "My Month in Books");
+    check("a month's own set has no such box", (await label()) === null, await label());
+    let any = false;
+    for (const n of await p.$$eval("#w-list li:not(.na)", ls => ls.filter(l => l.querySelector("input").checked).map(l => l.querySelector(".nm").textContent.trim()))) any = any || (await image(n)).t.some(t => /so far/.test(t));
+    check("and nothing in it says so far", !any);
+    await open("2026-01-02T12:00:00");
+    check("a year that's over has no box", (await label()) === null, await label());
+    await ctxD.close();
   }
 
   console.log("\nThe year's six covers don't change with stacking");

@@ -2400,7 +2400,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.28.3"; // see CHANGELOG.md
+  const VERSION = "1.29.0"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2523,7 +2523,8 @@ th .thsort {
   monthMode:"wrapup:month-mode",             // the month's share dialog: "wrapped" (a set) or "single", as last chosen
   shareFormat:"wrapup:share-format",         // the month or year image's format: "portrait", "square", or "story"
   shareLook:"wrapup:share-look",             // Paper or Ink for the month and year images and sets: "light" or "dark"
-  stack:"wrapup:stack"                       // stacking volumes of a series on a month's covers: {comics, other}
+  stack:"wrapup:stack",                      // stacking volumes of a series on a month's covers: {comics, other}
+  incomplete:"wrapup:incomplete"             // the month under way ("2026-12"), once the reader has marked it incomplete
 };
   // every key this page has saved, whichever version saved it; other pages on the same site have their own
   function savedKeys() {
@@ -7931,6 +7932,21 @@ th .thsort {
           pref.other === true
         );
     }
+    /* Marking the month under way incomplete, in the year's set: it counts as complete otherwise, for a reader who
+     makes the set a day or two early. In December, that's the year. A month's own images never say "so far", so its
+     dialog has nothing to offer. */
+    $("#s-sofar-f")?.remove();
+    const way = VIEW === "year" ? yearUnderWay(YEAR) : null;
+    if (way) {
+      const l = htmlNode("label", { class: "check", id: "s-sofar-f" });
+      l.innerHTML = `<input type="checkbox" id="s-sofar"${way.done ? "" : " checked"}>Mark ${way.month === 11 ? YEAR : MONTHS[way.month]} incomplete`;
+      $("#s-pop-opts").append(l);
+      $("#s-sofar").addEventListener("change", e => {
+        if (e.target.checked) store.set(KEYS.incomplete, way.id);
+        else store.del(KEYS.incomplete);
+        drawShare();
+      });
+    }
     const r = document.querySelector(
       `input[name="smode"][value="${VIEW === "year" ? (mode === "wrapped" ? "wrapped" : "single") : store.get(KEYS.monthMode) || "wrapped"}"]`
     );
@@ -7946,6 +7962,7 @@ th .thsort {
     $("#s-fmt-f").hidden = w;
     $("#s-count-f").hidden = w || VIEW !== "year";
     $("#s-single-opts").hidden = w;
+    if ($("#s-sofar-f")) $("#s-sofar-f").hidden = !w; // the single image never says "so far"
     $("#w-opts").hidden = !w;
     $("#w-nav").hidden = !w;
     $("#share-zip").hidden = !w;
@@ -11379,7 +11396,7 @@ th .thsort {
         : filterPhrase(FILTER);
   // the choices that change which books are in a set
   const setPopKey = () =>
-    `${periodId(sharePeriod())}|${FILTER ? FILTER.kind + ":" + FILTER.value : ""}|${SHARE?.comics && !$("#s-comics")?.checked ? "no-comics" : ""}|${setFilterLabel()}|${JSON.stringify(stackOpts())}`;
+    `${periodId(sharePeriod())}|${FILTER ? FILTER.kind + ":" + FILTER.value : ""}|${SHARE?.comics && !$("#s-comics")?.checked ? "no-comics" : ""}|${setFilterLabel()}|${JSON.stringify(stackOpts())}|${VIEW === "year" ? JSON.stringify(yearUnderWay(YEAR)) : ""}`;
   /* Figures for a set's overview, each [value, label, how it's worked out], in the order they're shown. One
    definition, used by every period, so the same books always give the same numbers. */
   function setMetrics(fin) {
@@ -11759,6 +11776,17 @@ th .thsort {
       }
     };
   }
+  /* Whether a year is still under way, by the reader's own clock: null once it's over (or when it isn't this year),
+   otherwise the month it's in, the day, and whether that month counts as complete. It does unless the reader has
+   marked it incomplete, so a set can be made a day or two early. A mark names one month ("2026-12"), so it stops
+   applying by itself when the next month starts. December complete is the year complete. */
+  function yearUnderWay(y) {
+    const now = new Date();
+    if (y !== now.getFullYear()) return null;
+    const month = now.getMonth(),
+      id = `${y}-${pad2(month + 1)}`;
+    return { id, month, day: now.getDate(), done: store.get(KEYS.incomplete) !== id };
+  }
   /* The images a set can include, for a period and its finished books. */
   function setCards(period, books, label = "") {
     if (period.kind === "month") return monthCards(period, books, label);
@@ -11768,6 +11796,8 @@ th .thsort {
       W = periodWords(period, label),
       tag = label ? ` · ${label.toUpperCase()}` : "", // the filter, when there is one, on every image
       kicker = W.kicker,
+      way = yearUnderWay(y),
+      yearDone = !way || (way.done && way.month === 11), // over, or December counts as complete
       cards = [];
     /* 1. The year */
     {
@@ -11788,13 +11818,16 @@ th .thsort {
         why: "No finished books in this year.",
         basis: [
           W.when,
+          way && yearDone
+            ? `${y} isn't over on this device, but it's shown as complete. To say "so far", tick Mark ${y} incomplete.`
+            : "",
           ...m.map(x => x[2]),
           fk1.length
             ? `Covers: the first ${plural(covers.flatMap(x => x.stack || [x]).length, "book")} you picked.`
             : rt1.length
               ? `Covers: ${plural(covers.length, "book")} from the top reads image, spread through the year.`
               : `Covers: ${plural(covers.length, "book")} spread through the year.`
-        ],
+        ].filter(Boolean),
         books: () => covers.flatMap(x => (x.stack ? x.stack : [x])),
         places: () => covers,
         draw(ctx, th, imgs) {
@@ -11803,11 +11836,9 @@ th .thsort {
           ctx.font = `400 230px ${SERIF}`;
           ctx.fillText(String(y), MYB_PAD - 10, t + 190);
           ctx.font = `400 64px ${SERIF}`;
-          // in a year that isn't over (by this device's clock), the count so far
+          // in a year that isn't over (see yearUnderWay), the count so far
           ctx.fillText(
-            y === new Date().getFullYear()
-              ? `I've finished ${plural(n, "book")} so far`
-              : `I finished ${plural(n, "book")}`,
+            yearDone ? `I finished ${plural(n, "book")}` : `I've finished ${plural(n, "book")} so far`,
             MYB_PAD - 2,
             t + 278
           );
@@ -12097,14 +12128,15 @@ th .thsort {
     }
     /* 4. Month by month: books finished, pages read, and hours listened, on the same twelve months, each headed with
      its total. Manga and comics are shown apart unless the reader counts them with other books. In a year that isn't
-     over (by the reader's own clock), the month under way is marked "so far" and the months after it are left empty. */
+     over (by the reader's own clock), the month under way is marked "so far", if the reader has marked it incomplete,
+     and the months after it are left empty. */
     {
       const id = "months",
         TOGETHER = "together", // the option: count manga and comics with other books
-        now = new Date(),
-        under = y === now.getFullYear(), // the year is under way
-        cur = under ? now.getMonth() : 11, // the last month shown
-        upTo = under ? now.getDate() : 31,
+        under = !!way, // the year is under way
+        soFar = under && !way.done, // and so is its last month
+        cur = under ? way.month : 11, // the last month shown
+        upTo = soFar ? way.day : new Date(y, cur + 1, 0).getDate(),
         inM = MONTHS.map((_, i) => fin.filter(b => b.month === i)),
         counts = inM.map(bs => bs.length),
         active = counts.filter(Boolean).length,
@@ -12139,9 +12171,11 @@ th .thsort {
             split()
               ? "Manga and comics are shown in their own color, in books finished and in pages read. Tick the box under the list to count them with other books."
               : "",
-            under
-              ? `${MONTHS[cur]} isn't over (it's ${MONTHS[cur]} ${upTo} on this device), so it's marked "so far", and the months after it are left empty.`
-              : "",
+            soFar
+              ? `${MONTHS[cur]} isn't over (it's ${MONTHS[cur]} ${upTo} on this device), so it's marked "so far"${cur < 11 ? ", and the months after it are left empty" : ""}.`
+              : under
+                ? `${MONTHS[cur]} isn't over on this device, but it's shown as complete. To mark it "so far", tick Mark ${cur < 11 ? MONTHS[cur] : y} incomplete.${cur < 11 ? " The months after it are left empty." : ""}`
+                : "",
             nm
               ? `${plural(nm, "book")} ${nm === 1 ? "has" : "have"} a year but no month and ${nm === 1 ? "isn't" : "aren't"} in the chart.`
               : ""
@@ -12217,7 +12251,7 @@ th .thsort {
           // books get the most height; the others share what's left equally, after the month names at the bottom
           const HEAD = 24,
             GAP = 40, // above each chart after the first: room to breathe under the one before
-            labelsH = under ? 70 : 44,
+            labelsH = soFar ? 70 : 44,
             fixed = rows.reduce((a, r, k) => a + (k ? GAP : 0) + HEAD + r.size + 22, 0),
             room = MYB_BOTTOM - labelsH - y - fixed,
             small = rows.length > 1 ? Math.min(150, Math.round(room * 0.22)) : 0,
@@ -12235,7 +12269,7 @@ th .thsort {
             ctx.fillStyle = th.rule;
             ctx.fillRect(MYB_PAD, base, gw, 2);
             r.total.forEach((tot, i) => {
-              const partial = under && i === cur;
+              const partial = soFar && i === cur;
               if (under && i > cur && !tot) return; // a month still to come: nothing to show
               const x = xOf(i);
               let top = base;
@@ -12280,7 +12314,7 @@ th .thsort {
             if (under && i > cur) ctx.globalAlpha = 0.6;
             ctx.fillText(m.toUpperCase(), x, y + 38);
             ctx.globalAlpha = 1;
-            if (under && i === cur) {
+            if (soFar && i === cur) {
               ctx.font = `italic 400 18px ${SANS}`;
               ctx.fillStyle = th.sec;
               ctx.fillText("so far", x, y + 62);
