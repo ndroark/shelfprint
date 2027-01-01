@@ -13,6 +13,27 @@ Books without a rating are shown in the order you finished them, not alphabetica
 - **A book without a rating has no rank number,** on a month's page or in the single image. When no book is rated, **Rank numbers** is off.
 - **A year without ratings isn't called a "Top 20."** The single image says "First 20," and the note below it says why.
 - **Larger covers when nothing is rated.** The single image and the month's shelf no longer leave room for ratings that aren't there.
+## 1.28.6 — 2027-01-01
+
+Copying covers to the Found covers tab puts each cover on the right book. Your sheet, your saved choices, and the `SETTINGS` block are unchanged, and the template doesn't need updating.
+
+### Fixed
+- **Rows from an older, longer list no longer win.** The copied list now clears the rest of the Found covers tab. Before, leftover rows stayed below it, and your sheet used those covers instead.
+- **Two different books with the same title no longer get one cover.** Without Record IDs, your sheet matches by title alone, so these are left out of the list and named in Settings, with what to do about them.
+- **A book logged more than once is in the list once,** and the count is of books.
+- **A title that starts with a quotation mark** no longer runs into the cells after it when pasted.
+- **Settings says what the list leaves out:** covers you chose for rows that already have a different Cover URL, since the Cover URL always wins. It also says where to paste, that the order doesn't matter, and when your file has no Found cover column.
+- **The footer counts books you picked a cover for, not entries.** One cover for a book logged three times said "3 covers." **Copy link** now says how many rows need the link.
+- **A book logged more than once is looked up once,** not once for each entry.
+## 1.28.5 — 2027-01-01
+
+Covers that show on the page but can't go into an image: a better cover when your sheet has one, and a plain reason when it doesn't. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **A chosen cover that can't be copied gives way to your sheet's.** If a cover you pasted on the page is on a site that won't let it be copied into an image, images now use that row's Cover URL, or its Found cover, and say so. Before, the book got a title card even when your sheet had a link that works. The page still shows the cover you chose.
+- **Images say which books have title cards, and why.** The line under My Year in Books and My Month in Books gave only a number. All three kinds of image now name the books and the site, and say what to try. The book's details say it too, once an image has been made.
+- **The share-image fallback isn't promised to work.** Some sites, such as Books-A-Million, refuse it. When it's already on and was refused, the page says to use a link from another site.
+- **Amazon links by ISBN** (`/images/P/…`) keep their full size in images. They came out smaller.
 
 ## 1.28.4 — 2027-01-01
 

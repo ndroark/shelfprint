@@ -2584,6 +2584,7 @@ th .thsort {
   let TABLE_SORT = { k: "rating", dir: -1 }; // the table's sort column and direction
   let REPORT_OPEN = false,
     REPORT_HIDDEN = false; // the "Check your sheet" list: expanded, dismissed
+  let HAS_FOUND_COVER = false; // the file has a Found cover column
   let pickListOpen = false; // the footer's list of picked covers not yet in the sheet
   // dialogs and the back button
   let HIST_MODAL = null; // the dialog that owns the current history step
@@ -3087,6 +3088,7 @@ th .thsort {
         }
       }
     }
+    HAS_FOUND_COVER = col.foundCover > -1;
     DIMS = findDims(rows, hi, raw, head, col);
     ISSUES = newIssues();
     DATE_ORDER = dateOrder(
@@ -3684,6 +3686,7 @@ th .thsort {
     retryTimer = null;
     retryRound = 0;
     failedIds.clear();
+    lookingUp.clear();
     lookupKeys.forEach(k => settledKeys.has(k) || lookupKeys.delete(k));
     coverCache.clear();
     exportImgCache.clear();
@@ -3803,6 +3806,7 @@ th .thsort {
       return false;
     }
   }
+  const lookingUp = new Map(); // lookups under way, so entries for one book share one: {ids, p}
   async function findCover(b) {
     const out = [];
     if (CFG.coverUrls) {
@@ -3823,6 +3827,19 @@ th .thsort {
       if (/\/b\/isbn\//.test(cached)) mayAskIsbn(cached); // showing it asks for it again, so it counts
       return cached.startsWith("none") ? [] : [cached];
     }
+    const same = [key, b.isbn, b.short].join("|");
+    let look = lookingUp.get(same);
+    if (!look) {
+      look = { ids: new Set() };
+      lookingUp.set(same, look);
+      look.p = lookUp(b, key, look.ids).finally(() => lookingUp.get(same) === look && lookingUp.delete(same));
+    }
+    look.ids.add(b.id);
+    return look.p;
+  }
+  // Searches for a book's cover. ids: every entry waiting for the answer, all tried again if it can't be had.
+  async function lookUp(b, key, ids) {
+    const out = [];
     const run = LOOKUP_RUN,
       stopped = () => run !== LOOKUP_RUN; // see stopLookups: nothing more is sent, and no answer is recorded
     const found = u => {
@@ -3873,7 +3890,7 @@ th .thsort {
       settledKeys.add(key);
     } // only remember "no cover" when every service asked answered
     else {
-      failedIds.add(b.id);
+      ids.forEach(id => failedIds.add(id));
       setTimeout(lookupsSettled, 0);
     }
     return out;
@@ -6889,7 +6906,7 @@ th .thsort {
       const m = e.target.nextElementSibling;
       try {
         await navigator.clipboard.writeText(store.get(pinKey(b)));
-        m.innerHTML = `<span class="note-ok">Copied.</span> Find <i>${esc(b.short)}</i> in your Reading Log and paste into its Cover URL cell.`;
+        m.innerHTML = `<span class="note-ok">Copied.</span> Find <i>${esc(b.short)}</i> in your Reading Log and paste into ${rowsToSave(b) > 1 ? `the Cover URL cell on each of its ${rowsToSave(b)} rows` : "its Cover URL cell"}.`;
       } catch (err) {
         inp.focus();
         inp.select();
@@ -6941,7 +6958,7 @@ th .thsort {
     <input type="url" placeholder="Paste an image link: https://…" value="${pin ? esc(pin) : ""}" aria-label="Cover image link">
     <p class="howto">${TOUCH ? "To get a link, press and hold a cover image on a publisher, bookstore, or Open Library page, choose <b>Open image in new tab</b>, and copy the address from there." : "To get a link, right-click a cover on a publisher, bookstore, or Open Library page and choose <b>Copy image address</b>."}</p>
     ${pin ? pinSaveNote(b, pin) : ""}
-    ${pin ? `<button class="linky" type="button" data-unpin>Go back to the original cover</button>` : ""}${coverShareNote(b, pin)}</div>`;
+    ${pin ? `<button class="linky" type="button" data-unpin>Go back to the original cover</button>` : ""}${coverShareNote(b, pin)}${copyNote(b)}</div>`;
   }
   /* Rows that share a cover choice, said out loud: same title and author with no Record ID share one; a Record ID book can
    reuse a cover saved before it had separate editions. */
@@ -6961,11 +6978,16 @@ th .thsort {
   }
 
   /* ================= picked covers not yet in the sheet (footer) ================= */
+  function pickUnsaved(b) {
+    const pin = store.get(pinKey(b));
+    return !!pin && pin !== b.coverUrl && !(!b.coverUrl && pin === b.foundCover);
+  }
+  // how many rows in the sheet need a chosen cover's link: each entry has its own Cover URL
+  const rowsToSave = b => ALL_BOOKS.filter(x => bookKey(x) === bookKey(b) && pickUnsaved(x)).length;
   function unsavedPicks() {
-    return ALL_BOOKS.filter(b => {
-      const pin = store.get(pinKey(b));
-      return pin && pin !== b.coverUrl && !(!b.coverUrl && pin === b.foundCover);
-    });
+    // one for each book: entries that share a cover choice count once
+    const seen = new Set();
+    return ALL_BOOKS.filter(b => pickUnsaved(b) && !seen.has(bookKey(b)) && seen.add(bookKey(b)));
   }
   function updateUnsavedLine() {
     const el = $("#unsaved-line");
@@ -7172,27 +7194,60 @@ th .thsort {
       el.appendChild(d);
     }
   }
+  /* The list for the sheet's Found covers tab. The template matches each Reading Log row to that tab by Record ID, then
+   by title alone, and when several rows match, the lowest one wins. So the list has one row for each book, however many
+   entries it has; leaves out a book whose title would give its cover to a different book; and goes on with blank rows to
+   the end of the tab, so rows from an earlier, longer list don't stay below it and win. */
+  const FOUND_ROWS = 999; // the tab's rows the template reads, 2 to 1000
+  const sheetTitle = b => b.title.trim().replace(/ +/g, " ").toLowerCase(); // titles as the template compares them
   function foundCovers() {
-    const today = isoDay(new Date()); // the reader's own day, not UTC's
-    return ALL_BOOKS.filter(b => !b.coverUrl)
-      .map(b => {
-        const pin = store.get(pinKey(b)),
-          look = store.get(lookupKey(b));
-        const u =
-          pin ||
-          (b.coverSrc && b.coverSrc !== b.foundCover ? b.coverSrc : "") ||
-          (look && !look.startsWith("none") ? look : "") ||
-          b.foundCover;
-        return u ? { b, u, date: today } : null;
-      })
-      .filter(Boolean);
+    const today = isoDay(new Date()), // the reader's own day, not UTC's
+      rows = new Map(),
+      shared = new Map();
+    ALL_BOOKS.filter(b => !b.coverUrl).forEach(b => {
+      const pin = store.get(pinKey(b)),
+        look = store.get(lookupKey(b));
+      const u =
+        pin ||
+        (b.coverSrc && b.coverSrc !== b.foundCover ? b.coverSrc : "") ||
+        (look && !look.startsWith("none") ? look : "") ||
+        b.foundCover;
+      const k = b.recordId ? "id:" + b.recordId : sheetTitle(b) + "|" + titleAuthorKey(b);
+      if (u && !rows.has(k)) rows.set(k, { b, u, date: today });
+    });
+    const byTitle = new Map(),
+      listed = new Set([...rows.values()].map(x => x.b.recordId).filter(Boolean));
+    ALL_BOOKS.forEach(b => byTitle.set(sheetTitle(b), [...(byTitle.get(sheetTitle(b)) || []), b]));
+    rows.forEach((x, k) => {
+      if (x.b.recordId) return;
+      // another book that would take this cover: the same title, no link of its own, and no row of its own by Record ID
+      const other = byTitle
+        .get(sheetTitle(x.b))
+        .some(
+          o =>
+            titleAuthorKey(o) !== titleAuthorKey(x.b) &&
+            !o.coverUrl &&
+            !(o.recordId && listed.has(o.recordId))
+        );
+      if (other) shared.set(k, x);
+    });
+    shared.forEach((x, k) => rows.delete(k));
+    return {
+      rows: [...rows.values()],
+      shared: [...shared.values()].map(x => x.b),
+      // chosen covers the list can't help with: the row's own Cover URL always wins over a found cover
+      chosen: ALL_BOOKS.filter(b => b.coverUrl && pickUnsaved(b))
+    };
   }
-  function foundCoversTSV() {
-    return foundCovers()
-      .map(x =>
-        [x.b.recordId, x.b.title, x.u, x.date].map(v => String(v || "").replace(/[\t\n]/g, " ")).join("\t")
-      )
-      .join("\n");
+  function foundCoversTSV(rows) {
+    // a cell that starts with a quotation mark would otherwise swallow the cells after it when pasted
+    const cell = v => {
+      const t = String(v || "").replace(/[\t\r\n]+/g, " ");
+      return t.startsWith('"') ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const lines = rows.map(x => [x.b.recordId, x.b.title, x.u, x.date].map(cell).join("\t"));
+    while (lines.length < FOUND_ROWS) lines.push("\t\t\t");
+    return lines.join("\n");
   }
 
   function openSettings() {
@@ -7273,21 +7328,28 @@ th .thsort {
     const cov = htmlNode("div", { class: "setsec" });
     body.appendChild(cov);
     const drawCovers = () => {
-      const f = foundCovers(),
-        fromLook = f.filter(x => x.u !== x.b.foundCover).length;
+      const found = foundCovers(),
+        f = found.rows,
+        fromLook = f.filter(x => x.u !== x.b.foundCover).length,
+        names = bs => listAnd([...new Set(bs.map(b => `<i>${esc(b.short)}</i>`))]);
       cov.innerHTML = `<details class="setdetails advanced"${cov._open ? " open" : ""}><summary>Advanced: keep looked-up covers in your sheet</summary>
       <p>You don't need this. Looked-up covers are remembered in this browser, and if that memory is cleared the page simply finds them again. Copying them into your sheet is for turning cover lookup off without losing covers, or for skipping the wait on another device.</p>
-      <p>${f.length ? `<b>${f.length}</b> books have a cover that isn't in your Cover URL column${fromLook ? `, ${fromLook} of them not yet in your sheet's Found covers tab` : ""}.` : "No found covers yet. Turn on cover lookup, open the year view so every book loads, then come back here."}</p>
-      <ol><li>Click <b>Copy found covers</b>.</li><li>In your sheet, open the <b>Found covers</b> tab, click cell <b>A2</b>, and paste. Paste over the old rows each time; this always copies the full list.</li><li>Load a fresh export here. Your own Cover URL links always win over found ones.</li></ol>
+      <p>${f.length ? `<b>${f.length}</b> ${f.length === 1 ? "book has" : "books have"} a cover that isn't in your Cover URL column${fromLook ? `, ${fromLook} of them not yet in your sheet's Found covers tab` : ""}.` : "No found covers yet. Turn on cover lookup, open the year view so every book loads, then come back here."}</p>
+      ${found.shared.length ? `<p>${found.shared.length === 1 ? "One is" : "Some are"} left out, because another book in your log has the same title and your sheet couldn't tell them apart: ${names(found.shared)}. Give each of those rows a Record ID, or paste the cover into its Cover URL.</p>` : ""}
+      ${found.chosen.length ? `<p>${found.chosen.length === 1 ? "A cover you chose isn't" : "Some covers you chose aren't"} in the list, because the row already has a different Cover URL, which always wins: ${names(found.chosen)}. Open the book and use <b>Copy link</b> to replace it.</p>` : ""}
+      ${f.length > FOUND_ROWS ? `<p>The Found covers tab is read down to row 1000, so only the first ${FOUND_ROWS} books in the list will show their covers.</p>` : ""}
+      ${f.length && !HAS_FOUND_COVER ? `<p>Your file has no <b>Found cover</b> column, so it may not be set up for this. It works with the Shelfprint template, where the Found covers tab fills in that column. Without it, paste links into a Cover URL column instead.</p>` : ""}
+      <ol><li>Click <b>Copy found covers</b>.</li><li>In your sheet, open the <b>Found covers</b> tab (not the Reading Log), click cell <b>A2</b>, and paste once. This is always the full list, and it clears any old rows below it.</li><li>Load a fresh export here. Your own Cover URL links always win over found ones.</li></ol>
+      <p>The list has four columns: Record ID, title, cover link, and date. Its order doesn't matter. Your sheet finds each book's cover by its Record ID or title, not by its row.</p>
       <div class="row-btns"><button class="btn primary" type="button" id="cf-copy" ${f.length ? "" : "disabled"}>Copy found covers</button><button class="btn" type="button" id="cf-forget">Forget looked-up covers</button></div><p id="cf-msg" aria-live="polite"></p></details>`;
       const dd = cov.querySelector("details");
       dd.addEventListener("toggle", () => (cov._open = dd.open));
       $("#cf-copy").onclick = async () => {
-        const tsv = foundCoversTSV();
+        const tsv = foundCoversTSV(f);
         const msg = $("#cf-msg");
         try {
           await navigator.clipboard.writeText(tsv);
-          msg.innerHTML = `<span class="note-ok">Copied ${plural(f.length, "row")}.</span> Paste at A2 of the Found covers tab.`;
+          msg.innerHTML = `<span class="note-ok">Copied covers for ${plural(f.length, "book")}.</span> Paste at A2 of the Found covers tab.`;
         } catch (e) {
           msg.innerHTML =
             "This browser wouldn't copy automatically. Select everything in the box below, copy it, and paste at A2 of the Found covers tab.";
@@ -7374,13 +7436,16 @@ th .thsort {
   /* ---------- covers for images ---------- */
   const exportImgCache = new Map();
   const proxyUrl = u => "https://images.weserv.nl/?url=" + encodeURIComponent(u); // the optional share-image fallback
-  // Every cover address worth trying for a book: the one showing on the page first, then the rest.
+  /* Every cover address worth trying for a book: the one showing on the page first, then the rest. A cover chosen on the
+   page is the only one the page shows, but when its site won't let it be copied into an image, the sheet's own links
+   are tried after it, and the image says so (see swappedCover). */
   async function coverCandidates(b) {
     let urls = [];
     try {
       urls = await (coverCache.get(b.id) || findCover(b));
     } catch (e) {}
-    return [...new Set([b.coverSrc, ...urls].filter(Boolean))];
+    const sheet = CFG.coverUrls ? [b.coverUrl, b.foundCover] : [];
+    return [...new Set([b.coverSrc, ...urls, ...sheet].filter(Boolean))];
   }
   // Paper and Ink for the month or year image and My Year in Books. (Book cards have their own, CARD_THEME.)
   // prettier-ignore
@@ -7447,7 +7512,8 @@ th .thsort {
       /(^|\.)(media-amazon\.com|ssl-images-amazon\.com|images-amazon\.com|gr-assets\.com)$/.test(h)
     ) {
       const p = url.pathname.replace(/\._[^/]*?_\.(jpe?g|png|gif|webp)$/i, ".$1");
-      if (p !== url.pathname) {
+      // in an address by ISBN (/images/P/…), the size code asks for the large copy; without it, a small one comes
+      if (p !== url.pathname && !/^\/images\/P\//i.test(url.pathname)) {
         url.pathname = p;
         out = url.href;
       }
@@ -7470,8 +7536,36 @@ th .thsort {
   /* A different cover made it into an image than the one shown on the page (usually: the chosen Cover URL's host
    blocks copying, so the Found cover was used). Images say so instead of swapping quietly. */
   const swappedCover = b => !!b._gotUrl && !!b._wantUrl && b._gotUrl !== b._wantUrl;
-  const swapNote = n =>
-    `${n} ${n === 1 ? "cover uses a different image than the one you chose, because its host" : "covers use a different image than the ones you chose, because their hosts"} wouldn't let ${n === 1 ? "it" : "them"} into the image${CFG.exportProxy ? "" : "; the share-image fallback in Settings may fix that"}.`;
+  const hostOf = u => {
+    try {
+      return new URL(u).hostname.replace(/^www\./, "");
+    } catch (e) {
+      return "";
+    }
+  };
+  // "A, B, and C", each once; past six, "A, B, C, D, E, and 4 more"
+  const someOf = a => {
+    const u = [...new Set(a.filter(Boolean))];
+    return listAnd(u.length > 6 ? [...u.slice(0, 5), `${u.length - 5} more`] : u);
+  };
+  // what an image's status line says about its covers that couldn't be copied, by book and by site
+  const copyFix = () =>
+    CFG.exportProxy
+      ? "The share-image fallback was refused too. A cover link from another site should work."
+      : "The share-image fallback in Settings may fix that, or use a cover link from another site.";
+  const sitesOf = bs => someOf(bs.map(b => hostOf(b._wantUrl)));
+  const swapNote = bs =>
+    `${plural(bs.length, "cover")} ${bs.length === 1 ? "uses a different image than the one you chose" : "use a different image than the ones you chose"}, because ${bs.length === 1 ? "that one" : "those"} couldn't be copied from ${sitesOf(bs)}: ${someOf(bs.map(b => b.short))}.${CFG.exportProxy ? "" : " The share-image fallback in Settings may fix that."}`;
+  const blockedNote = bs =>
+    `${plural(bs.length, "book")} ${bs.length === 1 ? "shows a title card" : "show title cards"}, because ${sitesOf(bs)} wouldn't let ${bs.length === 1 ? "its cover" : "their covers"} be copied into an image: ${someOf(bs.map(b => b.short))}. ${copyFix()}`;
+  const noCoverNote = n =>
+    `${plural(n, "book")} ${n === 1 ? "shows a title card" : "show title cards"}: no cover is set up yet.`;
+  // the same in a book's details, once an image has been made with it
+  function copyNote(b) {
+    const how = exportImgCache.get(b.id)?.how;
+    if (!how?.done || how.slow || !b._hasCover || (how.image && !swappedCover(b))) return "";
+    return `<p class="howto">${esc(hostOf(b._wantUrl))} wouldn't let this cover be copied into an image, so images use ${how.image ? "the cover in your sheet" : "a title card"} instead. ${copyFix()}</p>`;
+  }
   // A cover through the share-image fallback: the bigger copy first here too, then the address as it was
   async function loadProxied(u) {
     const big = biggerCover(u);
@@ -8300,7 +8394,7 @@ th .thsort {
     const late = drawn.filter(got.isLate).length,
       slow = drawn.filter(got.isSlow).length,
       noUrl = drawn.filter((b, i) => !imgs[i] && !b._hasCover && !got.isLate(b)).length,
-      blocked = missing - noUrl - late - slow;
+      blocked = drawn.filter((b, i) => !imgs[i] && b._hasCover && !got.isLate(b) && !got.isSlow(b));
     const notes = [];
     if (VIEW === "year" && SHARE.noFit.size) {
       const sizes = listAnd(
@@ -8332,17 +8426,11 @@ th .thsort {
     if (showStats && FILTER && PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked)
       notes.push("The filter isn't named on the image, because it may name a person.");
     if (!missing) notes.push(`All ${drawn.length} covers embedded.`);
-    if (noUrl)
-      notes.push(
-        `${noUrl} ${noUrl === 1 ? "book shows a title card" : "books show title cards"}: no cover is set up yet.`
-      );
-    if (blocked)
-      notes.push(
-        `${blocked} ${blocked === 1 ? "cover's" : "covers'"} host wouldn't let ${blocked === 1 ? "it" : "them"} into the image${CFG.exportProxy ? "" : "; the share-image fallback in Settings can fix that"}.`
-      );
+    if (noUrl) notes.push(noCoverNote(noUrl));
+    if (blocked.length) notes.push(blockedNote(blocked));
     notes.push(...waitingNotes(late, slow).filter(Boolean));
-    const swapped = drawn.filter((b, i) => imgs[i] && swappedCover(b)).length;
-    if (swapped) notes.push(swapNote(swapped));
+    const swapped = drawn.filter((b, i) => imgs[i] && swappedCover(b));
+    if (swapped.length) notes.push(swapNote(swapped));
     status.textContent = notes.join(" ");
     canvasBlob()
       .then(b => {
@@ -10857,7 +10945,8 @@ th .thsort {
         st = $("#card-status");
       if (!pv) return;
       st.textContent = `Fetching the ${otherBook()}’s cover through images.weserv.nl…`;
-      for (const u of await coverCandidates(pv)) {
+      // not the cover the card already has in its place
+      for (const u of (await coverCandidates(pv)).filter(u => u !== pv._gotUrl)) {
         try {
           card.prevProxied = { b: pv, img: await loadProxied(u) };
           break;
@@ -10875,7 +10964,7 @@ th .thsort {
         card = CARD,
         st = $("#card-status");
       st.textContent = "Fetching the cover through images.weserv.nl…"; // the chosen cover is tried first
-      for (const u of await coverCandidates(b)) {
+      for (const u of (await coverCandidates(b)).filter(u => u !== b._gotUrl)) {
         try {
           card.proxied = await loadProxied(u);
           break;
@@ -14110,11 +14199,17 @@ th .thsort {
     if (token !== drawShare.token) return;
     drawMybImage(sizeCanvas(cv, MYB_W, MYB_H), o, th, imgs, MYB.cur + 1, outs.length);
     const drawn = drawnOn(o, imgs),
-      sw = drawn.filter(b => imgs.get(b.id) && swappedCover(b)).length,
+      sw = drawn.filter(b => imgs.get(b.id) && swappedCover(b)),
       late = drawn.filter(imgs.isLate).length,
       slow = drawn.filter(imgs.isSlow).length,
-      waits = waitingNotes(late, slow).filter(Boolean).join(" "),
-      miss = drawn.filter(b => !imgs.get(b.id)).length - late - slow;
+      missing = drawn.filter(b => !imgs.get(b.id) && !imgs.isLate(b) && !imgs.isSlow(b)),
+      noUrl = missing.filter(b => !b._hasCover).length,
+      blocked = missing.filter(b => b._hasCover),
+      said = [
+        noUrl && noCoverNote(noUrl),
+        blocked.length && blockedNote(blocked),
+        ...waitingNotes(late, slow)
+      ].filter(Boolean);
     const leftOut = SHARE.comics && !$("#s-comics").checked ? SHARE.comics : null;
     status.textContent =
       (leftOut
@@ -14123,12 +14218,8 @@ th .thsort {
       (FILTER && PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked
         ? "The filter isn't named on the images, because it may name a person; they say “Selected books.” "
         : "") +
-      (sw ? swapNote(sw) + " " : "") +
-      (drawn.length
-        ? miss
-          ? `${plural(miss, "book")} in this image ${miss === 1 ? "shows a title card" : "show title cards"}.${waits && " " + waits}`
-          : waits || `All ${plural(drawn.length, "cover")} in this image embedded.`
-        : "");
+      (sw.length ? swapNote(sw) + " " : "") +
+      (drawn.length ? said.join(" ") || `All ${plural(drawn.length, "cover")} in this image embedded.` : "");
     canvasBlob()
       .then(b => {
         if (token === drawShare.token) SHARE_BLOB = b;

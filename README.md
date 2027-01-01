@@ -322,7 +322,7 @@ Each book's cover comes from the first of these that has one:
 4. **Cover lookup**, if you turned it on: Open Library, then optionally Google Books for books Open Library can't find. A book's title is sent out only when the sheet has no cover for it.
 5. Otherwise, a **title card**: a colored card with the title and author. The book's details say so and link straight to the cover chooser.
 
-**Keeping looked-up covers in your sheet** (optional): in **Settings → Advanced: keep looked-up covers in your sheet**, click **Copy found covers**, then paste at cell **A2** of the **Found covers** tab. The Found cover column then picks them up, matching by Record ID first and then by title. You can then turn cover lookup off and keep the covers.
+**Keeping looked-up covers in your sheet** (optional): in **Settings → Advanced: keep looked-up covers in your sheet**, click **Copy found covers**, then paste once at cell **A2** of the **Found covers** tab, not in the Reading Log. The list has four columns (Record ID, title, cover link, and date) and one row for each book. Its order doesn't matter: the Reading Log's Found cover column finds each book's cover by Record ID first and then by title. Pasting also clears rows left from an earlier list. You can then turn cover lookup off and keep the covers. Two different books with the same title need Record IDs, since your sheet can't tell them apart without them; Settings names any that are left out.
 
 **Two editions of the same title?** Give each row its own **Record ID**. Saved covers are keyed by Record ID when there is one, so each edition keeps its own. Rows without IDs that share a title and author also share a cover choice.
 
@@ -350,7 +350,7 @@ When you finish several books of one series in a month or a year, they can take 
 - **Rank numbers are off** while there's a stack, since a stack holds books of more than one rank. They're also off when no book on the image is rated, and a book without a rating never has one.
 - **A stack holds only the books on that image.** Top reads stacks just the volumes that made it (a series with Vol. 3 rated 5 and Vols. 1–2 rated 3 shows Vol. 3 there, and all three on The whole shelf), and the year image's top 10 or 20 counts places, so a stack is one of the ten.
 
-**Download PNG**, **Copy image**, or on phones, **Share…**. Images use the largest copy of each cover the host offers: Google Books, Amazon, Goodreads, Open Library, and WordPress (many publishers' sites) links are asked for a bigger size first (directly, or through the Share-image fallback when it's on), with the link as you pasted it as the fallback. The status line under the preview says how many covers made it in, and how many use a different image than the one you chose. Some image hosts don't allow their covers to be copied into an image. Those books show title cards, and the optional **Share-image fallback** in Settings can usually fix that.
+**Download PNG**, **Copy image**, or on phones, **Share…**. Images use the largest copy of each cover the host offers: Google Books, Amazon, Goodreads, Open Library, and WordPress (many publishers' sites) links are asked for a bigger size first (directly, or through the Share-image fallback when it's on), with the link as you pasted it as the fallback. The status line under the preview says how many covers made it in, and how many use a different image than the one you chose. Some image hosts don't allow their covers to be copied into an image. If you chose that cover on the page and your sheet has another link for the book, images use the sheet's link and say so. Otherwise the book shows a title card. The line names the books and the site. The optional **Share-image fallback** in Settings fixes this for many sites, but some, such as Books-A-Million, refuse it too; for those, use a cover link from another site.
 
 ### Image cards for one book
 
@@ -561,7 +561,7 @@ How the pages and images look can keep improving within 1.x: layouts, card desig
 
 **Lots of books "aren't in any year" after updating.** Earlier versions guessed a year for books with only a Month read. The current version doesn't. Fill in **Year read** for those rows. The Checks tab lists them under *Month read with no year*.
 
-**Covers are missing from the share image but show on the page.** Some image hosts don't allow their images to be copied into a picture. Turn on **Share-image fallback** in Settings, or use a cover link from another host. Those books show title cards in the meantime.
+**Covers are missing from the share image but show on the page.** Some image hosts don't allow their images to be copied into a picture. Turn on **Share-image fallback** in Settings, or use a cover link from another host. Some hosts, such as Books-A-Million, refuse the fallback too, so for those only another link works. Those books show title cards in the meantime, and the line under the preview names them.
 
 **"1 cover is still loading."** An image waits about 10 seconds for covers that are slow to arrive or still being looked up, then goes ahead with title cards for those books. It updates by itself when they arrive, so wait for that before you download if you want every cover. If a cover's host isn't answering, the page says so; close the window and open it again to try once more.
 
