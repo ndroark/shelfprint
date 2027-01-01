@@ -3341,6 +3341,67 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await pg.context().close();
   }
 
+  // a year in which only some books are rated
+  {
+    console.log("\nA year with only a few ratings");
+    const open = async rows => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, x => x.abort());
+      await pg.addInitScript(() => {
+        window.__t = [];
+        const f = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { if (this.canvas.id === "share-canvas") window.__t.push([String(t), a[0], a[1]]); return f.call(this, t, ...a); };
+      });
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([["Title", "Author", "Status", "End date", "Rating"], ...rows])) });
+      await pg.waitForTimeout(700); await pg.click("#wrap-open"); await shareReady(pg);
+      return pg;
+    };
+    const again = async (pg, act) => { await pg.evaluate(() => (window.__t = [])); await act(); await shareReady(pg); return pg.evaluate(() => window.__t); };
+    const single = pg => again(pg, () => pg.$eval("input[name=smode][value=single]", i => i.click()));
+    const count = (pg, v) => again(pg, () => pg.$eval(`input[name=scount][value='${v}']`, i => i.click()));
+    const words = t => t.map(x => x[0]), note = pg => pg.textContent("#share-status");
+    // 24 books in reading order, the last k of them rated 4
+    const log = k => Array.from({ length: 24 }, (_, i) => [`Oak ${String.fromCharCode(65 + i)}`, "Hale, Ann", "Finished", `2025-07-${String(i + 1).padStart(2, "0")}`, i >= 24 - k ? 4 : ""]);
+    // how far under its cover each title is: from its title card's author (near the bottom of the cover) to the title under it
+    const gaps = t => { const out = {}; t.forEach((x, i) => { if (/^Oak /.test(x[0]) && t[i + 1]?.[0] !== "ANN HALE") { const card = t.find((y, j) => t[j - 1]?.[0] === x[0] && y[0] === "ANN HALE"); if (card) out[x[0]] = Math.round(x[2] - card[2]); } }); return out; };
+
+    for (const [k, v, want] of [[3, 20, "20 OF 24"], [3, 10, "10 OF 24"], [12, 10, "TOP 10"], [20, 20, "TOP 20"], [0, 20, "FIRST 20"]]) {
+      const pg = await open(log(k)); await single(pg); if (v === 10) await count(pg, 10);
+      const t = await again(pg, () => pg.$eval("#s-stats", i => i.click())), top = words(t).find(x => /MY YEAR IN BOOKS/.test(x)), says = await note(pg);
+      check(`${k} of 24 rated, Top ${v}: the image says ${want}`, top === `MY YEAR IN BOOKS · ${want}`, top);
+      check("  and the note explains it only when it isn't a top list", /isn't a top/.test(says) === / OF /.test(want), says);
+      await pg.context().close();
+    }
+    let pg = await open(log(3));
+    let t = await single(pg);
+    check("the average says how many books it's of", words(t).some(x => /avg 4\/5 \(3 rated\)$/.test(x)), show(words(t).slice(0, 4)));
+    const g = gaps(t);
+    check("a row with no ratings leaves no gap for them, and a row with some keeps its titles level", g["Oak V"] === g["Oak A"] && g["Oak V"] > g["Oak L"], show(g));
+    await pg.context().close();
+    pg = await open(log(24)); t = await single(pg);
+    check("with every book rated, the average has no count", words(t).some(x => /avg 4\/5$/.test(x)), show(words(t).slice(0, 4)));
+    await pg.context().close();
+    pg = await open(log(1)); t = await single(pg);
+    check("with one rated, it says so", words(t).some(x => /1 rated, 4\/5$/.test(x)), show(words(t).slice(0, 4)));
+    await pg.context().close();
+
+    // My top reads goes down only when that finds something
+    const five = async rows => { const pg = await open([...log(0), ...rows]); const t = await again(pg, () => pg.click("#w-next")); const n = (await pg.textContent("#w-basis")).replace(/\s+/g, " "); await pg.context().close(); return [words(t), n]; };
+    const b = (t, d, r) => [t, "Roe, Sam", "Finished", `2025-${d}`, r];
+    let [w, n] = await five([b("Star", "01-02", 5)]);
+    check("one five-star book and nothing near it is My five-star reads, Rated 5", w.includes("My five-star reads") && w.includes("Rated 5: 1 book"), show(w.slice(0, 4)));
+    [w] = await five([b("Star", "01-02", 5), b("Near", "01-05", 4.5)]);
+    check("with a 4.5, it stops there", w.includes("My top reads") && w.includes("Rated 4.5 and up: 2 books, in the order I read them"), show(w.slice(0, 4)));
+    [w] = await five([b("Star", "01-02", 5), b("Near", "01-05", 4)]);
+    check("with a 4, it's still Rated 4 and up", w.includes("Rated 4 and up: 2 books, in the order I read them"), show(w.slice(0, 4)));
+    [w, n] = await five([b("Star", "01-02", 2.25), b("Star", "03-02", 5), b("Star", "05-02", 3)]);
+    check("a book rated differently each time is under its best, and the notes give each rating", w.includes("Rated 5: 1 book") && w.includes("Read 3 times") && n.includes("You rated Star 2.25, 5, and 3, in that order."), `${show(w.slice(0, 6))} ${n}`);
+    [, n] = await five([b("Star", "01-02", 5), b("Star", "03-02", 5)]);
+    check("  and say nothing more when the ratings are the same", !/You rated Star/.test(n), n);
+  }
+
   await browser.close();
   console.log(failed ? `\n${failed} failed.` : "\nAll passed.");
   process.exit(failed ? 1 : 0);
