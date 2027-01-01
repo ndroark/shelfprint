@@ -8155,9 +8155,15 @@ th .thsort {
     const leftOut = SHARE.comics && !$("#s-comics").checked ? SHARE.comics : null;
     const all = leftOut ? SHARE.books.filter(b => !b.comics) : SHARE.books,
       // the places in the grid: a book, or a stack of one series' books (see stackCells); a top 10 is ten places
-      items = stackCells(all, stackOpts(), lim),
+      // a top 10 or 20 chooses books, so one read more than once is there once, by its highest rated read; All, and a
+      // month, have every read
+      pool = lim ? oncePerBook(all, bs => bs[0]) : all,
+      items = stackCells(pool, stackOpts(), lim),
       books = items.flatMap(x => (x.stack ? x.stack : [x])), // the books on the image
-      stacks = items.filter(x => x.stack);
+      stacks = items.filter(x => x.stack),
+      reads = lim ? readMarks(books, all) : new Map(), // "Read 3 times," under a title
+      byTitle = new Map(countBy(reads.size ? all : [], titleAuthorKey)),
+      coverOf = b => (reads.has(b) ? readShown(byTitle.get(titleAuthorKey(b))) : b); // a cover link on another read's row
     // a stack holds books of more than one rank, so rank numbers are off while there is one
     // and a book without a rating has no rank
     const anyRated = books.some(b => b.rating != null);
@@ -8179,10 +8185,11 @@ th .thsort {
     await fontsReady("400 96px Newsreader", "italic 400 30px Newsreader");
     if (token !== drawShare.token) return;
     // every book's cover is fetched, so a stack can put one with a cover in front (see stackShown)
-    const got = await coverImages(books),
-      imgOf = new Map(books.map(b => [b, got.get(b.id)])),
-      drawn = items.flatMap(x => (x.stack ? stackShown(x, b => imgOf.get(b)) : [x])), // the covers that are drawn
-      imgs = drawn.map(b => imgOf.get(b));
+    const got = await coverImages(books.map(coverOf)),
+      imgOf = new Map(books.map(b => [b, got.get(coverOf(b).id)])),
+      tiles = items.flatMap(x => (x.stack ? stackShown(x, b => imgOf.get(b)) : [x])), // the covers that are drawn
+      imgs = tiles.map(b => imgOf.get(b)),
+      drawn = tiles.map(coverOf);
     if (token !== drawShare.token) return;
     const ctx = sizeCanvas(cv, W, Hh); // resize (which clears) only once everything is ready to draw
     ctx.fillStyle = th.bg;
@@ -8194,7 +8201,7 @@ th .thsort {
     ctx.textBaseline = "alphabetic";
     spacedText(
       ctx,
-      SHARE.kicker + (lim && books.length < all.length ? ` · ${anyRated ? "TOP" : "FIRST"} ${lim}` : ""),
+      SHARE.kicker + (lim && books.length < pool.length ? ` · ${anyRated ? "TOP" : "FIRST"} ${lim}` : ""),
       pad,
       y + 22
     );
@@ -8293,7 +8300,8 @@ th .thsort {
       }
       ctx.font = `400 ${size}px ${SERIF}`;
       // a stack's volume numbers go on a line of their own under its series
-      const sub = b.stack ? Math.max(12, Math.round(size * 0.68)) : 0;
+      // and so does how often a book was read
+      const sub = b.stack || reads.has(b) ? Math.max(12, Math.round(size * 0.68)) : 0;
       return { size, lines: wrapLines(ctx, b.short, tw, 99), sub, extra: sub ? sub * 1.2 + 4 : 0 };
     };
     const plan = (rows, w, fit) => {
@@ -8384,7 +8392,7 @@ th .thsort {
           ctx.font = `600 ${t.sub}px ${SANS}`;
           ctx.fillStyle = th.sec;
           ctx.fillText(
-            fitText(ctx, b.sub, tw),
+            fitText(ctx, b.stack ? b.sub : reads.get(b), tw),
             x,
             yy + ch + rateH(cw) + 10 + t.size * 0.85 + (t.lines.length - 1) * t.size * 1.22 + t.sub * 1.2 + 4
           );
@@ -8418,10 +8426,11 @@ th .thsort {
     }
     if (!anyRated && $("#s-ranks").checked && !stacks.length)
       notes.push("Rank numbers are off: none of these books has a rating.");
-    if (!anyRated && lim && books.length < all.length)
+    if (!anyRated && lim && books.length < pool.length)
       notes.push(
         `Without ratings, this shows the first books you finished, not a top ${lim}. Choose All to see every one.`
       );
+    notes.push(...readsBasis(reads));
     if (showTitles && !titles) notes.push("Titles are left off above 30 books.");
     if (showStats && FILTER && PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked)
       notes.push("The filter isn't named on the image, because it may name a person.");
@@ -11055,8 +11064,8 @@ th .thsort {
   const timesRead = n => (n === 2 ? "twice" : `${n} times`);
   // the read that stands for a book: the first one with a cover link, so a link on only one row is used, or the first
   const readShown = bs => bs.find(b => b.coverUrl || b.foundCover || store.get(pinKey(b))) || bs[0];
-  // each book once, where its first entry in bs is; volumes of a series that stacks stay, since a stack counts its entries
-  function oncePerBook(bs) {
+  // each book once, where its first entry in bs is, shown by pick's choice of its reads; volumes of a series that stacks stay, since a stack counts its entries
+  function oncePerBook(bs, pick = readShown) {
     const stacked = new Set(
         stackCells(bs, stackOpts()).flatMap(x => (x.stack && readCounts(x.stack).size > 1 ? x.stack : []))
       ),
@@ -11067,7 +11076,7 @@ th .thsort {
       if (stacked.has(b)) return [b];
       if (seen.has(k)) return [];
       seen.add(k);
-      return [readShown(reads.get(k))];
+      return [pick(reads.get(k))];
     });
   }
   // "Read 3 times" for the books an image shows once (shown) that were read more than once among all: book → words

@@ -3292,6 +3292,39 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     check("when only one read's row has a cover link, that cover is shown", times(t, "Again") === 1 && t.includes("Read 3 times"), show(t)); // under the cover, and not on a title card
     await pg.context().close();
 
+    // the year's single image: a top 20 has the book once, at its highest rating; All has every read
+    {
+      const many = Array.from({ length: 22 }, (_, i) => r(`Oak ${String.fromCharCode(65 + i)}`, `2025-07-${String(i + 1).padStart(2, "0")}`, 4));
+      const again = [["2025-02-14", 2.25], ["2025-04-26", 5], ["2025-09-23", 3]].map(([d, n]) => r("Again", d, n));
+      pg = await open([...again, ...many]);
+      await pg.route("https://covers.test/**", x => x.fulfill({ status: 200, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#00f"/></svg>' }));
+      for (const link of [false, true]) {
+        // with link: only the lowest rated read's row has one
+        await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([[...HR, "Cover URL"], ...again.map((x, i) => [...x, link && !i ? "https://covers.test/1.svg" : ""]), ...many.map(x => [...x, ""])])) });
+        await pg.waitForTimeout(700); await pg.click("#wrap-open"); await shareReady(pg);
+        await pg.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(pg);
+        await pg.evaluate(() => (window.__t = [])); await pg.$eval("#s-ranks", i => i.click()); await shareReady(pg);
+        t = await pg.evaluate(() => window.__t);
+        const titles = t.filter(x => /^(Again|Oak [A-Z])$/.test(x));
+        if (!link) {
+          check("Top 20 has a reread book once, first by its highest rating, and says how often it was read", times(t, "Again") === 2 && titles[0] === "Again" && times(t, "Read 3 times") === 1 && new Set(titles).size === 20 && t.some(x => / · TOP 20$/.test(x)), show(t));
+          check("  the note says it's shown once", /Read more than once, and shown once: Again\./.test(await pg.textContent("#share-status")), await pg.textContent("#share-status"));
+          check("  and the count is still of every read", t.some(x => x.startsWith("25 books")), show(t.slice(0, 4)));
+          await pg.evaluate(() => (window.__t = [])); await pg.$eval("input[name=scount][value='0']", i => i.click()); await shareReady(pg);
+          t = await pg.evaluate(() => window.__t);
+          check("  All still has every read, with no mark", times(t, "Again") === 6 && !t.some(x => /^Read /.test(x)), show(t));
+          await pg.$eval("input[name=scount][value='20']", i => i.click()); await shareReady(pg); await pg.$eval("#s-ranks", i => i.click()); await shareReady(pg);
+          await closeShare(pg);
+        } else check("  a cover link on another read's row is used", times(t, "Again") === 1 && times(t, "Read 3 times") === 1, show(t));
+      }
+      await pg.context().close();
+      pg = await open([...again, ...many.slice(0, 5)]);
+      await pg.click("#wrap-open"); await shareReady(pg); await pg.evaluate(() => (window.__t = [])); await pg.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(pg);
+      t = await pg.evaluate(() => window.__t);
+      check("a year whose books all fit isn't called a top 20 because a reread is shown once", !t.some(x => /TOP 20/.test(x)) && t.includes("Read 3 times"), show(t));
+      await pg.context().close();
+    }
+
     // picks saved before still work, and a ticked line is one pick
     pg = await open([...reads(3), ...rest], { "wrapup:featured:2025": JSON.stringify(["again|ann hale", "elm|ann hale"]) });
     await pg.click("#wrap-open"); await shareReady(pg);
