@@ -21,6 +21,8 @@ const back = async p => {
   await p.waitForTimeout(400);
 };
 
+const SAMPLE_YEAR = String(new Date().getFullYear() - 1); // the sample books are always last year's
+
 module.exports = async ({ browser, HTML, bug, works, pageError }) => {
   const check = (id, what, ok, got) => (id === "works" ? works(what.trim(), ok, got) : id === "-" ? pageError("Pass D", got) : bug(id, what.trim(), ok, got));
   const open = async (opts = {}) => {
@@ -92,7 +94,7 @@ module.exports = async ({ browser, HTML, bug, works, pageError }) => {
   const a2 = [await filterOn(p), await view(p), !/before\.html/.test(p.url())];
   await back(p);
   const a3 = /before\.html/.test(p.url());
-  check("D-3", "filter, then a month tab: Back, Back, Back doesn't go month → filtered year → year → away", !(a1[0] && a1[1] === "2025" && !a2[0] && a2[2] && a3), JSON.stringify([a1, a2, a3]));
+  check("D-3", "filter, then a month tab: Back, Back, Back doesn't go month → filtered year → year → away", !(a1[0] && a1[1] === SAMPLE_YEAR && !a2[0] && a2[2] && a3), JSON.stringify([a1, a2, a3]));
   p = await sample();
   await p.locator("#tabs button", { hasText: "Jan" }).click();
   await p.waitForTimeout(300);
@@ -100,13 +102,13 @@ module.exports = async ({ browser, HTML, bug, works, pageError }) => {
   await p.waitForTimeout(300);
   await p.locator("#bookm .chip").first().click();
   await p.waitForTimeout(300);
-  await p.locator("text=Show all of 2025").click();
+  await p.locator(`text=Show all of ${SAMPLE_YEAR}`).click();
   await p.waitForTimeout(300);
   await back(p);
   const b1 = [await filterOn(p), await view(p)];
   await back(p);
   const b2 = [await filterOn(p), await view(p)];
-  check("D-3", "a filter in January, then Show all of 2025: Back doesn't return to January filtered, then January", !(b1[0] && /^January/.test(b1[1]) && !b2[0] && /^January/.test(b2[1])), JSON.stringify([b1, b2]));
+  check("D-3", "a filter in January, then Show all of the year: Back doesn't return to January filtered, then January", !(b1[0] && /^January/.test(b1[1]) && !b2[0] && /^January/.test(b2[1])), JSON.stringify([b1, b2]));
   const LOG = ["Title,Author,Status,End date,Rating,Tags", "A,X,Finished,2025-03-01,4,sea", "B,X,Finished,2025-05-01,3,sea", "C,Y,Finished,2025-07-01,5,land"].join("\n");
   p = await open();
   await p.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(LOG) });
@@ -289,7 +291,7 @@ module.exports = async ({ browser, HTML, bug, works, pageError }) => {
 
   console.log("\nD-13 to D-15  The view buttons, IME typing, grouping and state");
   p = await sample();
-  check("D-13", "the view buttons claim to be tabs (role tab), or the current one isn't marked aria-current", await p.evaluate(() => !!document.querySelector("[role=tab],[role=tablist]") || !/^2025/.test(document.querySelector("#tabs [aria-current]")?.textContent.trim() || "")), await p.evaluate(() => document.querySelector("#tabs [aria-current]")?.textContent.trim()));
+  check("D-13", "the view buttons claim to be tabs (role tab), or the current one isn't marked aria-current", await p.evaluate(y => !!document.querySelector("[role=tab],[role=tablist]") || !(document.querySelector("#tabs [aria-current]")?.textContent.trim() || "").startsWith(y), SAMPLE_YEAR), await p.evaluate(() => document.querySelector("#tabs [aria-current]")?.textContent.trim()));
   await p.click("#wrap-open");
   await p.waitForTimeout(800);
   await p.focus("#s-handle");

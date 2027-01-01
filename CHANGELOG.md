@@ -4,6 +4,13 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.28.4 — 2027-01-01
+
+A cover you choose shows on every entry for that book. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **Pasting a cover link updates every entry for a book logged more than once,** such as a reread, right away, on the page and in images. Before, only the entry you had open changed, and the others kept the old cover until the page was reloaded. Going back to the original cover works the same way. No Record ID is needed; rows with different Record IDs still keep their own covers.
+
 ## 1.28.3 — 2026-12-29
 
 Less crowded shelves for big months in My Month in Books. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.

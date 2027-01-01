@@ -2877,6 +2877,67 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await pg.context().close();
   }
 
+  // one book logged three times, with only a title, an author, and an end date: a chosen cover belongs to all three
+  {
+    const svg = c => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="${c}"/></svg>`;
+    const OLD = "https://covers.openlibrary.org/b/id/77-L.jpg", MINE = "https://covers.test/mine.svg", T = "Say It Again";
+    const open = async (head, rows) => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, rt => {
+        const h = new URL(rt.request().url()).hostname, headers = { "Access-Control-Allow-Origin": "*" };
+        if (h === "openlibrary.org") return rt.fulfill({ status: 200, headers, contentType: "application/json", body: JSON.stringify({ docs: [{ title: T, author_name: ["Ann Hale"], cover_i: 77 }] }) });
+        if (h === "covers.openlibrary.org" || h === "covers.test") return rt.fulfill({ status: 200, headers, contentType: "image/svg+xml", body: svg(h === "covers.test" ? "#0000ff" : "#ff0000") });
+        return rt.abort();
+      });
+      await pg.addInitScript(() => localStorage.getItem("wrapup:settings") || localStorage.setItem("wrapup:settings", JSON.stringify({ coverUrls: true, coverLookup: true, googleBooks: false, exportProxy: false, webFont: false })));
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([head, ...rows])) });
+      return pg;
+    };
+    // the cover each entry shows in the year's gallery, in reading order
+    const shown = pg => pg.evaluate(T => Object.values(Object.fromEntries([...document.querySelectorAll("#main button.book")].filter(x => x.getAttribute("aria-label").startsWith(T)).map(x => [x.dataset.id, x.querySelector("img")?.src || ""]))), T);
+    const until = async (pg, want) => { for (let i = 0; i < 60 && show(await shown(pg)) !== show(want); i++) await pg.waitForTimeout(200); return shown(pg); };
+    const openFirst = pg => pg.evaluate(T => [...document.querySelectorAll("#main button.book")].find(x => x.getAttribute("aria-label").startsWith(T)).click(), T);
+    const paste = async pg => { await openFirst(pg); await pg.fill("#bookm .fix input[type=url]", MINE); await pg.dispatchEvent("#bookm .fix input[type=url]", "change"); };
+    // how much of the month's image is each cover's color: [the looked-up cover, the chosen one]
+    const colors = async pg => {
+      await pg.click("#share-open"); await shareReady(pg);
+      await pg.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(pg);
+      const r = await pg.$eval("#share-canvas", c => {
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let red = 0, blue = 0;
+        for (let i = 0; i < d.length; i += 4) { if (d[i] > 240 && d[i + 1] < 15 && d[i + 2] < 15) red++; if (d[i] < 15 && d[i + 1] < 15 && d[i + 2] > 240) blue++; }
+        return [red, blue];
+      });
+      await closeShare(pg);
+      return r;
+    };
+    const DATES = ["2025-02-14", "2025-04-26", "2025-04-28"];
+    let pg = await open(["Title", "Author", "Date finished"], DATES.map(d => [T, "Ann Hale", d]));
+    check("a book logged three times shows its looked-up cover on each entry", show(await until(pg, [OLD, OLD, OLD])) === show([OLD, OLD, OLD]), show(await shown(pg)));
+    await month(pg, "2025-apr");
+    const c0 = await colors(pg);
+    check("  and in the month's image", c0[0] > 1000 && !c0[1], show(c0));
+    await paste(pg); await pg.keyboard.press("Escape");
+    check("pasting a cover on one entry changes the month's other entry at once", show(await until(pg, [MINE, MINE])) === show([MINE, MINE]), show(await shown(pg)));
+    const c1 = await colors(pg);
+    check("  and both in the month's image, with none of the old cover left", c1[1] > 1000 && !c1[0], show(c1));
+    await openFirst(pg); await pg.click("#bookm [data-unpin]"); await pg.keyboard.press("Escape");
+    check("going back to the original cover changes them all back", show(await until(pg, [OLD, OLD])) === show([OLD, OLD]), show(await shown(pg)));
+    await pg.context().close();
+
+    pg = await open(["Title", "Author", "Date finished"], DATES.map(d => [T, "Ann Hale", d]));
+    await until(pg, [OLD, OLD, OLD]); await paste(pg); await pg.keyboard.press("Escape");
+    check("on the year, all three entries change at once", show(await until(pg, [MINE, MINE, MINE])) === show([MINE, MINE, MINE]), show(await shown(pg)));
+    await pg.context().close();
+
+    pg = await open(["Title", "Author", "Date finished", "Record ID"], DATES.map((d, i) => [T, "Ann Hale", d, `r-${i}`]));
+    await until(pg, [OLD, OLD, OLD]); await paste(pg); await pg.keyboard.press("Escape"); await pg.waitForTimeout(800);
+    const ids = await shown(pg);
+    check("entries with their own Record IDs still keep their own covers", ids.filter(u => u === MINE).length === 1 && ids.filter(u => u === OLD).length === 2, show(ids));
+    await pg.context().close();
+  }
+
   await browser.close();
   console.log(failed ? `\n${failed} failed.` : "\nAll passed.");
   process.exit(failed ? 1 : 0);
