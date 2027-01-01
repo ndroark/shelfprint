@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.28.8 — 2027-01-01
+
+Books read more than once in My Year in Books. Your sheet, your saved choices, and the `SETTINGS` block are unchanged. Every read still counts in every total, and still has its own place on The whole shelf.
+
+### Fixed
+- **My five-star reads and My top reads show a book once,** marked "Read twice" or "Read 3 times," instead of once for each read. Genre shelves do the same. Before, this only happened for books you picked yourself.
+- **Lists to pick from have one line for each pick.** A book read three times was three identical lines, and ticking one ticked them all. Now it's one line that says "read 3 times." Entries with their own Record IDs are still separate, and say when each was finished. This applies to top picks, the covers in Threads of the year, and your pick in Standouts.
+- **A book no longer ties with itself in Standouts.** Reading the year's longest book three times looked like a three-way tie, so the longest read was left out.
+- **Threads of the year counts a book once as a title,** even when each read has a Record ID. One book read three times could become a suggested thread on its own.
+
 ## 1.28.4 — 2027-01-01
 
 A cover you choose shows on every entry for that book. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.

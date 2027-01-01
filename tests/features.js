@@ -2938,6 +2938,105 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await pg.context().close();
   }
 
+  // a book read more than once: one book wherever an image chooses books, and every read in the totals
+  {
+    console.log("\nBooks read more than once in My Year in Books");
+    const HR = ["Title", "Author", "Status", "End date", "Rating", "Page count", "Tags", "Record ID", "Genre", "Publication year"];
+    const YEARS = { Again: 1950, Birch: 1900, Cedar: 2001, Dogwood: 2002 }; // Birch is the oldest book, so Standouts has a second one
+    const r = (t, end, rating, pages = "", tags = "", id = "", a = "Hale, Ann") => [t, a, "Finished", end, rating, pages, tags, id, "Fiction", YEARS[t] || ""];
+    const open = async (rows, init = {}) => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, x => x.abort());
+      await pg.addInitScript(init => {
+        for (const k in init) localStorage.setItem(k, init[k]);
+        window.__t = [];
+        const f = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { if (this.canvas.id === "share-canvas") window.__t.push(String(t)); return f.call(this, t, ...a); };
+      }, init);
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HR, ...rows])) });
+      await pg.waitForTimeout(700);
+      return pg;
+    };
+    // turns an image on if it's off, and shows it
+    const image = async (pg, name) => {
+      const li = pg.locator("#w-list li", { has: pg.locator(".nm", { hasText: name }) }).first();
+      if (await li.locator("input").isDisabled()) return null;
+      if (!(await li.locator("input").isChecked())) { await li.locator("input").check(); await shareReady(pg); }
+      await pg.evaluate(() => (window.__t = []));
+      await pg.locator("#w-list li", { has: pg.locator(".nm", { hasText: name }) }).first().locator(".nm").click(); await shareReady(pg);
+      return pg.evaluate(() => window.__t);
+    };
+    const times = (t, x) => t.filter(y => y === x).length;
+    const lines = (pg, sel) => pg.$$eval(sel, ls => ls.map(l => [l.querySelector("span").textContent, l.querySelector("input").value || l.querySelector("input").dataset.book]));
+    const rest = ["Birch", "Cedar", "Dogwood", "Elm", "Fir"].map((t, i) => r(t, `2025-0${i + 1}-20`, i < 2 ? 5 : 4, 200 + i, "trees"));
+    const reads = (n, ids) => ["2025-02-14", "2025-04-26", "2025-09-23"].slice(0, n).map((d, i) => r("Again", d, 5, 900, "loop", ids ? `a-${i + 1}` : ""));
+
+    for (const [n, ids, mark] of [[2, false, "Read twice"], [3, false, "Read 3 times"], [3, true, "Read 3 times"]]) {
+      const what = `read ${n} times${ids ? ", with a Record ID on each row" : ""}`;
+      const pg = await open([...reads(n, ids), ...rest]);
+      await pg.click("#wrap-open"); await shareReady(pg);
+      let t = await image(pg, "My five-star reads");
+      check(`${what}: My five-star reads shows it once, and says so`, times(t, "Again") === 2 && times(t, mark) === 1 && t.some(x => /Rated 5: 3 books/.test(x)), show(t)); // once on its title card, once under it
+      const ls = await lines(pg, "#w-basis .w-pick-list label"), mine = ls.filter(x => /^Again/.test(x[0]));
+      if (!ids) check("  the pick list has one line for it, with how often it was read", show(mine) === show([[`Again · ${mark.replace("Read", "read")}`, "again|ann hale"]]), show(mine));
+      else check("  the pick list has a line for each row, with its finish date", show(mine.map(x => x[0])) === show([`finished February 14`, `finished April 26`, `finished September 23`].map(x => `Again · ${x}, 2025`)) || show(mine.map(x => x[0].replace(/, \d{4}$/, ""))) === show(["Again · finished February 14", "Again · finished April 26", "Again · finished September 23"]), show(mine));
+      t = await image(pg, "The whole shelf");
+      check("  The whole shelf still has every read", times(t, "Again") >= n && t.some(x => x.includes(`${5 + n} books`)), show(t));
+      t = await image(pg, "Standouts");
+      check("  it's the longest read, and doesn't tie with itself", !!t && t.includes("LONGEST READ") && t.includes("900 pages") && !t.some(x => /tied/i.test(x)), show(t));
+      const opts = (await pg.$$eval("#w-copts select option", os => os.map(o => o.textContent))).filter(x => /^Again/.test(x));
+      check("  and the pick in Standouts lists it the same way", ids ? opts.length === n && opts.every(x => /finished/.test(x)) : opts.length === 1 && opts[0].endsWith(mark.replace("Read", "read")), show(opts));
+      // its own pick and its own superlative are one book
+      await pg.selectOption("#w-copts select", { label: opts[opts.length - 1] }); await shareReady(pg);
+      t = await image(pg, "Standouts");
+      check("  picked there too, it's shown once, with the other fact under it", times(t, "LONGEST READ") === 0 && t.join(" ").includes("Also my longest read"), show(t));
+      await pg.context().close();
+    }
+
+    // two different books still tie
+    let pg = await open([...reads(2), r("Rival", "2025-05-05", 3, 900), ...rest]);
+    await pg.click("#wrap-open"); await shareReady(pg);
+    let t = await image(pg, "Standouts");
+    check("two different books of one length still tie", t.includes("900 pages") && /tied/i.test(t.join(" ")) && t.join(" ").includes("Rival"), show(t));
+    await pg.context().close();
+
+    // threads: one book read three times isn't three titles, whatever its Record IDs
+    const other = ["Gorse", "Holly", "Iris"].map((x, i) => r(x, `2025-06-0${i + 1}`, 3, "", "shrubs"));
+    for (const ids of [false, true]) {
+      pg = await open([...reads(3, ids), ...rest, ...other]);
+      await pg.click("#wrap-open"); await shareReady(pg);
+      t = await image(pg, "Threads of the year");
+      check(`one book read three times isn't a thread of its own${ids ? ", with Record IDs" : ""}`, t.includes("trees") && t.includes("shrubs") && !t.includes("loop"), show(t));
+      await pg.context().close();
+    }
+
+    // a cover link on only one of the reads is the one used
+    pg = await open([...reads(3), ...rest]);
+    await pg.route("https://covers.test/**", x => x.fulfill({ status: 200, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#00f"/></svg>' }));
+    await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([[...HR, "Cover URL"], ...reads(3).map((x, i) => [...x, i === 2 ? "https://covers.test/1.svg" : ""]), ...rest.map(x => [...x, ""])])) });
+    await pg.waitForTimeout(700); await pg.click("#wrap-open"); await shareReady(pg);
+    t = await image(pg, "My five-star reads");
+    check("when only one read's row has a cover link, that cover is shown", times(t, "Again") === 1 && t.includes("Read 3 times"), show(t)); // under the cover, and not on a title card
+    await pg.context().close();
+
+    // picks saved before still work, and a ticked line is one pick
+    pg = await open([...reads(3), ...rest], { "wrapup:featured:2025": JSON.stringify(["again|ann hale", "elm|ann hale"]) });
+    await pg.click("#wrap-open"); await shareReady(pg);
+    t = await image(pg, "My top picks");
+    check("picks saved before this still show, with the reads marked", times(t, "Again") === 2 && t.includes("Read 3 times") && t.includes("Elm"), show(t));
+    check("  and the list shows two ticked of ten", (await pg.$$("#w-basis .w-pick-list input:checked")).length === 2 && /2 of up to 10/.test(await pg.textContent("#w-basis .w-pick")), await pg.textContent("#w-basis .w-pick h4"));
+    await pg.context().close();
+
+    // a month: each read has its place on the shelf; Standouts counts the book once
+    pg = await open([r("Again", "2025-03-02", 5, 900), r("Again", "2025-03-20", 5, 900), r("Again", "2025-03-28", 5, 900), r("Birch", "2025-03-09", 4, 200)]);
+    await month(pg, "2025-mar"); await pg.click("#share-open"); await shareReady(pg);
+    t = await image(pg, "The shelf");
+    check("a month's shelf still has every read", times(t, "Again") >= 3, show(t));
+    await pg.context().close();
+  }
+
   await browser.close();
   console.log(failed ? `\n${failed} failed.` : "\nAll passed.");
   process.exit(failed ? 1 : 0);
