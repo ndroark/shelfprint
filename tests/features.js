@@ -2415,7 +2415,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await openSet(q); await view(q, "The year");
     check("The year's note counts the books picked, not the places they take", (await notes(q)).includes("Covers: the first 5 books you picked."), show(await notes(q)));
     await view(q, "The whole shelf");
-    check("with a stack, the status line counts the covers that are drawn", (await said2(q)) === "4 books in this image show title cards.", await said2(q));
+    check("with a stack, the status line counts the covers that are drawn", (await said2(q)) === "4 books show title cards: no cover is set up yet.", await said2(q));
     await q.context().close();
 
     q = await page2(log(year(2025, 6, i => ({ Format: "", "Publication year": "", "Bipoc author?": i ? "" : "TRUE" }))));
@@ -2935,6 +2935,98 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await until(pg, [OLD, OLD, OLD]); await paste(pg); await pg.keyboard.press("Escape"); await pg.waitForTimeout(800);
     const ids = await shown(pg);
     check("entries with their own Record IDs still keep their own covers", ids.filter(u => u === MINE).length === 1 && ids.filter(u => u === OLD).length === 2, show(ids));
+    await pg.context().close();
+  }
+
+  // covers that show on the page but can't be copied into an image
+  {
+    console.log("\nCovers a site won't let into an image");
+    const svg = c => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="${c}"/></svg>`;
+    // shows.test shows its images on the page and never lets them be copied; open.test allows both. The fallback works, or refuses.
+    const open = async (rows, { on = false, refuses = false, pins = {} } = {}) => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.asked = [];
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, r => {
+        const u = new URL(r.request().url()), cors = { "access-control-allow-origin": "*" }, ok = (c, headers) => r.fulfill({ status: 200, contentType: "image/svg+xml", headers, body: svg(c) });
+        pg.asked.push(u.href);
+        if (u.hostname === "images.weserv.nl") return refuses && /shows\.test/.test(u.search) ? r.fulfill({ status: 403, headers: cors, body: "" }) : ok("#00ff00", cors);
+        if (u.hostname === "open.test" || u.hostname === "m.media-amazon.com") return ok("#0000ff", cors);
+        if (u.hostname === "shows.test") return u.searchParams.has("share") ? r.abort() : ok("#ff0000", {});
+        return r.abort();
+      });
+      await pg.addInitScript(([on, pins]) => {
+        localStorage.setItem("wrapup:settings", JSON.stringify({ coverUrls: true, coverLookup: false, googleBooks: false, exportProxy: on, webFont: false }));
+        localStorage.setItem("wrapup:settings-seen", "1");
+        for (const k in pins) localStorage.setItem("wrapup-cover:" + k + ":pin", pins[k]);
+      }, [on, pins]);
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([["Title", "Author", "Status", "End date", "Cover URL", "Found cover"], ...rows])) });
+      await pg.waitForTimeout(800);
+      return pg;
+    };
+    const row = (t, d, url = "", found = "") => [t, "Hale, Ann", "Finished", `2025-03-${d}`, url, found];
+    const said = pg => pg.textContent("#share-status");
+    const oneImage = async pg => { await pg.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(pg); return said(pg); };
+    const year = async pg => { await pg.click("#wrap-open"); await shareReady(pg); return said(pg); };
+    const monthSet = async pg => { await month(pg, "2025-mar"); await pg.click("#share-open"); await shareReady(pg); return said(pg); };
+    const LOGB = [row("Fine Book", "01", "https://open.test/1.png"), row("Shut Door", "02", "https://shows.test/2.png"), row("Locked Gate", "03", "https://shows.test/3.png"), row("Bare Book", "04")];
+    const why = /2 books show title cards, because shows\.test wouldn't let their covers be copied into an image: (Shut Door and Locked Gate|Locked Gate and Shut Door)\./;
+
+    let pg = await open(LOGB);
+    for (const [name, go] of [["My Year in Books", year], ["  the year's one image", oneImage]]) {
+      const t = await go(pg);
+      check(`${name} names the books a site won't let in, and the site`, why.test(t), t);
+      check("  says the fallback in Settings may fix it, when it's off", /The share-image fallback in Settings may fix that, or use a cover link from another site\./.test(t) && !/refused/.test(t), t);
+      check("  and counts a book with no cover apart from them", /1 book shows a title card: no cover is set up yet\./.test(t), t);
+    }
+    await closeShare(pg);
+    const tm = await monthSet(pg);
+    check("My Month in Books says the same", why.test(tm) && /1 book shows a title card: no cover is set up yet\./.test(tm), tm);
+    await closeShare(pg);
+    await pg.locator("#main button.book[aria-label^='Shut Door']").first().click(); await pg.waitForTimeout(300);
+    const dt = await pg.textContent("#bookm");
+    check("the book's details say it too, once an image has been made", /shows\.test wouldn't let this cover be copied into an image, so images use a title card instead\./.test(dt), dt);
+    await pg.keyboard.press("Escape"); await pg.locator("#main button.book[aria-label^='Fine Book']").first().click(); await pg.waitForTimeout(300);
+    check("  and not for a cover that made it in", !/wouldn't let/.test(await pg.textContent("#bookm")), await pg.textContent("#bookm"));
+    await pg.context().close();
+
+    pg = await open(LOGB, { on: true });
+    let t = await year(pg);
+    check("with the fallback on and working, those covers are in", !/wouldn't let|refused/.test(t) && /1 book shows a title card: no cover/.test(t), t);
+    await pg.context().close();
+
+    pg = await open(LOGB, { on: true, refuses: true });
+    t = await year(pg);
+    check("with the fallback on and refused, it says so and suggests another site", why.test(t) && /The share-image fallback was refused too\. A cover link from another site should work\./.test(t) && !/in Settings/.test(t), t);
+    await pg.context().close();
+
+    // a cover chosen on the page, from a site that won't be copied, and another link in the sheet
+    const PIN = { "shut door|ann hale": "https://shows.test/mine.png" };
+    for (const [what, r] of [["Cover URL", row("Shut Door", "02", "https://open.test/sheet.png")], ["Found cover", row("Shut Door", "02", "", "https://open.test/sheet.png")]]) {
+      pg = await open([row("Fine Book", "01", "https://open.test/1.png"), r], { on: true, refuses: true, pins: PIN });
+      check(`the page shows the chosen cover, not the sheet's ${what}`, (await pg.$eval("#main button.book[aria-label^='Shut Door'] img", i => i.src)) === "https://shows.test/mine.png", "");
+      t = await year(pg);
+      check(`  an image uses the sheet's ${what} when the chosen one is refused, and says so`, /1 cover uses a different image than the one you chose, because that one couldn't be copied from shows\.test: Shut Door\./.test(t) && !/title card/.test(t), t);
+      await closeShare(pg);
+      await pg.locator("#main button.book[aria-label^='Shut Door']").first().click(); await pg.waitForTimeout(300);
+      const d = await pg.textContent("#bookm");
+      check("  the details say images use the sheet's cover", /so images use the cover in your sheet instead\./.test(d), d);
+      await pg.context().close();
+    }
+    // on a book card, trying the chosen cover through the proxy never passes the sheet's cover off as it
+    pg = await open([row("Shut Door", "02", "https://open.test/sheet.png")], { refuses: true, pins: PIN });
+    await openAnyCard(pg, "Shut Door");
+    check("a book card says another cover is in use", /Your custom cover can’t be included/.test(await pg.textContent("#card-blocked-msg")), await pg.textContent("#card-blocked-msg"));
+    await pg.click("#card-proxy"); await pg.waitForTimeout(600);
+    check("  and when the proxy is refused too, says so", /That didn’t work either/.test(await pg.textContent("#card-status")) && !pg.asked.some(u => /weserv.*sheet\.png/.test(decodeURIComponent(u))), await pg.textContent("#card-status"));
+    await pg.context().close();
+
+    const P = "https://m.media-amazon.com/images/P/0545424933.01._SCLZZZZZZZ_.jpg";
+    pg = await open([row("By Number", "01", P)]);
+    await year(pg);
+    const az = pg.asked.filter(u => /share=/.test(u));
+    check("an Amazon link by ISBN is asked for as it is, not without its size", az.length > 0 && az.every(u => u.startsWith(P)), show(az));
     await pg.context().close();
   }
 
