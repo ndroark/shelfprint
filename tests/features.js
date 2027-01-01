@@ -3123,6 +3123,92 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await pg.context().close();
   }
 
+  // books without a rating: in reading order, unranked, and with no room kept for ratings
+  {
+    console.log("\nBooks without a rating");
+    const HU = ["Title", "Author", "Status", "End date", "Month read", "Year read", "Rating", "Series", "Series #", "Form", "Plot", "Prose", "Matrix Average"];
+    const r = (t, end, rating = "", o = {}) => [t, "Hale, Ann", "Finished", end, o.m || "", o.y || "", rating, o.s || "", o.n || "", o.s ? "Manga" : "", o.avg || "", o.avg || "", o.avg || ""];
+    const open = async rows => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, x => x.abort());
+      await pg.addInitScript(() => {
+        window.__t = [];
+        const f = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { if (this.canvas.id === "share-canvas") window.__t.push([String(t), a[0], a[1], parseFloat(this.font.match(/([\d.]+)px/)[1])]); return f.call(this, t, ...a); };
+      });
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HU, ...rows])) });
+      await pg.waitForTimeout(700);
+      return pg;
+    };
+    const shelf = pg => pg.$$eval("#main .shelf button.book", bs => bs.map(b => [b.getAttribute("aria-label").split(" by ")[0], b.querySelector(".rank")?.textContent || ""]));
+    const draw = async (pg, act) => { await pg.evaluate(() => (window.__t = [])); await act(); await shareReady(pg); return pg.evaluate(() => window.__t); };
+    // the order books are drawn in: each title is on its title card first
+    const order = (t, names) => [...new Set(t.map(x => x[0]).filter(x => names.includes(x)))];
+    const single = pg => draw(pg, () => pg.$eval("input[name=smode][value=single]", i => i.click()));
+    const wrapped = pg => draw(pg, () => pg.$eval("input[name=smode][value=wrapped]", i => i.click()));
+    const note = pg => pg.textContent("#share-status");
+
+    // a month with no ratings; one book has only a matrix average, two only a month, and two were finished on one day
+    const NONE = [r("Apple", "2025-03-20"), r("Mango", "2025-03-02"), r("Zebra", "2025-03-01"), r("Quince", "", "", { m: "March", y: 2025 }), r("Birch", "", "", { m: "March", y: 2025 }), r("Kiwi", "2025-03-10", "", { avg: 5 }), r("Delta", "2025-03-10")];
+    const READ = ["Zebra", "Mango", "Delta", "Kiwi", "Apple", "Birch", "Quince"];
+    let pg = await open(NONE);
+    await month(pg, "2025-mar");
+    let s = await shelf(pg);
+    check("a month with no ratings is in reading order, then books with only a month, by title", show(s.map(x => x[0])) === show(READ), show(s));
+    check("  with no rank numbers", s.every(x => !x[1]), show(s));
+    check("  and the page says what the order is", /In the order you finished them\./.test(await pg.textContent("#main")), "");
+    await pg.click("#share-open"); await shareReady(pg);
+    await single(pg); // the dialog opens on the set, so go away and back to draw it again
+    let t = await wrapped(pg);
+    check("My Month in Books' shelf has the same order", show(order(t, READ)) === show(READ), show(order(t, READ)));
+    t = await single(pg);
+    check("the single image has the same order", show(order(t, READ)) === show(READ), show(order(t, READ)));
+    check("  and Rank numbers is off", await pg.$eval("#s-ranks", i => i.disabled), "enabled");
+    t = await draw(pg, () => pg.$eval("#s-ranks", i => { i.disabled = false; i.click(); }));
+    check("  and when it was already ticked, no numbers are drawn and the note says why", !t.some(x => /^[1-7]$/.test(x[0])) && /Rank numbers are off: none of these books has a rating\./.test(await note(pg)), await note(pg));
+    await pg.context().close();
+
+    // some rated: those first, as before, then the rest in reading order
+    pg = await open([...NONE, r("Ybor", "2025-03-28", 3), r("Xenia", "2025-03-29", 5)]);
+    await month(pg, "2025-mar");
+    s = await shelf(pg);
+    check("rated books come first, with their ranks; the rest follow in reading order, with none", show(s) === show([["Xenia", "1"], ["Ybor", "2"], ...READ.map(x => [x, ""])]), show(s));
+    await pg.click("#share-open"); await shareReady(pg); await single(pg);
+    t = await draw(pg, () => pg.$eval("#s-ranks", i => i.click()));
+    check("  in the single image too", show(t.map(x => x[0]).filter(x => /^\d$/.test(x))) === show(["1", "2"]), show(t.map(x => x[0]).filter(x => /^\d$/.test(x))));
+    await pg.context().close();
+
+    // a stack of unrated volumes sits where its first one was finished
+    pg = await open([r("Tide 2", "2025-03-09", "", { s: "Tide", n: 2 }), r("Tide 1", "2025-03-05", "", { s: "Tide", n: 1 }), r("Alder", "2025-03-07"), r("Yew", "2025-03-02")]);
+    await month(pg, "2025-mar"); await pg.click("#share-open"); await shareReady(pg);
+    t = await single(pg);
+    const at = x => t.find(y => y[0] === x)?.[1] ?? -1;
+    check("a stack of unrated volumes sits where the first of them was finished", at("Yew") < at("Tide") && at("Tide") < at("Alder") && at("Yew") >= 0, show([at("Yew"), at("Tide"), at("Alder")]));
+    await pg.context().close();
+
+    // a year: month by month, and not called a top 20
+    const YEAR = Array.from({ length: 24 }, (_, i) => r(`${"XWVUTSRQPONMLKJIHGFEDCBA"[i]}ook`, `2025-${String(Math.floor(i / 2) + 1).padStart(2, "0")}-${i % 2 ? "20" : "05"}`));
+    YEAR.push(r("Early", "", "", { m: "January", y: 2025 }));
+    const names = YEAR.map(x => x[0]), inOrder = [names[0], names[1], "Early", ...names.slice(2, 24)];
+    const typeOf = ts => Math.max(...ts.filter(x => names.includes(x[0])).map(x => x[3]));
+    const sizes = [];
+    for (const rated of [false, true]) {
+      pg = await open(rated ? YEAR.map(x => [...x.slice(0, 6), 4, ...x.slice(7)]) : YEAR);
+      await pg.click("#wrap-open"); await shareReady(pg); t = await single(pg);
+      if (!rated) {
+        check("a year with no ratings: the single image is called First 20, and says why", t.some(x => / · FIRST 20$/.test(x[0])) && !t.some(x => /TOP 20/.test(x[0])) && /Without ratings, this shows the first books you finished, not a top 20\./.test(await note(pg)), `${show(t[0])} ${await note(pg)}`);
+        check("  with the first 20 finished", show(order(t, names)) === show(inOrder.slice(0, 20)), show(order(t, names)));
+      } else check("a year with ratings is still called Top 20", t.some(x => / · TOP 20$/.test(x[0])), show(t[0]));
+      t = await draw(pg, () => pg.$eval("input[name=scount][value='0']", i => i.click()));
+      if (!rated) check("  and All is month by month, a book with only a month last in its own", show(order(t, names)) === show(inOrder), show(order(t, names)));
+      sizes.push(typeOf(t));
+      await pg.context().close();
+    }
+    check("with no ratings, covers use the room the ratings would take", sizes[0] > sizes[1], show(sizes));
+  }
+
   await browser.close();
   console.log(failed ? `\n${failed} failed.` : "\nAll passed.");
   process.exit(failed ? 1 : 0);
