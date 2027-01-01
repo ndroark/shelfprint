@@ -2400,7 +2400,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.28.3"; // see CHANGELOG.md
+  const VERSION = "1.28.4"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -6838,10 +6838,13 @@ th .thsort {
       credit
     );
     body.querySelectorAll("[data-f]").forEach(x => (x.onclick = () => setFilter(x.dataset.f, x.dataset.v)));
+    // A cover choice belongs to the book, so every row that shares it (a reread, say) starts over, not just this one.
     const refresh = () => {
-      coverCache.delete(b.id);
-      exportImgCache.delete(b.id);
-      b.coverSrc = null;
+      ALL_BOOKS.filter(x => bookKey(x) === bookKey(b)).forEach(x => {
+        coverCache.delete(x.id);
+        exportImgCache.delete(x.id);
+        x.coverSrc = null;
+      });
       openBook(b);
       render();
     };
