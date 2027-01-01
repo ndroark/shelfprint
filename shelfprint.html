@@ -2400,7 +2400,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.28.7"; // see CHANGELOG.md
+  const VERSION = "1.28.8"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -8155,9 +8155,15 @@ th .thsort {
     const leftOut = SHARE.comics && !$("#s-comics").checked ? SHARE.comics : null;
     const all = leftOut ? SHARE.books.filter(b => !b.comics) : SHARE.books,
       // the places in the grid: a book, or a stack of one series' books (see stackCells); a top 10 is ten places
-      items = stackCells(all, stackOpts(), lim),
+      // a top 10 or 20 chooses books, so one read more than once is there once, by its highest rated read; All, and a
+      // month, have every read
+      pool = lim ? oncePerBook(all, bs => bs[0]) : all,
+      items = stackCells(pool, stackOpts(), lim),
       books = items.flatMap(x => (x.stack ? x.stack : [x])), // the books on the image
-      stacks = items.filter(x => x.stack);
+      stacks = items.filter(x => x.stack),
+      reads = lim ? readMarks(books, all) : new Map(), // "Read 3 times," under a title
+      byTitle = new Map(countBy(reads.size ? all : [], titleAuthorKey)),
+      coverOf = b => (reads.has(b) ? readShown(byTitle.get(titleAuthorKey(b))) : b); // a cover link on another read's row
     // a stack holds books of more than one rank, so rank numbers are off while there is one
     // and a book without a rating has no rank
     const anyRated = books.some(b => b.rating != null);
@@ -8179,10 +8185,11 @@ th .thsort {
     await fontsReady("400 96px Newsreader", "italic 400 30px Newsreader");
     if (token !== drawShare.token) return;
     // every book's cover is fetched, so a stack can put one with a cover in front (see stackShown)
-    const got = await coverImages(books),
-      imgOf = new Map(books.map(b => [b, got.get(b.id)])),
-      drawn = items.flatMap(x => (x.stack ? stackShown(x, b => imgOf.get(b)) : [x])), // the covers that are drawn
-      imgs = drawn.map(b => imgOf.get(b));
+    const got = await coverImages(books.map(coverOf)),
+      imgOf = new Map(books.map(b => [b, got.get(coverOf(b).id)])),
+      tiles = items.flatMap(x => (x.stack ? stackShown(x, b => imgOf.get(b)) : [x])), // the covers that are drawn
+      imgs = tiles.map(b => imgOf.get(b)),
+      drawn = tiles.map(coverOf);
     if (token !== drawShare.token) return;
     const ctx = sizeCanvas(cv, W, Hh); // resize (which clears) only once everything is ready to draw
     ctx.fillStyle = th.bg;
@@ -8194,7 +8201,7 @@ th .thsort {
     ctx.textBaseline = "alphabetic";
     spacedText(
       ctx,
-      SHARE.kicker + (lim && books.length < all.length ? ` · ${anyRated ? "TOP" : "FIRST"} ${lim}` : ""),
+      SHARE.kicker + (lim && books.length < pool.length ? ` · ${anyRated ? "TOP" : "FIRST"} ${lim}` : ""),
       pad,
       y + 22
     );
@@ -8293,7 +8300,8 @@ th .thsort {
       }
       ctx.font = `400 ${size}px ${SERIF}`;
       // a stack's volume numbers go on a line of their own under its series
-      const sub = b.stack ? Math.max(12, Math.round(size * 0.68)) : 0;
+      // and so does how often a book was read
+      const sub = b.stack || reads.has(b) ? Math.max(12, Math.round(size * 0.68)) : 0;
       return { size, lines: wrapLines(ctx, b.short, tw, 99), sub, extra: sub ? sub * 1.2 + 4 : 0 };
     };
     const plan = (rows, w, fit) => {
@@ -8384,7 +8392,7 @@ th .thsort {
           ctx.font = `600 ${t.sub}px ${SANS}`;
           ctx.fillStyle = th.sec;
           ctx.fillText(
-            fitText(ctx, b.sub, tw),
+            fitText(ctx, b.stack ? b.sub : reads.get(b), tw),
             x,
             yy + ch + rateH(cw) + 10 + t.size * 0.85 + (t.lines.length - 1) * t.size * 1.22 + t.sub * 1.2 + 4
           );
@@ -8418,10 +8426,11 @@ th .thsort {
     }
     if (!anyRated && $("#s-ranks").checked && !stacks.length)
       notes.push("Rank numbers are off: none of these books has a rating.");
-    if (!anyRated && lim && books.length < all.length)
+    if (!anyRated && lim && books.length < pool.length)
       notes.push(
         `Without ratings, this shows the first books you finished, not a top ${lim}. Choose All to see every one.`
       );
+    notes.push(...readsBasis(reads));
     if (showTitles && !titles) notes.push("Titles are left off above 30 books.");
     if (showStats && FILTER && PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked)
       notes.push("The filter isn't named on the image, because it may name a person.");
@@ -11049,6 +11058,64 @@ th .thsort {
   const setPrefsKey = p => (p.kind === "year" ? KEYS.mybPrefix + p.y : KEYS.monthSet);
   const picksKey = (y, shelf) => KEYS.featuredPrefix + y + (shelf ? ":" + shelf : ""),
     PICK_MAX = 10;
+  /* A book read more than once. Each read is an entry of its own: it counts in every total and has its own place on The
+   whole shelf. Where an image chooses books, though, it's one book, by title and author, whatever its rows' Record IDs. */
+  const readCounts = bs => countBy(bs, titleAuthorKey).reduce((m, [k, x]) => m.set(k, x.length), new Map());
+  const timesRead = n => (n === 2 ? "twice" : `${n} times`);
+  // the read that stands for a book: the first one with a cover link, so a link on only one row is used, or the first
+  const readShown = bs => bs.find(b => b.coverUrl || b.foundCover || store.get(pinKey(b))) || bs[0];
+  // each book once, where its first entry in bs is, shown by pick's choice of its reads; volumes of a series that stacks stay, since a stack counts its entries
+  function oncePerBook(bs, pick = readShown) {
+    const stacked = new Set(
+        stackCells(bs, stackOpts()).flatMap(x => (x.stack && readCounts(x.stack).size > 1 ? x.stack : []))
+      ),
+      reads = new Map(countBy(bs, titleAuthorKey)),
+      seen = new Set();
+    return bs.flatMap(b => {
+      const k = titleAuthorKey(b);
+      if (stacked.has(b)) return [b];
+      if (seen.has(k)) return [];
+      seen.add(k);
+      return [pick(reads.get(k))];
+    });
+  }
+  // "Read 3 times" for the books an image shows once (shown) that were read more than once among all: book → words
+  function readMarks(shown, all) {
+    const n = readCounts(all),
+      on = readCounts(shown);
+    return new Map(
+      shown
+        .filter(b => n.get(titleAuthorKey(b)) > 1 && on.get(titleAuthorKey(b)) === 1)
+        .map(b => [b, `Read ${timesRead(n.get(titleAuthorKey(b)))}`])
+    );
+  }
+  const readsBasis = marks =>
+    marks.size
+      ? [
+          `Read more than once, and shown once: ${listAnd([...marks.keys()].map(b => b.short))}. Every read still counts in the totals.`
+        ]
+      : [];
+  /* A list of books to pick from, one line for each pick: entries that share a pick (the same title and author, with no
+   Record ID) are one line that says how often the book was read; entries with Record IDs are picks of their own, and
+   say when each was finished. */
+  function pickLines(bs) {
+    const byPick = countBy(bs, bookKey),
+      titles = new Map();
+    byPick.forEach(([, x]) => titles.set(titleAuthorKey(x[0]), (titles.get(titleAuthorKey(x[0])) || 0) + 1));
+    const size = new Map(byPick.map(([k, x]) => [k, x.length])),
+      seen = new Set();
+    return bs
+      .filter(b => !seen.has(bookKey(b)) && seen.add(bookKey(b)))
+      .map(b => {
+        const n = size.get(bookKey(b));
+        const note = [
+          titles.get(titleAuthorKey(b)) > 1 && (b.end || b.month != null) ? `finished ${finishedOn(b)}` : "",
+          n > 1 ? `read ${timesRead(n)}` : ""
+        ].filter(Boolean);
+        return { b, k: bookKey(b), note: note.join(", ") };
+      });
+  }
+  const lineNote = x => (x.note ? ` <span class="why" style="display:inline">· ${esc(x.note)}</span>` : "");
   function pickedKeys(y, shelf) {
     return store.json(picksKey(y, shelf), []);
   }
@@ -11114,8 +11181,8 @@ th .thsort {
   }
   const setThreadPicks = (y, a) =>
     a.length ? store.set(threadsKey(y), JSON.stringify(a.slice(0, THREAD_MAX))) : store.del(threadsKey(y));
-  // a title, or a series (sameSeries) counted once: ten volumes of one manga are one title
-  const workKey = b => (b.series ? "s:" + seriesKey(b.series) : "b:" + bookKey(b));
+  // a title, or a series (sameSeries) counted once: ten volumes of one manga are one title, and so is a book read twice
+  const workKey = b => (b.series ? "s:" + seriesKey(b.series) : "b:" + titleAuthorKey(b));
   /* Every tag on the year's books, with what Threads of the year needs to know about it: its books, how many titles or
    series they come from, whether it meets the minimum (on at least three books or 3% of the year's, rounded up,
    whichever is more, from at least three titles or series), and whether it's also a Genre, Sub-genre, or Form value
@@ -11191,7 +11258,11 @@ th .thsort {
     const top = Math.max(...rated.map(b => b.rating)),
       start = Math.floor(top * 2 + 1e-9) / 2;
     let r = start;
-    while (rated.filter(b => b.rating >= r).length < 3 && r - 0.5 >= start - 1 - 1e-9 && r - 0.5 >= 0.5)
+    while (
+      readCounts(rated.filter(b => b.rating >= r)).size < 3 &&
+      r - 0.5 >= start - 1 - 1e-9 &&
+      r - 0.5 >= 0.5
+    )
       r -= 0.5;
     const books = rated.filter(b => b.rating >= r);
     return { r, top, start, books, up: books.some(b => b.rating !== r) };
@@ -11367,11 +11438,13 @@ th .thsort {
   }
   // cols: { only, most } fixes the number of columns, or caps it (The whole shelf's full images are eight across).
   // bs may hold stacks (see stackCells): one place each, with the series' volume numbers under its title.
-  /* cols.maxW: covers no wider than this. cols.measure: draws nothing, and gives the width the covers would have. */
+  /* cols.reads: words under a book's title, for a book read more than once (see readMarks).
+   cols.maxW: covers no wider than this. cols.measure: draws nothing, and gives the width the covers would have. */
   function gridCovers(ctx, th, bs, imgs, top, titles, ratings = false, cols = {}) {
     const aw = MYB_W - 2 * MYB_PAD,
       ah = MYB_BOTTOM - top,
-      k = bs.length;
+      k = bs.length,
+      subOf = b => (b.stack ? b.sub : cols.reads?.get(b) || ""); // the line under a title
     if (!k) return;
     // each row is as tall as its cover plus its longest title (up to three lines), as in the single image
     const plan = (rows, w, fit) => {
@@ -11387,7 +11460,10 @@ th .thsort {
       const metas = rowsOf.map(({ at, len }) => {
           const text = tl
             .slice(at, at + len)
-            .map((l, i) => l.length * fs * 1.2 + (bs[at + i].stack ? subSize(fs) * 1.2 + 4 : 0));
+            .map(
+              (l, i) =>
+                l.length * fs * 1.2 + (bs[at + i].stack || subOf(bs[at + i]) ? subSize(fs) * 1.2 + 4 : 0)
+            );
           return (
             (dS ? dS + 12 : 0) + (showT ? Math.max(...text) + 14 + (titles === "month" ? fs + 6 : 0) : 0)
           );
@@ -11459,12 +11535,12 @@ th .thsort {
         ctx.fillStyle = th.ink;
         ctx.font = `400 ${fs}px ${SERIF}`;
         tl[i].forEach((l, j) => ctx.fillText(l, x, yy + dy + w * 1.5 + fs + 12 + j * fs * 1.2));
-        if (b.stack) {
+        if (b.stack || subOf(b)) {
           const ss = subSize(fs);
           ctx.fillStyle = th.sec;
           ctx.font = `600 ${ss}px ${SANS}`;
           ctx.fillText(
-            fitText(ctx, b.sub, tw),
+            fitText(ctx, subOf(b), tw),
             x,
             yy + dy + w * 1.5 + fs + 12 + (tl[i].length - 1) * fs * 1.2 + ss * 1.2 + 4
           );
@@ -11899,7 +11975,7 @@ th .thsort {
       // through the year, chosen the same way whether or not stacking is on (see spreadPlaces)
       const covers = fk1.length
         ? stackCells(fk1, stackOpts(), 6)
-        : spreadPlaces(readOrder(rt1.length ? topTier(rt1).books : fin, y), 6);
+        : spreadPlaces(oncePerBook(readOrder(rt1.length ? topTier(rt1).books : fin, y)), 6);
       cards.push({
         id: "year",
         name: "The year",
@@ -11986,7 +12062,7 @@ th .thsort {
         ];
       } else if (rated.length) {
         const tier = topTier(rated);
-        pick = readOrder(tier.books, y);
+        pick = oncePerBook(readOrder(tier.books, y));
         heading = tier.r === 5 && !tier.up ? "My five-star reads" : "My top reads";
         sub = `${tierHead(tier)}: ${plural(pick.length, "book")}, in the order I read them`;
         basis = [
@@ -11999,7 +12075,7 @@ th .thsort {
             : "To feature specific books instead, pick them below."
         );
       } else {
-        pick = spread(readOrder(fin, y), 5);
+        pick = spread(oncePerBook(readOrder(fin, y)), 5);
         heading = "From my shelf";
         sub = `${plural(pick.length, "book")} from across my year`;
         titles = "month";
@@ -12010,8 +12086,9 @@ th .thsort {
       }
       // a series that stacks takes one place, holding only its books that are here (see stackCells)
       const sp = stackPages(pick, per),
-        pages = Math.max(1, Math.ceil(sp.items.length / per));
-      basis.push(...stackBasis(sp.stacks));
+        pages = Math.max(1, Math.ceil(sp.items.length / per)),
+        reads = titles === "month" ? new Map() : readMarks(pick, fin); // months under the titles say when instead
+      basis.push(...stackBasis(sp.stacks), ...readsBasis(reads));
       cards.push({
         id: "top",
         name: heading,
@@ -12034,7 +12111,7 @@ th .thsort {
             setHeading("top", heading, p),
             pages > 1 ? `${sub}. Books ${sp.from(p)}–${sp.to(p)}` : sub
           );
-          gridCovers(ctx, th, bs, imgs, t, titles);
+          gridCovers(ctx, th, bs, imgs, t, titles, false, { reads });
         }
       });
     }
@@ -12064,7 +12141,7 @@ th .thsort {
         basis.push("Books you picked for this shelf, in the order you picked them. Ratings aren't used.");
       } else if (rated.length) {
         const tier = topTier(rated);
-        pick = readOrder(tier.books, y);
+        pick = oncePerBook(readOrder(tier.books, y));
         sub = `${tierHead(tier)}: ${pick.length} of the ${plural(bs.length, "book")}, in the order I read them`;
         basis.push(...tierNote(tier, "books"), "To feature specific books instead, pick them below.");
       } else {
@@ -12075,8 +12152,9 @@ th .thsort {
         );
       }
       const sp = stackPages(pick, per),
-        pages = Math.max(1, Math.ceil(sp.items.length / per));
-      basis.push(...stackBasis(sp.stacks));
+        pages = Math.max(1, Math.ceil(sp.items.length / per)),
+        reads = readMarks(pick, bs);
+      basis.push(...stackBasis(sp.stacks), ...readsBasis(reads));
       cards.push({
         id: "g-" + sh.id,
         name: nm,
@@ -12094,7 +12172,7 @@ th .thsort {
         draw(ctx, th, imgs, p) {
           const b2 = sp.on(p),
             t = mybHeader(ctx, th, kicker, p ? `${heading}, continued` : heading, sub);
-          gridCovers(ctx, th, b2, imgs, t, true);
+          gridCovers(ctx, th, b2, imgs, t, true, false, { reads });
         }
       });
     });
@@ -13694,12 +13772,15 @@ th .thsort {
           ? `${fmt1(h)}${short ? "" : h === 1 ? " hour" : " hours"}`
           : `${Math.max(1, Math.round(h * 60))}${short ? " min" : " minutes"}`; // short: kept for a compact form
       const fmtSpeed = v => String(Math.round(v * 100) / 100);
-      // the books that share the top value of f among those that have it, or none when fewer than two books have it
+      // the books that share the top value of f among those that have it, or none when fewer than two books have it;
+      // a book read more than once is one book, by its first read here
       // three or more books sharing the spot: nothing stands out, so the spot is left out
       const top = (bs, f, low = false) => {
-        if (bs.length < 2) return [];
+        if (readCounts(bs).size < 2) return [];
         const best = low ? Math.min(...bs.map(f)) : Math.max(...bs.map(f)),
-          t = bs.filter(b => f(b) === best).sort(byRead);
+          t = countBy(bs.filter(b => f(b) === best).sort(byRead), titleAuthorKey)
+            .map(([, x]) => readShown(x))
+            .sort(byRead);
         return t.length > 2 ? [] : t;
       };
       const paged = fin.filter(b => b.kind !== "audio" && b.pages),
@@ -13811,7 +13892,7 @@ th .thsort {
       // the slots as shown: the pick first, then the others in order, each with the first of its tied books not
       // already shown; a slot whose books are all shown already is left out, never filled by a book that doesn't qualify
       const slots = () => {
-        const used = new Map(), // book → its slot
+        const used = new Map(), // book, by title and author → its slot
           out = [],
           pk = pickOf();
         if (pk) {
@@ -13823,12 +13904,12 @@ th .thsort {
             others: [],
             also: []
           };
-          used.set(pk, sl);
+          used.set(titleAuthorKey(pk), sl);
           out.push(sl);
         }
         AUTO.forEach(x => {
           if (!x.ties.length) return;
-          const b = x.ties.find(t => !used.has(t));
+          const b = x.ties.find(t => !used.has(titleAuthorKey(t)));
           if (b) {
             const sl = {
               key: x.key,
@@ -13845,12 +13926,12 @@ th .thsort {
               basis: x.basis,
               also: []
             };
-            used.set(b, sl);
+            used.set(titleAuthorKey(b), sl);
             out.push(sl);
           } else {
             // every book at the top is shown already: say it there ("Also my oldest book: published 1938"), rather than
             // leave it unsaid or put in a book that doesn't qualify
-            const sl = used.get(x.ties[0]);
+            const sl = used.get(titleAuthorKey(x.ties[0]));
             sl.also.push(
               `${x.also}: ${x.alsoFact ? x.alsoFact() : x.fact(x.ties[0]).replace(/^./, ch => ch.toLowerCase())}`
             );
@@ -13881,9 +13962,10 @@ th .thsort {
               label: `My pick for ${P.short}`,
               choices: [
                 { value: "", label: "None" },
-                ...[...fin]
-                  .sort((a, b) => a.short.localeCompare(b.short))
-                  .map(b => ({ value: bookKey(b), label: `${b.short} · ${displayAuthor(b.author)}` }))
+                ...pickLines([...fin].sort((a, b) => a.short.localeCompare(b.short))).map(x => ({
+                  value: x.k,
+                  label: [x.b.short, displayAuthor(x.b.author), x.note].filter(Boolean).join(" · ")
+                }))
               ]
             }
           ];
@@ -14481,11 +14563,13 @@ th .thsort {
     const list = [...c.pickBooks].sort(
       (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || a.short.localeCompare(b.short)
     );
-    return `<div class="w-pick"><h4>${c.pickShelf ? `Top picks for ${esc(c.name)}` : "My top picks"}: ${keys.length} of up to ${PICK_MAX}</h4><div class="w-pick-list">${list
-      .map(b => {
-        const k = bookKey(b),
+    return `<div class="w-pick"><h4>${c.pickShelf ? `Top picks for ${esc(c.name)}` : "My top picks"}: ${keys.length} of up to ${PICK_MAX}</h4><div class="w-pick-list">${pickLines(
+      list
+    )
+      .map(x => {
+        const { b, k } = x,
           on = keys.includes(k);
-        return `<label><input type="checkbox" value="${esc(k)}"${on ? " checked" : ""}${!on && full ? " disabled" : ""}><span>${esc(b.short)}</span><span class="r">${b.rating != null ? fmt1(b.rating) : "–"}</span></label>`;
+        return `<label><input type="checkbox" value="${esc(k)}"${on ? " checked" : ""}${!on && full ? " disabled" : ""}><span>${esc(b.short)}${lineNote(x)}</span><span class="r">${b.rating != null ? fmt1(b.rating) : "–"}</span></label>`;
       })
       .join("")}</div></div>`;
   }
@@ -14566,11 +14650,11 @@ th .thsort {
       <label class="w-ed-label" for="w-th-n-${esc(t.t)}">Name on the image <span class="why" style="display:inline">optional</span></label>
       <input id="w-th-n-${esc(t.t)}" class="handle-in" type="text" maxlength="48" autocomplete="off" data-focus="n:${esc(t.t)}" data-name="${esc(t.t)}" value="${esc(t.name || "")}" placeholder="${esc(t.t)}">
       <p class="h3sub">Covers: tick up to ${THREAD_COVERS}, or none for the highest-rated, one per title or series.</p>
-      <div class="w-pick-list" data-list="b:${esc(t.t)}">${bs
-        .map(b => {
-          const k = bookKey(b),
+      <div class="w-pick-list" data-list="b:${esc(t.t)}">${pickLines(bs)
+        .map(x => {
+          const { b, k } = x,
             on = chosen.has(k);
-          return `<label><input type="checkbox" data-focus="b:${esc(t.t)}:${esc(k)}" data-book="${esc(k)}"${on ? " checked" : cfull ? " disabled" : ""}><span>${esc(b.short)}</span><span class="r">${b.rating != null ? fmt1(b.rating) : "–"}</span></label>`;
+          return `<label><input type="checkbox" data-focus="b:${esc(t.t)}:${esc(k)}" data-book="${esc(k)}"${on ? " checked" : cfull ? " disabled" : ""}><span>${esc(b.short)}${lineNote(x)}</span><span class="r">${b.rating != null ? fmt1(b.rating) : "–"}</span></label>`;
         })
         .join("")}</div></details>`;
     });
