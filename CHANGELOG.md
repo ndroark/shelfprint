@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.28.5 — 2027-01-01
+
+Covers that show on the page but can't go into an image: a better cover when your sheet has one, and a plain reason when it doesn't. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **A chosen cover that can't be copied gives way to your sheet's.** If a cover you pasted on the page is on a site that won't let it be copied into an image, images now use that row's Cover URL, or its Found cover, and say so. Before, the book got a title card even when your sheet had a link that works. The page still shows the cover you chose.
+- **Images say which books have title cards, and why.** The line under My Year in Books and My Month in Books gave only a number. All three kinds of image now name the books and the site, and say what to try. The book's details say it too, once an image has been made.
+- **The share-image fallback isn't promised to work.** Some sites, such as Books-A-Million, refuse it. When it's already on and was refused, the page says to use a link from another site.
+- **Amazon links by ISBN** (`/images/P/…`) keep their full size in images. They came out smaller.
+
 ## 1.28.4 — 2027-01-01
 
 A cover you choose shows on every entry for that book. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
