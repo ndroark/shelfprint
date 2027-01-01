@@ -322,7 +322,7 @@ Each book's cover comes from the first of these that has one:
 4. **Cover lookup**, if you turned it on: Open Library, then optionally Google Books for books Open Library can't find. A book's title is sent out only when the sheet has no cover for it.
 5. Otherwise, a **title card**: a colored card with the title and author. The book's details say so and link straight to the cover chooser.
 
-**Keeping looked-up covers in your sheet** (optional): in **Settings → Advanced: keep looked-up covers in your sheet**, click **Copy found covers**, then paste at cell **A2** of the **Found covers** tab. The Found cover column then picks them up, matching by Record ID first and then by title. You can then turn cover lookup off and keep the covers.
+**Keeping looked-up covers in your sheet** (optional): in **Settings → Advanced: keep looked-up covers in your sheet**, click **Copy found covers**, then paste once at cell **A2** of the **Found covers** tab, not in the Reading Log. The list has four columns (Record ID, title, cover link, and date) and one row for each book. Its order doesn't matter: the Reading Log's Found cover column finds each book's cover by Record ID first and then by title. Pasting also clears rows left from an earlier list. You can then turn cover lookup off and keep the covers. Two different books with the same title need Record IDs, since your sheet can't tell them apart without them; Settings names any that are left out.
 
 **Two editions of the same title?** Give each row its own **Record ID**. Saved covers are keyed by Record ID when there is one, so each edition keeps its own. Rows without IDs that share a title and author also share a cover choice.
 
