@@ -2415,7 +2415,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await openSet(q); await view(q, "The year");
     check("The year's note counts the books picked, not the places they take", (await notes(q)).includes("Covers: the first 5 books you picked."), show(await notes(q)));
     await view(q, "The whole shelf");
-    check("with a stack, the status line counts the covers that are drawn", (await said2(q)) === "4 books in this image show title cards.", await said2(q));
+    check("with a stack, the status line counts the covers that are drawn", (await said2(q)) === "4 books show title cards: no cover is set up yet.", await said2(q));
     await q.context().close();
 
     q = await page2(log(year(2025, 6, i => ({ Format: "", "Publication year": "", "Bipoc author?": i ? "" : "TRUE" }))));
@@ -2796,7 +2796,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
       const [pg] = await coverPage(three({ "Found cover": "https://good.test/3.png" }), { timezoneId, init: () => Object.defineProperty(navigator, "clipboard", { value: { writeText: async t => { window.__copied = t; } } }) });
       await pg.click("#set-open"); await pg.waitForTimeout(300);
       await pg.evaluate(() => document.querySelector("#cf-copy").click()); await pg.waitForTimeout(200);
-      days.push(await pg.evaluate(() => { const d = new Date(), p = n => String(n).padStart(2, "0"); return [window.__copied.split("\t").pop(), `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`]; }));
+      days.push(await pg.evaluate(() => { const d = new Date(), p = n => String(n).padStart(2, "0"); return [window.__copied.split("\n")[0].split("\t").pop(), `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`]; }));
       await pg.context().close();
     }
     check("copied Found covers carry the reader's own date", days.every(([a, b]) => a === b), show(days));
@@ -2936,6 +2936,277 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     const ids = await shown(pg);
     check("entries with their own Record IDs still keep their own covers", ids.filter(u => u === MINE).length === 1 && ids.filter(u => u === OLD).length === 2, show(ids));
     await pg.context().close();
+  }
+
+  // covers that show on the page but can't be copied into an image
+  {
+    console.log("\nCovers a site won't let into an image");
+    const svg = c => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="${c}"/></svg>`;
+    // shows.test shows its images on the page and never lets them be copied; open.test allows both. The fallback works, or refuses.
+    const open = async (rows, { on = false, refuses = false, pins = {} } = {}) => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.asked = [];
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, r => {
+        const u = new URL(r.request().url()), cors = { "access-control-allow-origin": "*" }, ok = (c, headers) => r.fulfill({ status: 200, contentType: "image/svg+xml", headers, body: svg(c) });
+        pg.asked.push(u.href);
+        if (u.hostname === "images.weserv.nl") return refuses && /shows\.test/.test(u.search) ? r.fulfill({ status: 403, headers: cors, body: "" }) : ok("#00ff00", cors);
+        if (u.hostname === "open.test" || u.hostname === "m.media-amazon.com") return ok("#0000ff", cors);
+        if (u.hostname === "shows.test") return u.searchParams.has("share") ? r.abort() : ok("#ff0000", {});
+        return r.abort();
+      });
+      await pg.addInitScript(([on, pins]) => {
+        localStorage.setItem("wrapup:settings", JSON.stringify({ coverUrls: true, coverLookup: false, googleBooks: false, exportProxy: on, webFont: false }));
+        localStorage.setItem("wrapup:settings-seen", "1");
+        for (const k in pins) localStorage.setItem("wrapup-cover:" + k + ":pin", pins[k]);
+      }, [on, pins]);
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([["Title", "Author", "Status", "End date", "Cover URL", "Found cover"], ...rows])) });
+      await pg.waitForTimeout(800);
+      return pg;
+    };
+    const row = (t, d, url = "", found = "") => [t, "Hale, Ann", "Finished", `2025-03-${d}`, url, found];
+    const said = pg => pg.textContent("#share-status");
+    const oneImage = async pg => { await pg.$eval("input[name=smode][value=single]", i => i.click()); await shareReady(pg); return said(pg); };
+    const year = async pg => { await pg.click("#wrap-open"); await shareReady(pg); return said(pg); };
+    const monthSet = async pg => { await month(pg, "2025-mar"); await pg.click("#share-open"); await shareReady(pg); return said(pg); };
+    const LOGB = [row("Fine Book", "01", "https://open.test/1.png"), row("Shut Door", "02", "https://shows.test/2.png"), row("Locked Gate", "03", "https://shows.test/3.png"), row("Bare Book", "04")];
+    const why = /2 books show title cards, because shows\.test wouldn't let their covers be copied into an image: (Shut Door and Locked Gate|Locked Gate and Shut Door)\./;
+
+    let pg = await open(LOGB);
+    for (const [name, go] of [["My Year in Books", year], ["  the year's one image", oneImage]]) {
+      const t = await go(pg);
+      check(`${name} names the books a site won't let in, and the site`, why.test(t), t);
+      check("  says the fallback in Settings may fix it, when it's off", /The share-image fallback in Settings may fix that, or use a cover link from another site\./.test(t) && !/refused/.test(t), t);
+      check("  and counts a book with no cover apart from them", /1 book shows a title card: no cover is set up yet\./.test(t), t);
+    }
+    await closeShare(pg);
+    const tm = await monthSet(pg);
+    check("My Month in Books says the same", why.test(tm) && /1 book shows a title card: no cover is set up yet\./.test(tm), tm);
+    await closeShare(pg);
+    await pg.locator("#main button.book[aria-label^='Shut Door']").first().click(); await pg.waitForTimeout(300);
+    const dt = await pg.textContent("#bookm");
+    check("the book's details say it too, once an image has been made", /shows\.test wouldn't let this cover be copied into an image, so images use a title card instead\./.test(dt), dt);
+    await pg.keyboard.press("Escape"); await pg.locator("#main button.book[aria-label^='Fine Book']").first().click(); await pg.waitForTimeout(300);
+    check("  and not for a cover that made it in", !/wouldn't let/.test(await pg.textContent("#bookm")), await pg.textContent("#bookm"));
+    await pg.context().close();
+
+    pg = await open(LOGB, { on: true });
+    let t = await year(pg);
+    check("with the fallback on and working, those covers are in", !/wouldn't let|refused/.test(t) && /1 book shows a title card: no cover/.test(t), t);
+    await pg.context().close();
+
+    pg = await open(LOGB, { on: true, refuses: true });
+    t = await year(pg);
+    check("with the fallback on and refused, it says so and suggests another site", why.test(t) && /The share-image fallback was refused too\. A cover link from another site should work\./.test(t) && !/in Settings/.test(t), t);
+    await pg.context().close();
+
+    // a cover chosen on the page, from a site that won't be copied, and another link in the sheet
+    const PIN = { "shut door|ann hale": "https://shows.test/mine.png" };
+    for (const [what, r] of [["Cover URL", row("Shut Door", "02", "https://open.test/sheet.png")], ["Found cover", row("Shut Door", "02", "", "https://open.test/sheet.png")]]) {
+      pg = await open([row("Fine Book", "01", "https://open.test/1.png"), r], { on: true, refuses: true, pins: PIN });
+      check(`the page shows the chosen cover, not the sheet's ${what}`, (await pg.$eval("#main button.book[aria-label^='Shut Door'] img", i => i.src)) === "https://shows.test/mine.png", "");
+      t = await year(pg);
+      check(`  an image uses the sheet's ${what} when the chosen one is refused, and says so`, /1 cover uses a different image than the one you chose, because that one couldn't be copied from shows\.test: Shut Door\./.test(t) && !/title card/.test(t), t);
+      await closeShare(pg);
+      await pg.locator("#main button.book[aria-label^='Shut Door']").first().click(); await pg.waitForTimeout(300);
+      const d = await pg.textContent("#bookm");
+      check("  the details say images use the sheet's cover", /so images use the cover in your sheet instead\./.test(d), d);
+      await pg.context().close();
+    }
+    // on a book card, trying the chosen cover through the proxy never passes the sheet's cover off as it
+    pg = await open([row("Shut Door", "02", "https://open.test/sheet.png")], { refuses: true, pins: PIN });
+    await openAnyCard(pg, "Shut Door");
+    check("a book card says another cover is in use", /Your custom cover can’t be included/.test(await pg.textContent("#card-blocked-msg")), await pg.textContent("#card-blocked-msg"));
+    await pg.click("#card-proxy"); await pg.waitForTimeout(600);
+    check("  and when the proxy is refused too, says so", /That didn’t work either/.test(await pg.textContent("#card-status")) && !pg.asked.some(u => /weserv.*sheet\.png/.test(decodeURIComponent(u))), await pg.textContent("#card-status"));
+    await pg.context().close();
+
+    const P = "https://m.media-amazon.com/images/P/0545424933.01._SCLZZZZZZZ_.jpg";
+    pg = await open([row("By Number", "01", P)]);
+    await year(pg);
+    const az = pg.asked.filter(u => /share=/.test(u));
+    check("an Amazon link by ISBN is asked for as it is, not without its size", az.length > 0 && az.every(u => u.startsWith(P)), show(az));
+    await pg.context().close();
+  }
+
+  // the list for the sheet's Found covers tab
+  {
+    console.log("\nCopying covers to the Found covers tab");
+    const open = async (head, rows, { pins = {}, lookup = null, ms = 800 } = {}) => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.asked = [];
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, async r => {
+        const u = new URL(r.request().url());
+        if (u.hostname === "openlibrary.org") { pg.asked.push(u.searchParams.get("title")); if (lookup) return lookup(r, pg); }
+        return r.abort();
+      });
+      await pg.addInitScript(([pins, on]) => {
+        if (!localStorage.getItem("wrapup:settings")) localStorage.setItem("wrapup:settings", JSON.stringify({ coverUrls: true, coverLookup: on, googleBooks: false, exportProxy: false, webFont: false }));
+        for (const k in pins) localStorage.setItem("wrapup-cover:" + k + ":pin", pins[k]);
+        window.__copied = null;
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async t => { window.__copied = t; } } });
+      }, [pins, !!lookup]);
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([head, ...rows])) });
+      await pg.waitForTimeout(ms);
+      return pg;
+    };
+    // pasted text, as a spreadsheet reads it: a cell that starts with a quotation mark runs to its closing one
+    const cells = t => t.split("\n").map(l => l.split("\t").map(v => (v.startsWith('"') ? v.slice(1, v.lastIndexOf('"')).replace(/""/g, '"') : v)));
+    const copy = async pg => {
+      await pg.click("#set-open"); await pg.evaluate(() => { document.querySelector("#setm details.advanced").open = true; });
+      await pg.click("#cf-copy"); await pg.waitForTimeout(150);
+      return [cells(await pg.evaluate(() => window.__copied)), (await pg.textContent("#setm details.advanced")).replace(/\s+/g, " ")];
+    };
+    // the template's own rule: the lowest row with this Record ID; otherwise the lowest with this title and no other ID
+    const norm = s => s.trim().replace(/ +/g, " ").toLowerCase();
+    const found = (tab, title, id = "") => (id && tab.filter(r => r[0] === id && r[2]).pop() || tab.filter(r => norm(r[1]) === norm(title) && r[2] && (!r[0] || r[0] === id)).pop() || [])[2] || "";
+    const HF = ["Title", "Author", "Status", "End date", "Record ID", "Cover URL", "Found cover"];
+    const r = (t, a, d, id = "", url = "", fc = "") => [t, a, "Finished", `2025-03-${d}`, id, url, fc];
+    const c = n => `https://x.test/${n}.png`;
+    const BOOKS = [r("Has Its Own", "A, One", "01", "", c("own")), r("First", "A, One", "02"), r("No Cover", "A, One", "03"), r("Again", "B, Two", "04"), r("Twin", "C, Three", "05"), r("Twin", "D, Four", "06"),
+      r("Edition", "E, Five", "07", "id-1"), r("Edition", "E, Five", "08", "id-2"), r("Again", "B, Two", "09"), r('"Q" Is for Quote', "F, Six", "10"), r("After Q", "F, Six", "11"), r("Kept", "G, Seven", "12", "", c("old")), r("Last", "H, Eight", "13")];
+    const PINS = { "first|one a": c("f"), "again|two b": c("g"), "twin|three c": c("t1"), "twin|four d": c("t2"), "id:id-1": c("e1"), "id:id-2": c("e2"), "q is for quote|six f": c("q"), "after q|six f": c("aq"), "kept|seven g": c("new"), "last|eight h": c("l") };
+    let pg = await open(HF, BOOKS, { pins: PINS });
+    const [list, says] = await copy(pg);
+    const rows = list.filter(x => x[2]);
+    check("a book logged twice is in the list once", rows.filter(x => x[1] === "Again").length === 1 && /Copied covers for 7 books\./.test(says), show(rows.map(x => x[1])));
+    check("the list goes on with blank rows to the end of the tab, so older rows below are cleared", list.length === 999 && list.slice(rows.length).every(x => x.every(v => !v)), list.length);
+    // pasted over an older, longer list in which every link is wrong
+    const tab = Array.from({ length: 999 }, (_, i) => (i < 40 ? ["", BOOKS[i % BOOKS.length][0], c("stale"), ""] : ["", "", "", ""])).map((old, i) => list[i] || old);
+    const got = BOOKS.map(b => found(tab, b[0], b[4]));
+    const want = ["", c("f"), "", c("g"), "", "", c("e1"), c("e2"), c("g"), c("q"), c("aq"), "", c("l")];
+    check("matched as the template does, every row gets its own book's cover, never a neighbor's or an old one", show(got) === show(want), show(got));
+    check("two books with the same title are left out and named", /because another book in your log has the same title and your sheet couldn't tell them apart: Twin\./.test(says), says);
+    check("a chosen cover that a Cover URL would override is named", /A cover you chose isn't in the list, because the row already has a different Cover URL, which always wins: Kept\./.test(says), says);
+    check("nothing is said about the column when the file has one", !/no Found cover column/.test(says), says);
+    await pg.context().close();
+    // the sheet, loaded again without this browser's choices
+    pg = await open(HF, BOOKS.map((b, i) => [...b.slice(0, 6), want[i]]));
+    const again = (await copy(pg))[0].filter(x => x[2]);
+    check("loaded again with the browser's covers cleared, the same list comes back", show(again.map(x => x.slice(0, 3))) === show(rows.map(x => x.slice(0, 3))), show(again));
+    await pg.context().close();
+    // one of two same-titled books has a Record ID and its own row, so neither can take the other's cover
+    pg = await open(HF, [r("Twin", "C, Three", "05", "tw-1"), r("Twin", "D, Four", "06")], { pins: { "id:tw-1": c("t1"), "twin|four d": c("t2") } });
+    const two = (await copy(pg))[0];
+    check("with a Record ID on one of them, both are listed and told apart", found(two, "Twin", "tw-1") === c("t1") && found(two, "Twin") === c("t2"), show(two.slice(0, 2)));
+    await pg.context().close();
+
+    // the footer, and Copy link, for a book logged three times in a file with three columns
+    pg = await open(["Title", "Author", "Date finished"], ["2025-02-14", "2025-04-26", "2025-09-23"].map(d => ["Say It Again", "Hale, Ann", d]), { pins: { "say it again|ann hale": c("mine") } });
+    await pg.waitForTimeout(2200);
+    const foot = await pg.textContent("#unsaved-line");
+    check("the footer counts one chosen cover for a book logged three times", /^1 cover you picked isn't in your sheet yet/.test(foot), foot);
+    await pg.click("[data-picklist]");
+    check("  and names it once", (await pg.$$("#unsaved-line [data-pickbook]")).length === 1, "");
+    await pg.click("[data-pickbook]"); await pg.click("[data-copylink]"); await pg.waitForTimeout(150);
+    check("Copy link says each row needs it", /paste into the Cover URL cell on each of its 3 rows\./.test(await pg.textContent("#bookm .savemsg")), await pg.textContent("#bookm .savemsg"));
+    await pg.keyboard.press("Escape");
+    check("a file with no Found cover column is told so", /Your file has no Found cover column/.test((await copy(pg))[1]), "");
+    await pg.context().close();
+
+    // one lookup for a book, however many entries it has; if it fails, all of them are tried again
+    const THREE = ["02", "04", "09"].map(m => ["Say It Again", "Hale, Ann", `2025-${m}-14`]);
+    const answer = (rt, docs) => rt.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ docs }) });
+    const hit = [{ title: "Say It Again", author_name: ["Ann Hale"], cover_i: 77 }];
+    pg = await open(["Title", "Author", "Date finished"], THREE, { lookup: rt => answer(rt, hit), ms: 3500 });
+    check("a book logged three times is searched for once", pg.asked.length === 1, show(pg.asked));
+    await pg.context().close();
+    let fails = 2; // the two searches for a book, by title and author and by title
+    pg = await open(["Title", "Author", "Date finished"], THREE, { lookup: rt => (fails-- > 0 ? rt.fulfill({ status: 500, headers: { "access-control-allow-origin": "*" }, body: "" }) : answer(rt, hit)), ms: 3000 });
+    const before = pg.asked.length;
+    await pg.route("https://covers.openlibrary.org/**", rt => rt.fulfill({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"></svg>' }));
+    const all = await pg.waitForFunction(() => { const bs = [...document.querySelectorAll("#main button.book[aria-label^='Say It Again']")]; return bs.length >= 3 && bs.every(b => b.querySelector("img")); }, null, { timeout: 20000 }).then(() => true, () => false);
+    check("when the search fails, every entry gets the cover once it works", all && before === 2 && pg.asked.length === 3, `${before}, ${pg.asked.length}, ${all}`);
+    await pg.context().close();
+  }
+
+  // books without a rating: in reading order, unranked, and with no room kept for ratings
+  {
+    console.log("\nBooks without a rating");
+    const HU = ["Title", "Author", "Status", "End date", "Month read", "Year read", "Rating", "Series", "Series #", "Form", "Plot", "Prose", "Matrix Average"];
+    const r = (t, end, rating = "", o = {}) => [t, "Hale, Ann", "Finished", end, o.m || "", o.y || "", rating, o.s || "", o.n || "", o.s ? "Manga" : "", o.avg || "", o.avg || "", o.avg || ""];
+    const open = async rows => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, x => x.abort());
+      await pg.addInitScript(() => {
+        window.__t = [];
+        const f = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { if (this.canvas.id === "share-canvas") window.__t.push([String(t), a[0], a[1], parseFloat(this.font.match(/([\d.]+)px/)[1])]); return f.call(this, t, ...a); };
+      });
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([HU, ...rows])) });
+      await pg.waitForTimeout(700);
+      return pg;
+    };
+    const shelf = pg => pg.$$eval("#main .shelf button.book", bs => bs.map(b => [b.getAttribute("aria-label").split(" by ")[0], b.querySelector(".rank")?.textContent || ""]));
+    const draw = async (pg, act) => { await pg.evaluate(() => (window.__t = [])); await act(); await shareReady(pg); return pg.evaluate(() => window.__t); };
+    // the order books are drawn in: each title is on its title card first
+    const order = (t, names) => [...new Set(t.map(x => x[0]).filter(x => names.includes(x)))];
+    const single = pg => draw(pg, () => pg.$eval("input[name=smode][value=single]", i => i.click()));
+    const wrapped = pg => draw(pg, () => pg.$eval("input[name=smode][value=wrapped]", i => i.click()));
+    const note = pg => pg.textContent("#share-status");
+
+    // a month with no ratings; one book has only a matrix average, two only a month, and two were finished on one day
+    const NONE = [r("Apple", "2025-03-20"), r("Mango", "2025-03-02"), r("Zebra", "2025-03-01"), r("Quince", "", "", { m: "March", y: 2025 }), r("Birch", "", "", { m: "March", y: 2025 }), r("Kiwi", "2025-03-10", "", { avg: 5 }), r("Delta", "2025-03-10")];
+    const READ = ["Zebra", "Mango", "Delta", "Kiwi", "Apple", "Birch", "Quince"];
+    let pg = await open(NONE);
+    await month(pg, "2025-mar");
+    let s = await shelf(pg);
+    check("a month with no ratings is in reading order, then books with only a month, by title", show(s.map(x => x[0])) === show(READ), show(s));
+    check("  with no rank numbers", s.every(x => !x[1]), show(s));
+    check("  and the page says what the order is", /In the order you finished them\./.test(await pg.textContent("#main")), "");
+    await pg.click("#share-open"); await shareReady(pg);
+    await single(pg); // the dialog opens on the set, so go away and back to draw it again
+    let t = await wrapped(pg);
+    check("My Month in Books' shelf has the same order", show(order(t, READ)) === show(READ), show(order(t, READ)));
+    t = await single(pg);
+    check("the single image has the same order", show(order(t, READ)) === show(READ), show(order(t, READ)));
+    check("  and Rank numbers is off", await pg.$eval("#s-ranks", i => i.disabled), "enabled");
+    t = await draw(pg, () => pg.$eval("#s-ranks", i => { i.disabled = false; i.click(); }));
+    check("  and when it was already ticked, no numbers are drawn and the note says why", !t.some(x => /^[1-7]$/.test(x[0])) && /Rank numbers are off: none of these books has a rating\./.test(await note(pg)), await note(pg));
+    await pg.context().close();
+
+    // some rated: those first, as before, then the rest in reading order
+    pg = await open([...NONE, r("Ybor", "2025-03-28", 3), r("Xenia", "2025-03-29", 5)]);
+    await month(pg, "2025-mar");
+    s = await shelf(pg);
+    check("rated books come first, with their ranks; the rest follow in reading order, with none", show(s) === show([["Xenia", "1"], ["Ybor", "2"], ...READ.map(x => [x, ""])]), show(s));
+    await pg.click("#share-open"); await shareReady(pg); await single(pg);
+    t = await draw(pg, () => pg.$eval("#s-ranks", i => i.click()));
+    check("  in the single image too", show(t.map(x => x[0]).filter(x => /^\d$/.test(x))) === show(["1", "2"]), show(t.map(x => x[0]).filter(x => /^\d$/.test(x))));
+    await pg.context().close();
+
+    // a stack of unrated volumes sits where its first one was finished
+    pg = await open([r("Tide 2", "2025-03-09", "", { s: "Tide", n: 2 }), r("Tide 1", "2025-03-05", "", { s: "Tide", n: 1 }), r("Alder", "2025-03-07"), r("Yew", "2025-03-02")]);
+    await month(pg, "2025-mar"); await pg.click("#share-open"); await shareReady(pg);
+    t = await single(pg);
+    const at = x => t.find(y => y[0] === x)?.[1] ?? -1;
+    check("a stack of unrated volumes sits where the first of them was finished", at("Yew") < at("Tide") && at("Tide") < at("Alder") && at("Yew") >= 0, show([at("Yew"), at("Tide"), at("Alder")]));
+    await pg.context().close();
+
+    // a year: month by month, and not called a top 20
+    const YEAR = Array.from({ length: 24 }, (_, i) => r(`${"XWVUTSRQPONMLKJIHGFEDCBA"[i]}ook`, `2025-${String(Math.floor(i / 2) + 1).padStart(2, "0")}-${i % 2 ? "20" : "05"}`));
+    YEAR.push(r("Early", "", "", { m: "January", y: 2025 }));
+    const names = YEAR.map(x => x[0]), inOrder = [names[0], names[1], "Early", ...names.slice(2, 24)];
+    const typeOf = ts => Math.max(...ts.filter(x => names.includes(x[0])).map(x => x[3]));
+    const sizes = [];
+    for (const rated of [false, true]) {
+      pg = await open(rated ? YEAR.map(x => [...x.slice(0, 6), 4, ...x.slice(7)]) : YEAR);
+      await pg.click("#wrap-open"); await shareReady(pg); t = await single(pg);
+      if (!rated) {
+        check("a year with no ratings: the single image is called First 20, and says why", t.some(x => / · FIRST 20$/.test(x[0])) && !t.some(x => /TOP 20/.test(x[0])) && /Without ratings, this shows the first books you finished, not a top 20\./.test(await note(pg)), `${show(t[0])} ${await note(pg)}`);
+        check("  with the first 20 finished", show(order(t, names)) === show(inOrder.slice(0, 20)), show(order(t, names)));
+      } else check("a year with ratings is still called Top 20", t.some(x => / · TOP 20$/.test(x[0])), show(t[0]));
+      t = await draw(pg, () => pg.$eval("input[name=scount][value='0']", i => i.click()));
+      if (!rated) check("  and All is month by month, a book with only a month last in its own", show(order(t, names)) === show(inOrder), show(order(t, names)));
+      sizes.push(typeOf(t));
+      await pg.context().close();
+    }
+    check("with no ratings, covers use the room the ratings would take", sizes[0] > sizes[1], show(sizes));
   }
 
   // a book read more than once: one book wherever an image chooses books, and every read in the totals
