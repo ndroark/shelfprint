@@ -2400,7 +2400,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.28.5"; // see CHANGELOG.md
+  const VERSION = "1.28.6"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -2584,6 +2584,7 @@ th .thsort {
   let TABLE_SORT = { k: "rating", dir: -1 }; // the table's sort column and direction
   let REPORT_OPEN = false,
     REPORT_HIDDEN = false; // the "Check your sheet" list: expanded, dismissed
+  let HAS_FOUND_COVER = false; // the file has a Found cover column
   let pickListOpen = false; // the footer's list of picked covers not yet in the sheet
   // dialogs and the back button
   let HIST_MODAL = null; // the dialog that owns the current history step
@@ -3087,6 +3088,7 @@ th .thsort {
         }
       }
     }
+    HAS_FOUND_COVER = col.foundCover > -1;
     DIMS = findDims(rows, hi, raw, head, col);
     ISSUES = newIssues();
     DATE_ORDER = dateOrder(
@@ -3684,6 +3686,7 @@ th .thsort {
     retryTimer = null;
     retryRound = 0;
     failedIds.clear();
+    lookingUp.clear();
     lookupKeys.forEach(k => settledKeys.has(k) || lookupKeys.delete(k));
     coverCache.clear();
     exportImgCache.clear();
@@ -3803,6 +3806,7 @@ th .thsort {
       return false;
     }
   }
+  const lookingUp = new Map(); // lookups under way, so entries for one book share one: {ids, p}
   async function findCover(b) {
     const out = [];
     if (CFG.coverUrls) {
@@ -3823,6 +3827,19 @@ th .thsort {
       if (/\/b\/isbn\//.test(cached)) mayAskIsbn(cached); // showing it asks for it again, so it counts
       return cached.startsWith("none") ? [] : [cached];
     }
+    const same = [key, b.isbn, b.short].join("|");
+    let look = lookingUp.get(same);
+    if (!look) {
+      look = { ids: new Set() };
+      lookingUp.set(same, look);
+      look.p = lookUp(b, key, look.ids).finally(() => lookingUp.get(same) === look && lookingUp.delete(same));
+    }
+    look.ids.add(b.id);
+    return look.p;
+  }
+  // Searches for a book's cover. ids: every entry waiting for the answer, all tried again if it can't be had.
+  async function lookUp(b, key, ids) {
+    const out = [];
     const run = LOOKUP_RUN,
       stopped = () => run !== LOOKUP_RUN; // see stopLookups: nothing more is sent, and no answer is recorded
     const found = u => {
@@ -3873,7 +3890,7 @@ th .thsort {
       settledKeys.add(key);
     } // only remember "no cover" when every service asked answered
     else {
-      failedIds.add(b.id);
+      ids.forEach(id => failedIds.add(id));
       setTimeout(lookupsSettled, 0);
     }
     return out;
@@ -6876,7 +6893,7 @@ th .thsort {
       const m = e.target.nextElementSibling;
       try {
         await navigator.clipboard.writeText(store.get(pinKey(b)));
-        m.innerHTML = `<span class="note-ok">Copied.</span> Find <i>${esc(b.short)}</i> in your Reading Log and paste into its Cover URL cell.`;
+        m.innerHTML = `<span class="note-ok">Copied.</span> Find <i>${esc(b.short)}</i> in your Reading Log and paste into ${rowsToSave(b) > 1 ? `the Cover URL cell on each of its ${rowsToSave(b)} rows` : "its Cover URL cell"}.`;
       } catch (err) {
         inp.focus();
         inp.select();
@@ -6948,11 +6965,16 @@ th .thsort {
   }
 
   /* ================= picked covers not yet in the sheet (footer) ================= */
+  function pickUnsaved(b) {
+    const pin = store.get(pinKey(b));
+    return !!pin && pin !== b.coverUrl && !(!b.coverUrl && pin === b.foundCover);
+  }
+  // how many rows in the sheet need a chosen cover's link: each entry has its own Cover URL
+  const rowsToSave = b => ALL_BOOKS.filter(x => bookKey(x) === bookKey(b) && pickUnsaved(x)).length;
   function unsavedPicks() {
-    return ALL_BOOKS.filter(b => {
-      const pin = store.get(pinKey(b));
-      return pin && pin !== b.coverUrl && !(!b.coverUrl && pin === b.foundCover);
-    });
+    // one for each book: entries that share a cover choice count once
+    const seen = new Set();
+    return ALL_BOOKS.filter(b => pickUnsaved(b) && !seen.has(bookKey(b)) && seen.add(bookKey(b)));
   }
   function updateUnsavedLine() {
     const el = $("#unsaved-line");
@@ -7159,27 +7181,60 @@ th .thsort {
       el.appendChild(d);
     }
   }
+  /* The list for the sheet's Found covers tab. The template matches each Reading Log row to that tab by Record ID, then
+   by title alone, and when several rows match, the lowest one wins. So the list has one row for each book, however many
+   entries it has; leaves out a book whose title would give its cover to a different book; and goes on with blank rows to
+   the end of the tab, so rows from an earlier, longer list don't stay below it and win. */
+  const FOUND_ROWS = 999; // the tab's rows the template reads, 2 to 1000
+  const sheetTitle = b => b.title.trim().replace(/ +/g, " ").toLowerCase(); // titles as the template compares them
   function foundCovers() {
-    const today = isoDay(new Date()); // the reader's own day, not UTC's
-    return ALL_BOOKS.filter(b => !b.coverUrl)
-      .map(b => {
-        const pin = store.get(pinKey(b)),
-          look = store.get(lookupKey(b));
-        const u =
-          pin ||
-          (b.coverSrc && b.coverSrc !== b.foundCover ? b.coverSrc : "") ||
-          (look && !look.startsWith("none") ? look : "") ||
-          b.foundCover;
-        return u ? { b, u, date: today } : null;
-      })
-      .filter(Boolean);
+    const today = isoDay(new Date()), // the reader's own day, not UTC's
+      rows = new Map(),
+      shared = new Map();
+    ALL_BOOKS.filter(b => !b.coverUrl).forEach(b => {
+      const pin = store.get(pinKey(b)),
+        look = store.get(lookupKey(b));
+      const u =
+        pin ||
+        (b.coverSrc && b.coverSrc !== b.foundCover ? b.coverSrc : "") ||
+        (look && !look.startsWith("none") ? look : "") ||
+        b.foundCover;
+      const k = b.recordId ? "id:" + b.recordId : sheetTitle(b) + "|" + titleAuthorKey(b);
+      if (u && !rows.has(k)) rows.set(k, { b, u, date: today });
+    });
+    const byTitle = new Map(),
+      listed = new Set([...rows.values()].map(x => x.b.recordId).filter(Boolean));
+    ALL_BOOKS.forEach(b => byTitle.set(sheetTitle(b), [...(byTitle.get(sheetTitle(b)) || []), b]));
+    rows.forEach((x, k) => {
+      if (x.b.recordId) return;
+      // another book that would take this cover: the same title, no link of its own, and no row of its own by Record ID
+      const other = byTitle
+        .get(sheetTitle(x.b))
+        .some(
+          o =>
+            titleAuthorKey(o) !== titleAuthorKey(x.b) &&
+            !o.coverUrl &&
+            !(o.recordId && listed.has(o.recordId))
+        );
+      if (other) shared.set(k, x);
+    });
+    shared.forEach((x, k) => rows.delete(k));
+    return {
+      rows: [...rows.values()],
+      shared: [...shared.values()].map(x => x.b),
+      // chosen covers the list can't help with: the row's own Cover URL always wins over a found cover
+      chosen: ALL_BOOKS.filter(b => b.coverUrl && pickUnsaved(b))
+    };
   }
-  function foundCoversTSV() {
-    return foundCovers()
-      .map(x =>
-        [x.b.recordId, x.b.title, x.u, x.date].map(v => String(v || "").replace(/[\t\n]/g, " ")).join("\t")
-      )
-      .join("\n");
+  function foundCoversTSV(rows) {
+    // a cell that starts with a quotation mark would otherwise swallow the cells after it when pasted
+    const cell = v => {
+      const t = String(v || "").replace(/[\t\r\n]+/g, " ");
+      return t.startsWith('"') ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const lines = rows.map(x => [x.b.recordId, x.b.title, x.u, x.date].map(cell).join("\t"));
+    while (lines.length < FOUND_ROWS) lines.push("\t\t\t");
+    return lines.join("\n");
   }
 
   function openSettings() {
@@ -7260,21 +7315,28 @@ th .thsort {
     const cov = htmlNode("div", { class: "setsec" });
     body.appendChild(cov);
     const drawCovers = () => {
-      const f = foundCovers(),
-        fromLook = f.filter(x => x.u !== x.b.foundCover).length;
+      const found = foundCovers(),
+        f = found.rows,
+        fromLook = f.filter(x => x.u !== x.b.foundCover).length,
+        names = bs => listAnd([...new Set(bs.map(b => `<i>${esc(b.short)}</i>`))]);
       cov.innerHTML = `<details class="setdetails advanced"${cov._open ? " open" : ""}><summary>Advanced: keep looked-up covers in your sheet</summary>
       <p>You don't need this. Looked-up covers are remembered in this browser, and if that memory is cleared the page simply finds them again. Copying them into your sheet is for turning cover lookup off without losing covers, or for skipping the wait on another device.</p>
-      <p>${f.length ? `<b>${f.length}</b> books have a cover that isn't in your Cover URL column${fromLook ? `, ${fromLook} of them not yet in your sheet's Found covers tab` : ""}.` : "No found covers yet. Turn on cover lookup, open the year view so every book loads, then come back here."}</p>
-      <ol><li>Click <b>Copy found covers</b>.</li><li>In your sheet, open the <b>Found covers</b> tab, click cell <b>A2</b>, and paste. Paste over the old rows each time; this always copies the full list.</li><li>Load a fresh export here. Your own Cover URL links always win over found ones.</li></ol>
+      <p>${f.length ? `<b>${f.length}</b> ${f.length === 1 ? "book has" : "books have"} a cover that isn't in your Cover URL column${fromLook ? `, ${fromLook} of them not yet in your sheet's Found covers tab` : ""}.` : "No found covers yet. Turn on cover lookup, open the year view so every book loads, then come back here."}</p>
+      ${found.shared.length ? `<p>${found.shared.length === 1 ? "One is" : "Some are"} left out, because another book in your log has the same title and your sheet couldn't tell them apart: ${names(found.shared)}. Give each of those rows a Record ID, or paste the cover into its Cover URL.</p>` : ""}
+      ${found.chosen.length ? `<p>${found.chosen.length === 1 ? "A cover you chose isn't" : "Some covers you chose aren't"} in the list, because the row already has a different Cover URL, which always wins: ${names(found.chosen)}. Open the book and use <b>Copy link</b> to replace it.</p>` : ""}
+      ${f.length > FOUND_ROWS ? `<p>The Found covers tab is read down to row 1000, so only the first ${FOUND_ROWS} books in the list will show their covers.</p>` : ""}
+      ${f.length && !HAS_FOUND_COVER ? `<p>Your file has no <b>Found cover</b> column, so it may not be set up for this. It works with the Shelfprint template, where the Found covers tab fills in that column. Without it, paste links into a Cover URL column instead.</p>` : ""}
+      <ol><li>Click <b>Copy found covers</b>.</li><li>In your sheet, open the <b>Found covers</b> tab (not the Reading Log), click cell <b>A2</b>, and paste once. This is always the full list, and it clears any old rows below it.</li><li>Load a fresh export here. Your own Cover URL links always win over found ones.</li></ol>
+      <p>The list has four columns: Record ID, title, cover link, and date. Its order doesn't matter. Your sheet finds each book's cover by its Record ID or title, not by its row.</p>
       <div class="row-btns"><button class="btn primary" type="button" id="cf-copy" ${f.length ? "" : "disabled"}>Copy found covers</button><button class="btn" type="button" id="cf-forget">Forget looked-up covers</button></div><p id="cf-msg" aria-live="polite"></p></details>`;
       const dd = cov.querySelector("details");
       dd.addEventListener("toggle", () => (cov._open = dd.open));
       $("#cf-copy").onclick = async () => {
-        const tsv = foundCoversTSV();
+        const tsv = foundCoversTSV(f);
         const msg = $("#cf-msg");
         try {
           await navigator.clipboard.writeText(tsv);
-          msg.innerHTML = `<span class="note-ok">Copied ${plural(f.length, "row")}.</span> Paste at A2 of the Found covers tab.`;
+          msg.innerHTML = `<span class="note-ok">Copied covers for ${plural(f.length, "book")}.</span> Paste at A2 of the Found covers tab.`;
         } catch (e) {
           msg.innerHTML =
             "This browser wouldn't copy automatically. Select everything in the box below, copy it, and paste at A2 of the Found covers tab.";

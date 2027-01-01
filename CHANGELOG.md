@@ -4,6 +4,18 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.28.6 — 2027-01-01
+
+Copying covers to the Found covers tab puts each cover on the right book. Your sheet, your saved choices, and the `SETTINGS` block are unchanged, and the template doesn't need updating.
+
+### Fixed
+- **Rows from an older, longer list no longer win.** The copied list now clears the rest of the Found covers tab. Before, leftover rows stayed below it, and your sheet used those covers instead.
+- **Two different books with the same title no longer get one cover.** Without Record IDs, your sheet matches by title alone, so these are left out of the list and named in Settings, with what to do about them.
+- **A book logged more than once is in the list once,** and the count is of books.
+- **A title that starts with a quotation mark** no longer runs into the cells after it when pasted.
+- **Settings says what the list leaves out:** covers you chose for rows that already have a different Cover URL, since the Cover URL always wins. It also says where to paste, that the order doesn't matter, and when your file has no Found cover column.
+- **The footer counts books you picked a cover for, not entries.** One cover for a book logged three times said "3 covers." **Copy link** now says how many rows need the link.
+- **A book logged more than once is looked up once,** not once for each entry.
 ## 1.28.5 — 2027-01-01
 
 Covers that show on the page but can't go into an image: a better cover when your sheet has one, and a plain reason when it doesn't. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.

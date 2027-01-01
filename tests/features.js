@@ -2796,7 +2796,7 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
       const [pg] = await coverPage(three({ "Found cover": "https://good.test/3.png" }), { timezoneId, init: () => Object.defineProperty(navigator, "clipboard", { value: { writeText: async t => { window.__copied = t; } } }) });
       await pg.click("#set-open"); await pg.waitForTimeout(300);
       await pg.evaluate(() => document.querySelector("#cf-copy").click()); await pg.waitForTimeout(200);
-      days.push(await pg.evaluate(() => { const d = new Date(), p = n => String(n).padStart(2, "0"); return [window.__copied.split("\t").pop(), `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`]; }));
+      days.push(await pg.evaluate(() => { const d = new Date(), p = n => String(n).padStart(2, "0"); return [window.__copied.split("\n")[0].split("\t").pop(), `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`]; }));
       await pg.context().close();
     }
     check("copied Found covers carry the reader's own date", days.every(([a, b]) => a === b), show(days));
@@ -3027,6 +3027,99 @@ const check = (what, ok, got) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${w
     await year(pg);
     const az = pg.asked.filter(u => /share=/.test(u));
     check("an Amazon link by ISBN is asked for as it is, not without its size", az.length > 0 && az.every(u => u.startsWith(P)), show(az));
+    await pg.context().close();
+  }
+
+  // the list for the sheet's Found covers tab
+  {
+    console.log("\nCopying covers to the Found covers tab");
+    const open = async (head, rows, { pins = {}, lookup = null, ms = 800 } = {}) => {
+      const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+      pg.asked = [];
+      pg.on("pageerror", e => check("no errors on the page", false, e.message));
+      await pg.route(/^https?:\/\//, async r => {
+        const u = new URL(r.request().url());
+        if (u.hostname === "openlibrary.org") { pg.asked.push(u.searchParams.get("title")); if (lookup) return lookup(r, pg); }
+        return r.abort();
+      });
+      await pg.addInitScript(([pins, on]) => {
+        if (!localStorage.getItem("wrapup:settings")) localStorage.setItem("wrapup:settings", JSON.stringify({ coverUrls: true, coverLookup: on, googleBooks: false, exportProxy: false, webFont: false }));
+        for (const k in pins) localStorage.setItem("wrapup-cover:" + k + ":pin", pins[k]);
+        window.__copied = null;
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async t => { window.__copied = t; } } });
+      }, [pins, !!lookup]);
+      await pg.goto("file://" + HTML);
+      await pg.setInputFiles("#file", { name: "log.csv", mimeType: "text/csv", buffer: Buffer.from(csv([head, ...rows])) });
+      await pg.waitForTimeout(ms);
+      return pg;
+    };
+    // pasted text, as a spreadsheet reads it: a cell that starts with a quotation mark runs to its closing one
+    const cells = t => t.split("\n").map(l => l.split("\t").map(v => (v.startsWith('"') ? v.slice(1, v.lastIndexOf('"')).replace(/""/g, '"') : v)));
+    const copy = async pg => {
+      await pg.click("#set-open"); await pg.evaluate(() => { document.querySelector("#setm details.advanced").open = true; });
+      await pg.click("#cf-copy"); await pg.waitForTimeout(150);
+      return [cells(await pg.evaluate(() => window.__copied)), (await pg.textContent("#setm details.advanced")).replace(/\s+/g, " ")];
+    };
+    // the template's own rule: the lowest row with this Record ID; otherwise the lowest with this title and no other ID
+    const norm = s => s.trim().replace(/ +/g, " ").toLowerCase();
+    const found = (tab, title, id = "") => (id && tab.filter(r => r[0] === id && r[2]).pop() || tab.filter(r => norm(r[1]) === norm(title) && r[2] && (!r[0] || r[0] === id)).pop() || [])[2] || "";
+    const HF = ["Title", "Author", "Status", "End date", "Record ID", "Cover URL", "Found cover"];
+    const r = (t, a, d, id = "", url = "", fc = "") => [t, a, "Finished", `2025-03-${d}`, id, url, fc];
+    const c = n => `https://x.test/${n}.png`;
+    const BOOKS = [r("Has Its Own", "A, One", "01", "", c("own")), r("First", "A, One", "02"), r("No Cover", "A, One", "03"), r("Again", "B, Two", "04"), r("Twin", "C, Three", "05"), r("Twin", "D, Four", "06"),
+      r("Edition", "E, Five", "07", "id-1"), r("Edition", "E, Five", "08", "id-2"), r("Again", "B, Two", "09"), r('"Q" Is for Quote', "F, Six", "10"), r("After Q", "F, Six", "11"), r("Kept", "G, Seven", "12", "", c("old")), r("Last", "H, Eight", "13")];
+    const PINS = { "first|one a": c("f"), "again|two b": c("g"), "twin|three c": c("t1"), "twin|four d": c("t2"), "id:id-1": c("e1"), "id:id-2": c("e2"), "q is for quote|six f": c("q"), "after q|six f": c("aq"), "kept|seven g": c("new"), "last|eight h": c("l") };
+    let pg = await open(HF, BOOKS, { pins: PINS });
+    const [list, says] = await copy(pg);
+    const rows = list.filter(x => x[2]);
+    check("a book logged twice is in the list once", rows.filter(x => x[1] === "Again").length === 1 && /Copied covers for 7 books\./.test(says), show(rows.map(x => x[1])));
+    check("the list goes on with blank rows to the end of the tab, so older rows below are cleared", list.length === 999 && list.slice(rows.length).every(x => x.every(v => !v)), list.length);
+    // pasted over an older, longer list in which every link is wrong
+    const tab = Array.from({ length: 999 }, (_, i) => (i < 40 ? ["", BOOKS[i % BOOKS.length][0], c("stale"), ""] : ["", "", "", ""])).map((old, i) => list[i] || old);
+    const got = BOOKS.map(b => found(tab, b[0], b[4]));
+    const want = ["", c("f"), "", c("g"), "", "", c("e1"), c("e2"), c("g"), c("q"), c("aq"), "", c("l")];
+    check("matched as the template does, every row gets its own book's cover, never a neighbor's or an old one", show(got) === show(want), show(got));
+    check("two books with the same title are left out and named", /because another book in your log has the same title and your sheet couldn't tell them apart: Twin\./.test(says), says);
+    check("a chosen cover that a Cover URL would override is named", /A cover you chose isn't in the list, because the row already has a different Cover URL, which always wins: Kept\./.test(says), says);
+    check("nothing is said about the column when the file has one", !/no Found cover column/.test(says), says);
+    await pg.context().close();
+    // the sheet, loaded again without this browser's choices
+    pg = await open(HF, BOOKS.map((b, i) => [...b.slice(0, 6), want[i]]));
+    const again = (await copy(pg))[0].filter(x => x[2]);
+    check("loaded again with the browser's covers cleared, the same list comes back", show(again.map(x => x.slice(0, 3))) === show(rows.map(x => x.slice(0, 3))), show(again));
+    await pg.context().close();
+    // one of two same-titled books has a Record ID and its own row, so neither can take the other's cover
+    pg = await open(HF, [r("Twin", "C, Three", "05", "tw-1"), r("Twin", "D, Four", "06")], { pins: { "id:tw-1": c("t1"), "twin|four d": c("t2") } });
+    const two = (await copy(pg))[0];
+    check("with a Record ID on one of them, both are listed and told apart", found(two, "Twin", "tw-1") === c("t1") && found(two, "Twin") === c("t2"), show(two.slice(0, 2)));
+    await pg.context().close();
+
+    // the footer, and Copy link, for a book logged three times in a file with three columns
+    pg = await open(["Title", "Author", "Date finished"], ["2025-02-14", "2025-04-26", "2025-09-23"].map(d => ["Say It Again", "Hale, Ann", d]), { pins: { "say it again|ann hale": c("mine") } });
+    await pg.waitForTimeout(2200);
+    const foot = await pg.textContent("#unsaved-line");
+    check("the footer counts one chosen cover for a book logged three times", /^1 cover you picked isn't in your sheet yet/.test(foot), foot);
+    await pg.click("[data-picklist]");
+    check("  and names it once", (await pg.$$("#unsaved-line [data-pickbook]")).length === 1, "");
+    await pg.click("[data-pickbook]"); await pg.click("[data-copylink]"); await pg.waitForTimeout(150);
+    check("Copy link says each row needs it", /paste into the Cover URL cell on each of its 3 rows\./.test(await pg.textContent("#bookm .savemsg")), await pg.textContent("#bookm .savemsg"));
+    await pg.keyboard.press("Escape");
+    check("a file with no Found cover column is told so", /Your file has no Found cover column/.test((await copy(pg))[1]), "");
+    await pg.context().close();
+
+    // one lookup for a book, however many entries it has; if it fails, all of them are tried again
+    const THREE = ["02", "04", "09"].map(m => ["Say It Again", "Hale, Ann", `2025-${m}-14`]);
+    const answer = (rt, docs) => rt.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ docs }) });
+    const hit = [{ title: "Say It Again", author_name: ["Ann Hale"], cover_i: 77 }];
+    pg = await open(["Title", "Author", "Date finished"], THREE, { lookup: rt => answer(rt, hit), ms: 3500 });
+    check("a book logged three times is searched for once", pg.asked.length === 1, show(pg.asked));
+    await pg.context().close();
+    let fails = 2; // the two searches for a book, by title and author and by title
+    pg = await open(["Title", "Author", "Date finished"], THREE, { lookup: rt => (fails-- > 0 ? rt.fulfill({ status: 500, headers: { "access-control-allow-origin": "*" }, body: "" }) : answer(rt, hit)), ms: 3000 });
+    const before = pg.asked.length;
+    await pg.route("https://covers.openlibrary.org/**", rt => rt.fulfill({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"></svg>' }));
+    const all = await pg.waitForFunction(() => { const bs = [...document.querySelectorAll("#main button.book[aria-label^='Say It Again']")]; return bs.length >= 3 && bs.every(b => b.querySelector("img")); }, null, { timeout: 20000 }).then(() => true, () => false);
+    check("when the search fails, every entry gets the cover once it works", all && before === 2 && pg.asked.length === 3, `${before}, ${pg.asked.length}, ${all}`);
     await pg.context().close();
   }
 
