@@ -6945,7 +6945,7 @@ th .thsort {
     <input type="url" placeholder="Paste an image link: https://…" value="${pin ? esc(pin) : ""}" aria-label="Cover image link">
     <p class="howto">${TOUCH ? "To get a link, press and hold a cover image on a publisher, bookstore, or Open Library page, choose <b>Open image in new tab</b>, and copy the address from there." : "To get a link, right-click a cover on a publisher, bookstore, or Open Library page and choose <b>Copy image address</b>."}</p>
     ${pin ? pinSaveNote(b, pin) : ""}
-    ${pin ? `<button class="linky" type="button" data-unpin>Go back to the original cover</button>` : ""}${coverShareNote(b, pin)}</div>`;
+    ${pin ? `<button class="linky" type="button" data-unpin>Go back to the original cover</button>` : ""}${coverShareNote(b, pin)}${copyNote(b)}</div>`;
   }
   /* Rows that share a cover choice, said out loud: same title and author with no Record ID share one; a Record ID book can
    reuse a cover saved before it had separate editions. */
@@ -7423,13 +7423,16 @@ th .thsort {
   /* ---------- covers for images ---------- */
   const exportImgCache = new Map();
   const proxyUrl = u => "https://images.weserv.nl/?url=" + encodeURIComponent(u); // the optional share-image fallback
-  // Every cover address worth trying for a book: the one showing on the page first, then the rest.
+  /* Every cover address worth trying for a book: the one showing on the page first, then the rest. A cover chosen on the
+   page is the only one the page shows, but when its site won't let it be copied into an image, the sheet's own links
+   are tried after it, and the image says so (see swappedCover). */
   async function coverCandidates(b) {
     let urls = [];
     try {
       urls = await (coverCache.get(b.id) || findCover(b));
     } catch (e) {}
-    return [...new Set([b.coverSrc, ...urls].filter(Boolean))];
+    const sheet = CFG.coverUrls ? [b.coverUrl, b.foundCover] : [];
+    return [...new Set([b.coverSrc, ...urls, ...sheet].filter(Boolean))];
   }
   // Paper and Ink for the month or year image and My Year in Books. (Book cards have their own, CARD_THEME.)
   // prettier-ignore
@@ -7496,7 +7499,8 @@ th .thsort {
       /(^|\.)(media-amazon\.com|ssl-images-amazon\.com|images-amazon\.com|gr-assets\.com)$/.test(h)
     ) {
       const p = url.pathname.replace(/\._[^/]*?_\.(jpe?g|png|gif|webp)$/i, ".$1");
-      if (p !== url.pathname) {
+      // in an address by ISBN (/images/P/…), the size code asks for the large copy; without it, a small one comes
+      if (p !== url.pathname && !/^\/images\/P\//i.test(url.pathname)) {
         url.pathname = p;
         out = url.href;
       }
@@ -7519,8 +7523,36 @@ th .thsort {
   /* A different cover made it into an image than the one shown on the page (usually: the chosen Cover URL's host
    blocks copying, so the Found cover was used). Images say so instead of swapping quietly. */
   const swappedCover = b => !!b._gotUrl && !!b._wantUrl && b._gotUrl !== b._wantUrl;
-  const swapNote = n =>
-    `${n} ${n === 1 ? "cover uses a different image than the one you chose, because its host" : "covers use a different image than the ones you chose, because their hosts"} wouldn't let ${n === 1 ? "it" : "them"} into the image${CFG.exportProxy ? "" : "; the share-image fallback in Settings may fix that"}.`;
+  const hostOf = u => {
+    try {
+      return new URL(u).hostname.replace(/^www\./, "");
+    } catch (e) {
+      return "";
+    }
+  };
+  // "A, B, and C", each once; past six, "A, B, C, D, E, and 4 more"
+  const someOf = a => {
+    const u = [...new Set(a.filter(Boolean))];
+    return listAnd(u.length > 6 ? [...u.slice(0, 5), `${u.length - 5} more`] : u);
+  };
+  // what an image's status line says about its covers that couldn't be copied, by book and by site
+  const copyFix = () =>
+    CFG.exportProxy
+      ? "The share-image fallback was refused too. A cover link from another site should work."
+      : "The share-image fallback in Settings may fix that, or use a cover link from another site.";
+  const sitesOf = bs => someOf(bs.map(b => hostOf(b._wantUrl)));
+  const swapNote = bs =>
+    `${plural(bs.length, "cover")} ${bs.length === 1 ? "uses a different image than the one you chose" : "use a different image than the ones you chose"}, because ${bs.length === 1 ? "that one" : "those"} couldn't be copied from ${sitesOf(bs)}: ${someOf(bs.map(b => b.short))}.${CFG.exportProxy ? "" : " The share-image fallback in Settings may fix that."}`;
+  const blockedNote = bs =>
+    `${plural(bs.length, "book")} ${bs.length === 1 ? "shows a title card" : "show title cards"}, because ${sitesOf(bs)} wouldn't let ${bs.length === 1 ? "its cover" : "their covers"} be copied into an image: ${someOf(bs.map(b => b.short))}. ${copyFix()}`;
+  const noCoverNote = n =>
+    `${plural(n, "book")} ${n === 1 ? "shows a title card" : "show title cards"}: no cover is set up yet.`;
+  // the same in a book's details, once an image has been made with it
+  function copyNote(b) {
+    const how = exportImgCache.get(b.id)?.how;
+    if (!how?.done || how.slow || !b._hasCover || (how.image && !swappedCover(b))) return "";
+    return `<p class="howto">${esc(hostOf(b._wantUrl))} wouldn't let this cover be copied into an image, so images use ${how.image ? "the cover in your sheet" : "a title card"} instead. ${copyFix()}</p>`;
+  }
   // A cover through the share-image fallback: the bigger copy first here too, then the address as it was
   async function loadProxied(u) {
     const big = biggerCover(u);
@@ -8341,7 +8373,7 @@ th .thsort {
     const late = drawn.filter(got.isLate).length,
       slow = drawn.filter(got.isSlow).length,
       noUrl = drawn.filter((b, i) => !imgs[i] && !b._hasCover && !got.isLate(b)).length,
-      blocked = missing - noUrl - late - slow;
+      blocked = drawn.filter((b, i) => !imgs[i] && b._hasCover && !got.isLate(b) && !got.isSlow(b));
     const notes = [];
     if (VIEW === "year" && SHARE.noFit.size) {
       const sizes = listAnd(
@@ -8367,17 +8399,11 @@ th .thsort {
     if (showStats && FILTER && PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked)
       notes.push("The filter isn't named on the image, because it may name a person.");
     if (!missing) notes.push(`All ${drawn.length} covers embedded.`);
-    if (noUrl)
-      notes.push(
-        `${noUrl} ${noUrl === 1 ? "book shows a title card" : "books show title cards"}: no cover is set up yet.`
-      );
-    if (blocked)
-      notes.push(
-        `${blocked} ${blocked === 1 ? "cover's" : "covers'"} host wouldn't let ${blocked === 1 ? "it" : "them"} into the image${CFG.exportProxy ? "" : "; the share-image fallback in Settings can fix that"}.`
-      );
+    if (noUrl) notes.push(noCoverNote(noUrl));
+    if (blocked.length) notes.push(blockedNote(blocked));
     notes.push(...waitingNotes(late, slow).filter(Boolean));
-    const swapped = drawn.filter((b, i) => imgs[i] && swappedCover(b)).length;
-    if (swapped) notes.push(swapNote(swapped));
+    const swapped = drawn.filter((b, i) => imgs[i] && swappedCover(b));
+    if (swapped.length) notes.push(swapNote(swapped));
     status.textContent = notes.join(" ");
     canvasBlob()
       .then(b => {
@@ -10892,7 +10918,8 @@ th .thsort {
         st = $("#card-status");
       if (!pv) return;
       st.textContent = `Fetching the ${otherBook()}’s cover through images.weserv.nl…`;
-      for (const u of await coverCandidates(pv)) {
+      // not the cover the card already has in its place
+      for (const u of (await coverCandidates(pv)).filter(u => u !== pv._gotUrl)) {
         try {
           card.prevProxied = { b: pv, img: await loadProxied(u) };
           break;
@@ -10910,7 +10937,7 @@ th .thsort {
         card = CARD,
         st = $("#card-status");
       st.textContent = "Fetching the cover through images.weserv.nl…"; // the chosen cover is tried first
-      for (const u of await coverCandidates(b)) {
+      for (const u of (await coverCandidates(b)).filter(u => u !== b._gotUrl)) {
         try {
           card.proxied = await loadProxied(u);
           break;
@@ -14133,11 +14160,17 @@ th .thsort {
     if (token !== drawShare.token) return;
     drawMybImage(sizeCanvas(cv, MYB_W, MYB_H), o, th, imgs, MYB.cur + 1, outs.length);
     const drawn = drawnOn(o, imgs),
-      sw = drawn.filter(b => imgs.get(b.id) && swappedCover(b)).length,
+      sw = drawn.filter(b => imgs.get(b.id) && swappedCover(b)),
       late = drawn.filter(imgs.isLate).length,
       slow = drawn.filter(imgs.isSlow).length,
-      waits = waitingNotes(late, slow).filter(Boolean).join(" "),
-      miss = drawn.filter(b => !imgs.get(b.id)).length - late - slow;
+      missing = drawn.filter(b => !imgs.get(b.id) && !imgs.isLate(b) && !imgs.isSlow(b)),
+      noUrl = missing.filter(b => !b._hasCover).length,
+      blocked = missing.filter(b => b._hasCover),
+      said = [
+        noUrl && noCoverNote(noUrl),
+        blocked.length && blockedNote(blocked),
+        ...waitingNotes(late, slow)
+      ].filter(Boolean);
     const leftOut = SHARE.comics && !$("#s-comics").checked ? SHARE.comics : null;
     status.textContent =
       (leftOut
@@ -14146,12 +14179,8 @@ th .thsort {
       (FILTER && PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked
         ? "The filter isn't named on the images, because it may name a person; they say “Selected books.” "
         : "") +
-      (sw ? swapNote(sw) + " " : "") +
-      (drawn.length
-        ? miss
-          ? `${plural(miss, "book")} in this image ${miss === 1 ? "shows a title card" : "show title cards"}.${waits && " " + waits}`
-          : waits || `All ${plural(drawn.length, "cover")} in this image embedded.`
-        : "");
+      (sw.length ? swapNote(sw) + " " : "") +
+      (drawn.length ? said.join(" ") || `All ${plural(drawn.length, "cover")} in this image embedded.` : "");
     canvasBlob()
       .then(b => {
         if (token === drawShare.token) SHARE_BLOB = b;
