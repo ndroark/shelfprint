@@ -4,6 +4,16 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.28.7 — 2027-01-01
+
+Books without a rating are shown in the order you finished them, not alphabetically. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **Books without a rating are in reading order,** after the rated ones, on a month's page, in the year's month-by-month covers, in the single image, and in My Month in Books. They used to be alphabetical. Books with a month but no End date come after that month's dated books, by title. Rated books keep the order they had.
+- **A book without a rating has no rank number,** on a month's page or in the single image. When no book is rated, **Rank numbers** is off.
+- **A year without ratings isn't called a "Top 20."** The single image says "First 20," and the note below it says why.
+- **Larger covers when nothing is rated.** The single image and the month's shelf no longer leave room for ratings that aren't there.
+
 ## 1.28.4 — 2027-01-01
 
 A cover you choose shows on every entry for that book. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.

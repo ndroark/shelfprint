@@ -2400,7 +2400,7 @@ th .thsort {
 
    FORMAT
      Formatted with Prettier (print width 110). Tables marked "prettier-ignore" are laid out by hand. */
-  const VERSION = "1.28.4"; // see CHANGELOG.md
+  const VERSION = "1.28.7"; // see CHANGELOG.md
   const MONTHS = [
     "January",
     "February",
@@ -4128,11 +4128,22 @@ th .thsort {
       room = n - tail.length - 1;
     return m && m.index > 0 && room >= 6 ? t.slice(0, room).trimEnd() + "…" + tail : t.slice(0, n - 1) + "…";
   };
-  const ranked = bs =>
-    [...bs].sort(
-      (a, b) =>
-        (b.rating ?? -1) - (a.rating ?? -1) || (b.avg ?? -1) - (a.avg ?? -1) || a.short.localeCompare(b.short)
+  /* Rated books first, highest first, with the matrix average breaking ties. Then books without a rating, in reading
+   order: month by month, by End date, then those with only a month, by title. Books with no month come last. A matrix
+   average doesn't place a book without a rating. */
+  const ranked = bs => {
+    const last = v => v ?? Infinity,
+      by = (x, y) => (x === y ? 0 : x - y); // two missing values tie, where Infinity - Infinity wouldn't
+    return [...bs].sort((a, b) =>
+      a.rating != null || b.rating != null
+        ? (b.rating ?? -1) - (a.rating ?? -1) ||
+          (b.avg ?? -1) - (a.avg ?? -1) ||
+          a.short.localeCompare(b.short)
+        : by(last(a.month), last(b.month)) ||
+          by(last(a.end?.getTime()), last(b.end?.getTime())) ||
+          a.short.localeCompare(b.short)
     );
+  };
   function countBy(bs, fn) {
     const m = new Map();
     bs.forEach(b => {
@@ -4992,14 +5003,16 @@ th .thsort {
       const hasRt = fin.some(b => b.rating != null);
       const s = section(
         "The shelf",
-        (hasRt ? "Ranked by your rating, with the matrix average breaking ties. " : "") +
+        (hasRt
+          ? `Ranked by your rating, with the matrix average breaking ties.${fin.some(b => b.rating == null) ? " Books without a rating follow, in the order you finished them." : ""} `
+          : "In the order you finished them. ") +
           TAP_WORD +
           " a cover for everything you logged about the book."
       );
       const shelf = htmlNode("div", { class: "shelf" });
       s.appendChild(shelf);
       ranked(fin).forEach((b, i) => {
-        const btn = bookBtn(b, { rank: i + 1 });
+        const btn = bookBtn(b, { rank: b.rating != null ? i + 1 : 0 }); // only ratings rank a book
         const len = b.audio ? `${fmt1(b.audio)} hrs` : b.pages ? `${b.pages.toLocaleString()} pp` : "";
         btn.insertAdjacentHTML(
           "beforeend",
@@ -8052,10 +8065,12 @@ th .thsort {
       books = items.flatMap(x => (x.stack ? x.stack : [x])), // the books on the image
       stacks = items.filter(x => x.stack);
     // a stack holds books of more than one rank, so rank numbers are off while there is one
-    $("#s-ranks").disabled = !!stacks.length;
+    // and a book without a rating has no rank
+    const anyRated = books.some(b => b.rating != null);
+    $("#s-ranks").disabled = !!stacks.length || !anyRated;
     const showTitles = $("#s-titles").checked,
       showStats = $("#s-stats").checked,
-      showRanks = $("#s-ranks").checked && !stacks.length;
+      showRanks = $("#s-ranks").checked && !stacks.length && anyRated;
     // the sizes All doesn't fit, for this many books (see the grid, below)
     if (SHARE.noFitN !== all.length) [SHARE.noFit, SHARE.noFitN] = [new Set(), all.length];
     document
@@ -8083,7 +8098,12 @@ th .thsort {
     ctx.fillStyle = th.sec;
     ctx.font = `600 22px ${SANS}`;
     ctx.textBaseline = "alphabetic";
-    spacedText(ctx, SHARE.kicker + (lim && books.length < all.length ? ` · TOP ${lim}` : ""), pad, y + 22);
+    spacedText(
+      ctx,
+      SHARE.kicker + (lim && books.length < all.length ? ` · ${anyRated ? "TOP" : "FIRST"} ${lim}` : ""),
+      pad,
+      y + 22
+    );
     const { handle, credit } = shareFooter();
     let mSize = fmt === "square" ? 84 : 100;
     ctx.font = `400 ${mSize}px ${SERIF}`;
@@ -8165,6 +8185,7 @@ th .thsort {
       gy = fmt === "story" ? 34 : 22,
       titles = showTitles && n <= 30;
     const dSizeOf = w => Math.round(Math.min(26, w / 8.5)),
+      rateH = w => (anyRated ? 14 + dSizeOf(w) : 4), // no room for ratings when no book here has one
       tSizeOf = w => Math.max(13, Math.round(Math.min(26, w / 7.5)));
     // set for a cover w wide; tw is how wide the title may run
     const titleLayout = (b, w, tw, fit) => {
@@ -8190,7 +8211,7 @@ th .thsort {
         metas = rowsOf.map(({ at, len }) => {
           const rb = tl.slice(at, at + len);
           const textH = titles ? Math.max(...rb.map(t => t.lines.length * t.size * 1.22 + t.extra)) + 10 : 0;
-          return 14 + dSizeOf(w) + textH + 6;
+          return rateH(w) + textH + 6;
         });
       return {
         rows,
@@ -8242,8 +8263,8 @@ th .thsort {
         x = pad + (availW - (len - 1) * pitch - cw) / 2 + (i - at) * pitch,
         yy = rowY[row];
       if (b.stack) stackTile(ctx, b, v => imgOf.get(v), x, yy, cw, ch, gx, gy);
-      else coverTile(ctx, b, imgOf.get(b), x, yy, cw, ch, { belowBadge: showRanks });
-      if (showRanks) {
+      else coverTile(ctx, b, imgOf.get(b), x, yy, cw, ch, { belowBadge: showRanks && b.rating != null });
+      if (showRanks && b.rating != null) {
         const rs = Math.max(16, Math.round(cw / 8));
         ctx.fillStyle = "rgba(11,11,11,0.78)";
         ctx.beginPath();
@@ -8263,7 +8284,7 @@ th .thsort {
         ctx.font = `400 ${t.size}px ${SERIF}`;
         ctx.fillStyle = th.ink;
         t.lines.forEach((l, k) =>
-          ctx.fillText(l, x, my + dSize / 2 + 10 + t.size * 0.85 + k * t.size * 1.22)
+          ctx.fillText(l, x, yy + ch + rateH(cw) + 10 + t.size * 0.85 + k * t.size * 1.22)
         );
         if (t.sub) {
           ctx.font = `600 ${t.sub}px ${SANS}`;
@@ -8271,7 +8292,7 @@ th .thsort {
           ctx.fillText(
             fitText(ctx, b.sub, tw),
             x,
-            my + dSize / 2 + 10 + t.size * 0.85 + (t.lines.length - 1) * t.size * 1.22 + t.sub * 1.2 + 4
+            yy + ch + rateH(cw) + 10 + t.size * 0.85 + (t.lines.length - 1) * t.size * 1.22 + t.sub * 1.2 + 4
           );
         }
       }
@@ -8301,6 +8322,12 @@ th .thsort {
       if ($("#s-ranks").checked)
         notes.push("Rank numbers are off while volumes are stacked: a stack holds more than one rank.");
     }
+    if (!anyRated && $("#s-ranks").checked && !stacks.length)
+      notes.push("Rank numbers are off: none of these books has a rating.");
+    if (!anyRated && lim && books.length < all.length)
+      notes.push(
+        `Without ratings, this shows the first books you finished, not a top ${lim}. Choose All to see every one.`
+      );
     if (showTitles && !titles) notes.push("Titles are left off above 30 books.");
     if (showStats && FILTER && PERSONAL_KINDS.has(FILTER.kind) && !$("#s-filter").checked)
       notes.push("The filter isn't named on the image, because it may name a person.");
@@ -12921,7 +12948,12 @@ th .thsort {
         onPage = p => items.slice(starts[p], starts[p] + sizes[p]),
         count = xs => xs.reduce((a, x) => a + (x.stack ? x.stack.length : 1), 0);
       const pages = Math.max(1, Math.ceil(nI / MOST)),
-        sizes = shelfSplit(nI, pages, MOST, k => (gridLayout(k, ah, true, true).best || { w: 0 }).w),
+        sizes = shelfSplit(
+          nI,
+          pages,
+          MOST,
+          k => (gridLayout(k, ah, true, rated.length > 0).best || { w: 0 }).w
+        ),
         starts = sizes.map((_, p) => sizes.slice(0, p).reduce((a, k) => a + k, 0));
       const header = (ctx, th, p) => {
         const before = count(items.slice(0, starts[p]));
@@ -12940,7 +12972,10 @@ th .thsort {
         const c = document.createElement("canvas").getContext("2d");
         let maxW = 0;
         for (let q = 0; q < p; q++)
-          maxW = gridCovers(c, th, onPage(q), null, header(c, th, q), true, true, { maxW, measure: true });
+          maxW = gridCovers(c, th, onPage(q), null, header(c, th, q), true, rated.length > 0, {
+            maxW,
+            measure: true
+          });
         return maxW;
       };
       cards.push({
@@ -12952,7 +12987,9 @@ th .thsort {
         pages,
         basis: [
           when,
-          "Order: highest rated first, as on the single image; books without a rating last.",
+          rated.length
+            ? `Order: highest rated first, as on the single image${rated.length < n ? "; then books without a rating, in the order you finished them" : ""}.`
+            : "Order: the order you finished them, as on the single image.",
           rated.length
             ? `Average: the mean of the ${plural(rated.length, "rating")} recorded${rated.length < n ? `; ${n - rated.length} ${n - rated.length === 1 ? "book has" : "books have"} none and ${n - rated.length === 1 ? "isn't" : "aren't"} counted` : ""}.`
             : "No ratings recorded, so there's no average.",
@@ -12965,7 +13002,9 @@ th .thsort {
         books: p => onPage(p).flatMap(x => (x.stack ? x.stack : [x])), // all of a stack's covers: see stackShown
         places: onPage,
         draw(ctx, th, imgs, p) {
-          gridCovers(ctx, th, onPage(p), imgs, header(ctx, th, p), true, true, { maxW: widestOn(th, p) });
+          gridCovers(ctx, th, onPage(p), imgs, header(ctx, th, p), true, rated.length > 0, {
+            maxW: widestOn(th, p)
+          });
         }
       });
     }
