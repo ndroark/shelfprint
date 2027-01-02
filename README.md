@@ -333,7 +333,7 @@ Month views have a **Create My Month in Books** button at the top of the page. C
 - **Sizes:** post (4:5), square, or story (9:16), remembered for next time
 - **Look:** Paper (light) or Ink (dark), remembered for next time and shared by the month image, the year image, and both sets
 - **Resolution:** **Standard** (1080 px wide) or **Double** (2160 px wide), for covers and text sharp enough to zoom into or print. Instagram shrinks images back to 1080 px wide, so Double matters most elsewhere. One choice, remembered and shared by every kind of image.
-- **Year images:** your top 10, top 20, or all books. All is offered only in the sizes where every cover fits; for a big year, My Year in Books' whole shelf continues onto more images.
+- **Year images:** your top 10, top 20, or all books. A top 20 needs 20 rated books: with fewer, the image says how many books it shows ("20 of 76"), rated ones first, and with no ratings, "First 20." All is offered only in the sizes where every cover fits; for a big year, My Year in Books' whole shelf continues onto more images.
 - **Options:** titles under covers, a stats line, rank numbers, your handle (optional and blank by default), and the word "Shelfprint" in small type (on by default; one choice shared with book cards)
 - **Include manga and comics:** only when some of the books are manga or comics. See [Manga and comics](#manga-and-comics).
 - **Stack volumes of a series:** when the month or year has two or more books in one series. See [Stacking volumes of a series](#stacking-volumes-of-a-series).
@@ -391,7 +391,7 @@ In the year view, click **Create My Year in Books** to make a set of images abou
 | Image | Shows | Appears when |
 |---|---|---|
 | **The year** | The year, books finished ("I've finished 138 books so far" while the year is still under way), and up to four measures (pages read, hours listened (or minutes, under an hour), books by new-to-me authors, and books in translation), with a row of covers | You finished at least one book that year |
-| **My five-star reads** / **My top reads** / **My top picks** | Every book at your highest rating, in reading order. If you've picked books yourself, exactly those instead. | Always. With no ratings or picks, it becomes **From my shelf**: books spread through the year, with no ranking. |
+| **My five-star reads** / **My top reads** / **My top picks** | Every book at your highest rating, in reading order. With fewer than three, it looks up to a point lower. If you've picked books yourself, exactly those instead. | Always. With no ratings or picks, it becomes **From my shelf**: books spread through the year, with no ranking. |
 | **Genre shelves** *(optional, your own)* | The best of a genre you choose, such as Romantasy or Non-fiction | You add them (see below) |
 | **Threads of the year** | Up to three tags that recur across your year, each with its number of books and up to four covers: suggested from your Tags, or threads you pick and name yourself (see below). Pick more than three, up to six, and they're shared between two images. | Two tags that meet the minimum for a suggestion, or any tag you pick |
 | **Genres, sub-genres, and tags** *(optional)* | Top genres with bars, plus the sub-genres and tags that came up on at least two books | At least two genres, sub-genres, or tags repeat |

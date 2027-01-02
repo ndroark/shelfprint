@@ -4,6 +4,18 @@ What changed in each version of Shelfprint. The version in use appears at the bo
 
 Shelfprint uses [semantic versioning](https://semver.org): the middle number goes up for new features, and the last number for fixes.
 
+## 1.28.9 — 2027-01-01
+
+Images for a year with only a few ratings. Your sheet, your saved choices, and the `SETTINGS` block are unchanged.
+
+### Fixed
+- **"Top 20" means 20 rated books.** When fewer are rated, the single image says how many books it shows, such as "20 of 76," with the rated ones first. Top 10 works the same way. With no ratings, it's still "First 20."
+- **Rows with no ratings don't leave a gap for them,** in the single image and My Month in Books.
+- **The single image says how many books its average is of,** when some have no rating: "avg 3.4/5 (3 rated)."
+- **"Rated 4 and up" only when there's a book below 5 to show.** My top reads looks lower when fewer than three books have your highest rating. If it found none, it still said "Rated 4 and up." Now one five-star book is under My five-star reads, "Rated 5."
+- **No "in the order I read them" for one book.**
+- **When you rated a book differently each time you read it,** the notes give each rating.
+
 ## 1.28.8 — 2027-01-01
 
 Books read more than once in My Year in Books. Your sheet, your saved choices, and the `SETTINGS` block are unchanged. Every read still counts in every total, and still has its own place on The whole shelf.
